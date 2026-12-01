@@ -1,0 +1,3 @@
+ALTER TABLE "fee_plans" ADD CONSTRAINT "fee_plans_no_overlap" EXCLUDE USING gist ("division_id" WITH =, daterange("valid_from", "valid_to") WITH &&) WHERE ("is_active");
+ALTER TABLE "salary_contracts" ADD CONSTRAINT "salary_contracts_no_overlap" EXCLUDE USING gist ((CASE WHEN "payee_type" = 'athlete' THEN "athlete_id" ELSE "staff_member_id" END) WITH =, daterange("valid_from", "valid_to") WITH &&) WHERE ("status" = 'active');
+ALTER TABLE "athlete_finance_exceptions" ADD CONSTRAINT "afe_no_overlap" EXCLUDE USING gist ("athlete_id" WITH =, daterange("valid_from", "valid_to") WITH &&);

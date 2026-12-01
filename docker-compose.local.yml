@@ -1,0 +1,46 @@
+﻿name: sclub-local
+
+services:
+  backend:
+    image: node:22-alpine
+    command: sh -c "npm install --no-audit --no-fund && npm run db:migrate:dev && npm run dev"
+    working_dir: /app
+    volumes:
+      - ./backend:/app
+      - backend_node_modules:/app/node_modules
+    env_file: .env
+    environment:
+      NODE_ENV: development
+      RUN_MIGRATIONS_ON_BOOT: "0"
+    ports:
+      - "${API_PORT:-6010}:${API_PORT:-6010}"
+    networks:
+      - red-desarrollo
+
+  frontend:
+    image: node:22-alpine
+    command: sh -c "npm install --no-audit --no-fund && npm run dev -- --host 0.0.0.0 --port ${FRONTEND_PORT:-6011}"
+    working_dir: /app
+    volumes:
+      - ./frontend:/app
+      - frontend_node_modules:/app/node_modules
+    env_file: .env
+    environment:
+      VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:6010}
+      VITE_APP_NAME: ${VITE_APP_NAME:-SClub}
+      VITE_LIVE_POLL_MS: ${VITE_LIVE_POLL_MS:-3000}
+    ports:
+      - "${FRONTEND_PORT:-6011}:${FRONTEND_PORT:-6011}"
+    depends_on:
+      - backend
+    networks:
+      - red-desarrollo
+
+volumes:
+  backend_node_modules:
+  frontend_node_modules:
+
+networks:
+  red-desarrollo:
+    name: ${DOCKER_NETWORK:-red-desarrollo}
+    external: true

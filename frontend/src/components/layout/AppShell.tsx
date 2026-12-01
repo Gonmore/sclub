@@ -1,0 +1,72 @@
+﻿import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { Building2, Home, LogOut, Menu, Users, UserCog, ClipboardList, Trophy, Package, BarChart3, CalendarCheck, Wallet, HeartPulse } from 'lucide-react';
+import { useState } from 'react';
+import { Button } from '@/components/ui/button';
+import { useAuthStore } from '@/stores/auth.store';
+import { authApi } from '@/api/endpoints/auth';
+import { ContextBar } from '@/components/layout/ContextBar';
+
+export function AppShell() {
+  const user = useAuthStore((s) => s.user);
+  const clear = useAuthStore((s) => s.clear);
+  const nav = useNavigate();
+  const [open, setOpen] = useState(false);
+
+  async function logout() {
+    await authApi.logout().catch(() => {});
+    clear();
+    nav('/login');
+  }
+
+  const navItems = [
+    { to: '/', label: 'Inicio', icon: Home, show: true },
+    { to: '/clubs', label: 'Clubes', icon: Building2, show: true },
+    { to: '/staff', label: 'Personal', icon: UserCog, show: true },
+    { to: '/roster', label: 'Plantilla', icon: ClipboardList, show: true },
+    { to: '/competitions', label: 'Competencias', icon: Trophy, show: true },
+    { to: '/inventory', label: 'Inventario', icon: Package, show: true },
+    { to: '/reports', label: 'Reportes', icon: BarChart3, show: true },
+    { to: '/attendance', label: 'Asistencia', icon: CalendarCheck, show: true },
+    { to: '/finance', label: 'Finanzas', icon: Wallet, show: true },
+    { to: '/tenant/members', label: 'Miembros', icon: Users, show: true },
+    { to: '/platform/tenants', label: 'Tenants', icon: Building2, show: !!user?.isPlatformAdmin },
+  ].filter((i) => i.show);
+
+  return (
+    <div className="min-h-screen bg-background text-text lg:grid lg:grid-cols-[260px_1fr]">
+      <aside className={`fixed inset-y-0 left-0 z-40 w-64 bg-secondary text-white transform transition-transform lg:static lg:translate-x-0 ${open ? 'translate-x-0' : '-translate-x-full'}`}>
+        <div className="h-16 flex items-center px-5 border-b border-white/10">
+          <Link to="/" className="font-display text-2xl tracking-wide">SClub</Link>
+        </div>
+        <nav className="p-3 space-y-1">
+          {navItems.map((item) => (
+            <NavLink key={item.to} to={item.to} end={item.to === '/'} onClick={() => setOpen(false)}
+              className={({ isActive }) => `flex items-center gap-3 px-3 py-2.5 rounded-sm text-sm ${isActive ? 'bg-primary text-white' : 'text-white/80 hover:bg-white/10'}`}>
+              <item.icon className="h-4 w-4" /> {item.label}
+            </NavLink>
+          ))}
+        </nav>
+        <div className="absolute bottom-0 left-0 right-0 p-3 border-t border-white/10">
+          <div className="px-3 py-2 text-xs text-white/60 truncate">{user?.fullName}</div>
+          <button onClick={logout} className="w-full flex items-center gap-3 px-3 py-2.5 rounded-sm text-sm text-white/80 hover:bg-white/10">
+            <LogOut className="h-4 w-4" /> Cerrar sesión
+          </button>
+        </div>
+      </aside>
+      {open && <div className="fixed inset-0 bg-black/30 z-30 lg:hidden" onClick={() => setOpen(false)} />}
+      <div className="min-w-0">
+        <header className="bg-white border-b border-border sticky top-0 z-20">
+          <div className="h-16 flex items-center justify-between px-4 lg:px-6">
+            <div className="flex items-center gap-3">
+              <Button variant="ghost" size="icon" className="lg:hidden" onClick={() => setOpen(true)}><Menu className="h-5 w-5" /></Button>
+              <span className="font-display text-xl text-secondary lg:hidden">SClub</span>
+            </div>
+            <div className="text-sm text-muted truncate">{user?.email}</div>
+          </div>
+          <div className="px-4 lg:px-6 pb-3"><ContextBar /></div>
+        </header>
+        <main className="p-4 lg:p-6 pb-24 lg:pb-6"><Outlet /></main>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,30 @@
+﻿# Node / general
+node_modules/
+dist/
+build/
+.DS_Store
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+coverage/
+.vitest/
+.env
+.env.*
+!.env.example
+!deploy.env.example
+deploy.env
+.env.version
+# IDE
+.idea/
+.vscode/*
+!.vscode/extensions.json
+# Drizzle
+backend/drizzle/meta/_journal.json.bak
+# Frontend
+frontend/dev-dist/
+# OS
+Thumbs.db
+lighthouse*.json
+*.tsbuildinfo

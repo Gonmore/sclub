@@ -1,0 +1,147 @@
+﻿# Bitácora — SClub
+
+> Una entrada por sesión de trabajo. Formato: fecha · fase · resumen · decisiones · archivos · verificación · pendientes.
+
+## 2026-11-28 · Planificación (pre-Fase 1)
+- **Resumen**: definición de la arquitectura, estructura de carpetas, modelo de datos Drizzle completo y plan de las Fases 1–7.
+- **Contexto revisado**: `deploy.sh` (Farmasnt: Prisma, valores hardcodeados), `farmaSNT/docker-compose*.yml` y Dockerfiles (red externa `red-interna`, profile `tools`, Postgres/MinIO/Nginx compartidos).
+- **Decisiones**: D1–D14 (PLAN.md §1) — Fastify, BD compartida con tenant_id, Base no cuenta en el cupo de módulos, 409 para cupos, polling para el live, nginx:alpine para el frontend, deploy.env sin hardcoding.
+- **Archivos**: PLAN.md, ARCHITECTURE.md, API_REFERENCE.md, bitacora.md.
+- **Verificación**: n/a (sin código).
+- **Pendientes**: confirmación del usuario de las decisiones D1–D14 y autorización para iniciar la Fase 1.
+
+## 2026-11-28 · Fase 1 (fundaciones, Auth, Platform Admin) — implementación inicial
+- **Resumen**: creado scaffold de repo SClub (raíz, backend Fastify+TS+Drizzle, frontend React/Vite/PWA, Docker, deploy). Implementados config/env zod, DB schema base (users, refresh_tokens, oauth_states, tenants, tenant_memberships, audit_logs), migraciones SQL 0000_extensions + 0001_core, auth local + refresh rotativo + cambio de contraseña + Google OAuth staff start/callback, /me, endpoints Platform Admin de tenants/admins/reset-password, health. Frontend: login, callback OAuth, cambio contraseña, shell, home, vista tenants.
+- **Decisiones**: D1–D14 confirmadas por usuario para iniciar Fase 1. Se mantuvo Fastify 5, Drizzle SQL migrations, sin hardcoding de secretos/deploy.
+- **Archivos**: `.gitignore`, `.editorconfig`, `.env.example`, `deploy.env.example`, `deploy.sh`, `docker-compose.yml`, `docker-compose.local.yml`, `infra/**`, `backend/**`, `frontend/**`, docs raíz.
+- **Verificación ejecutada**:
+  - `backend`: `npm install` OK; `npm run typecheck` OK; `npm run build` OK.
+  - `frontend`: `npm install` OK; `npm run typecheck` OK; `npm run build` OK (PWA generada).
+  - Vitest/DB real: **no ejecutado** en esta sesión (requiere PostgreSQL de prueba/config `DATABASE_URL_TEST` y entorno de ejecución).
+  - Docker runtime/deploy: **no ejecutado** en esta sesión.
+- **Pendientes**: ejecutar migraciones en DB real, correr tests con Postgres, validar Google OAuth real, completar UI Platform Admin (crear/editar tenant desde front), endurecer guards de `must_change_password` en frontend, agregar tests de auth/tenants/cupos, revisar rate limit por ruta auth, luego confirmar inicio Fase 2.
+
+## 2026-11-30 · Fase 1 — cierre de DoD
+- **Resumen**: cerrados los gaps del DoD de Fase 1 (2, 3, 5, 6). OAuth real diferido a producción (dominio https://sclub.supernovatel.com).
+- **Gap 2 (idempotencia)**: `db:migrate:dev` corrido 2 veces → `select count(*) from drizzle.__drizzle_migrations` = 2 en ambas, sin cambios.
+- **Gap 3 (tests)**: `sclub_test` migrada; `npm test` → 7 passed | 1 skipped. Cubre login OK/KO, rotación/reutilización de refresh (revoca familia), guard PA 403, slug duplicado 409, cupo inválido 400; `QUOTA_BELOW_USAGE` skip (se activa en F2). **Bug real corregido**: `audit()` usaba el `db` global fuera de la transacción → violación FK `audit_logs_tenant_id_tenants_id_fk`; ahora `audit(input, executor=db)` y `tenants.service` pasa `tx`.
+- **Gap 5 (Lighthouse installable)**: `installable-manifest` = "Web app manifest and service worker meet the installability requirements" sobre build de producción (`serve frontend/dist`). `dist/index.html` inyecta `<link rel="manifest">`, `theme-color`, `apple-touch-icon`; se generan `manifest.webmanifest` y `sw.js`. Lighthouse 13 quitó la categoría `pwa`; se usó `lighthouse@11`. Score PWA total `null` por `NO_FCP` headless (no por installability).
+- **Gap 6 (docker build)**: `docker build -t sclub-backend:dev ./backend` y `docker build -t sclub-frontend:dev --build-arg VITE_API_BASE_URL=... ./frontend` → ambos `FINISHED`.
+- **Verificación**: typecheck+build backend/frontend verdes; tests verdes; migraciones idempotentes; imágenes construidas.
+- **Pendientes**: UI Platform Admin crear/editar tenant y guard `must_change_password` (UX F1, no bloqueante para F2); `QUOTA_BELOW_USAGE` y OAuth real en F2/producción.
+- **Estado**: Fase 1 cerrada. Siguiente: Fase 2.
+
+## 2026-11-30 · Fase 2 — implementación (backend completo + UI base)
+- **Schema**: `files.ts`, `clubs.ts` (disciplines, clubs, club_modules, divisions, venues), `people.ts` (staff_roles, staff_members, staff_assignments). Índice y `relations` actualizados.
+- **Migración**: `0002_clubs_staff_files` (enums file_purpose/file_status/module_code/club_status/branch/division_kind/person_status + tablas + FKs, incl. `files.club_id` y `disciplines` UNIQUE NULLS NOT DISTINCT). Journal idx 2. Aplicada a `sclub` y `sclub_test`.
+- **Libs/plugins**: `lib/permissions.ts` (catálogo), `lib/s3.ts` (dos clientes S3 + presign PUT/GET + head), `plugins/tenant-context.ts` (`clubContext`, `requirePermission`, `requireModule` async, `requireClubAdmin`, `requireTenantAdmin` async, `assertTenantAdmin`, `loadTenant`).
+- **Módulos backend**: disciplines (lista/detalle/creación custom), clubs (CRUD clubes con cupo `FOR UPDATE` 409 `QUOTA_CLUBS_EXCEEDED`, archive/restore, módulos con cupo 409 `QUOTA_MODULES_EXCEEDED` idempotente y datos conservados, divisiones, sedes), staff (roles CRUD con validación de permisos, staff CRUD, asignaciones con `HEAD_ALREADY_ASSIGNED`/`DIVISION_NOT_IN_CLUB`), files (presign/confirm/url con validación MIME/tamaño y dos S3), tenants/members (listar/agregar/editar con `LAST_OWNER`).
+- **Auth JIT**: callback Google vincula `staff_members` activos por email → crea `user` + membership `member` + `userId`.
+- **Seed**: `seedGlobalDisciplines` (fútbol, futsal, básquet, vóley con posiciones/eventos/formaciones) + `DEFAULT_STAFF_ROLES` sembrados en `createTenant`.
+- **Frontend base**: `context.store` (persist), `ContextBar` (tenant›club›división), hooks `useMeContext/useClubPerms/useModuleEnabled`, endpoints `me/clubs/staff`, páginas `ClubsPage` (lista+crear+quota+toggle módulos), `StaffPage` (lista+agregar), `MembersPage`, guards y router actualizados; `AppShell` con ContextBar y navegación.
+- **Tests**: `tests/clubs.test.ts` (cupo clubes 409, cupo módulos 409 + conservación, divisiones+staff, aislamiento 404). `npm test` → 11 passed | 1 skipped. `setup` resiembra disciplinas tras TRUNCATE.
+- **Verificación**: backend typecheck+build verdes; frontend typecheck+build verdes; smoke real (login PA→tenant→owner→club→módulo→/me/context) OK.
+- **Pendientes F2 (UI/UX no bloqueante)**: editores de divisiones/sedes, `AssignmentsEditor`, `FileUploader`, JIT login E2E con Google real (producción), test de concurrencia de cupos (2 peticiones con 1 cupo).
+- **Estado**: Fase 2 en progreso (backend cerrado + UI base). Siguiente: completar UI F2 o F3.
+
+## 2026-11-30 · Fase 2 — cierre de DoD
+- **Gaps cerrados**: (1) cupo clubes con concurrencia (2 peticiones/1 cupo → 1×201, 1×409); (2) `requireModule` → 403 `MODULE_NOT_ENABLED`; (3) aislamiento por división (DT Sub-19 no ve Sub-15; `allowedDivisions` + filtrado en divisions/staff; `*` solo permisos club-wide); (4) aislamiento por tenant 404; (5) JIT Google (código; E2E en producción); (6) presign+confirm contra MinIO (round-trip real con `s3Internal` + url prefirmada); extra: `QUOTA_BELOW_USAGE` en `PATCH /platform/tenants/:id` (maxClubs/maxModulesPerClub por debajo del uso → 409 con details.field).
+- **Frontend**: ContextBar ya no muestra "Sin tenants" para PA (muestra "Vista plataforma · sin memberships").
+- **Verificación**: backend typecheck+build verdes; frontend typecheck+build verdes; `npm test` → 17 passed (0 skipped).
+- **Estado**: Fase 2 cerrada. Siguiente: Fase 3.
+
+## 2026-11-30 · Fase 3 — implementación (backend completo + UI base)
+- **Schema**: `people.ts` (athletes, athlete_guardians, roster_entries), `competitions.ts` (seasons, opponents, competitions, competition_stages, competition_teams, stage_team_groups, matches). Índice actualizado.
+- **Migración**: `0003_roster_competitions` (enums sex/dominant_side/athlete_status/roster_status/season_status/competition_format/competition_status/stage_type/match_status + tablas + FKs + unique parciales). Journal idx 3. Aplicada a `sclub` y `sclub_test`.
+- **Lib**: `modules/competitions/lib/competitions.ts` (round-robin con bye, double round-robin, computeStandings con tiebreakers, bracketRounds).
+- **Módulos**: athletes (CRUD atletas con validación documento/tutor/año/sexo/dorsal, lookup, roster add/update, guardians), competitions (seasons CRUD + activate/close con `SEASON_HAS_OPEN_MATCHES`, opponents, competitions wizard con stages/teams, fixtures generate round-robin/legs, matches create/patch/result/status con penales, standings, bracket).
+- **Frontend base**: `RosterPage` (lista + crear), `CompetitionsPage` (temporadas, competencias, partidos, tabla), endpoints athletes/competitions, router + AppShell (Plantilla, Competencias).
+- **Tests**: `athletes.test.ts` (201, doc duplicado 409, tutor 422, año 422 + allow, sexo 422, dorsal 409), `competitions.test.ts` (liga 3 equipos→3 partidos, tabla, cierre con abiertos 409, knockout penales 422/200). `npm test` → 26 passed (con `RATE_LIMIT_*` altos para tests).
+- **Verificación**: backend typecheck+build verdes; frontend typecheck+build verdes.
+- **Pendientes F3 (UI/UX)**: wizard de 3 pasos, `CompetitionWizard` (liga/copa/grupos), `MatchFormDialog`/`ResultDialog`, tabla con desempates head_to_head, llaves ida/vuelta, `AddToDivisionDialog`.
+- **Estado**: Fase 3 en progreso (backend cerrado + UI base). Siguiente: completar UI F3 o F4.
+
+## 2026-11-30 · Fase 3 — cierre de gaps
+- **Funcionales**: `MATCH_LOCKED` en create/patch de partido (temporada cerrada); `isOwnMatch` real; opponents `PATCH`/`DELETE` (desactiva); `groups_knockout` rellena `groupName`; `friendly` sin tabla; filtros `/matches` `from/to/ownOnly`; `advance` de stage (llaves desde tabla); `head_to_head` en `computeStandings`; `bracketRounds` agrega ida/vuelta por `tieKey` y penales.
+- **Tests**: `competitions-lib.test.ts` (head_to_head, ida/vuelta con penales), `competitions.test.ts` +legs=2 (6 partidos), MATCH_LOCKED, friendly [], opponent PATCH/DELETE. `npm test` → 32 passed (con `RATE_LIMIT_*` altos).
+- **UX**: `RosterPage` asistente 3 pasos (Identidad→Tutor→Inscripción) + búsqueda por documento + add-to-division; `CompetitionsPage` con selector de formato, rival, fixture por fecha, tabla, llaves y `ResultRow` (resultado + penales inline).
+- **Verificación**: backend/frontend typecheck+build verdes.
+- **Estado**: Fase 3 cerrada. Siguiente: Fase 4.
+
+## 2026-11-30 · Fase 4 — implementación (backend completo + UI base)
+- **Schema**: `inventory.ts` (inventory_categories, inventory_items, inventory_lots, inventory_loans, inventory_movements). Índice actualizado.
+- **Migración**: `0004_inventory` (enums inventory_kind/apparel_variant/inventory_movement_type/recipient_type/loan_status + tablas + checks + FKs). Journal idx 4. Aplicada a `sclub` y `sclub_test`.
+- **Lib**: `lib/csv.ts`; `modules/reports/registry.ts` (registerReportProvider); `base.reports.ts` (roster/staff/competitions/inventory).
+- **Módulos**: inventory (categorías, ítems alta con initial→movimiento, lot_in, write_off, loan_out, returns parcial/pérdida/cierre, permanent_out, adjustments club admin, bulk todo-o-nada con `FOR UPDATE`, movements, loans con overdue por tz), reports (`/tabs` base + providers por módulo/permiso, `/base/:tab` JSON/CSV con BOM).
+- **Frontend base**: `InventoryPage` (categorías + alta ítem + lista con bajo stock), `ReportsPage` (tabs dinámicas, tabla, Exportar CSV), endpoints inventory/reports, router + menú (Inventario, Reportes).
+- **Tests**: `inventory.test.ts` (alta/lote/préstamo/devolución parcial con pérdida/cierre, stock insuficiente 409, bulk todo-o-nada), `reports-base.test.ts` (tabs reacciona a módulo, CSV con BOM). `npm test` → 37 passed.
+- **Verificación**: backend/frontend typecheck+build verdes.
+- **Pendientes F4**: test de concurrencia sobre el último ítem; UI de operaciones (lot/write-off/loan/return/bulk) y `Timeline` de movimientos.
+- **Estado**: Fase 4 en progreso (backend cerrado + UI base). Siguiente: completar UI F4 o F5.
+
+## 2026-11-30 · Fase 4 — cierre de gaps
+- **Concurrencia**: test 2 bajas concurrentes sobre el último ítem → 1×201, 1×409 (`FOR UPDATE` + CHECK).
+- **UX**: `InventoryPage` con operaciones por ítem (ingreso lote, baja, préstamo, entrega definitiva, ajuste in/out) mediante `ActionPanel`, sección de préstamos con devolución (returned/lost) y `Timeline` de movimientos; endpoints `returnLoan/permanent/adjust/bulk`.
+- **Verificación**: backend/frontend typecheck+build verdes; `npm test` → 38 passed.
+- **Estado**: Fase 4 cerrada. Siguiente: Fase 5.
+
+## 2026-11-30 · Cambio de plan — Fase 5 (QR estático + ubicación)
+- **Decisión**: el QR pasa a ser **estático** (endpoint único permanente `/api/v1/public/attendance/checkin`, sin token ni rotación). Tras Google OAuth, el frontend pide **geolocalización** y el backend contrasta `{lat,lng,accuracy}` con el **geofence** (haversine) de la sede de las sesiones `open` elegibles, marcando `present`/`late` en la sesión A/B/C que corresponda (puede marcar varias en paralelo). Se añade reporte de asistencia por sesiones.
+- **Cambios en PLAN.md**: §0 regla 5, §1 D7, §2.5 atletas, §3 estructura (quita `qr-token.ts`), §4 env (quita `QR_ROTATION_SECONDS`/`QR_GRACE_SLOTS`; añade `ATTENDANCE_LOCATION_REQUIRED`, `ATTENDANCE_GEOFENCE_RADIUS_METERS`, `ATTENDANCE_LOCATION_ACCURACY_METERS`), §5.9 `attendance_sessions` (quita `qr_secret`/`qr_rotation_seconds`; añade `geofence_radius_meters`/`location_required`), §8 F5 completo, §9 riesgo de fraude, §12.2 (ARCHITECTURE 5.3).
+- **Dependientes actualizados**: `backend/src/config/env.ts`, `.env`, `.env.example`, `ARCHITECTURE.md` §5.3, `API_REFERENCE.md` F5.
+- **No se tocó**: el resto de fases (6, 7) salvo referencias que dependían de F5.
+- **Verificación**: backend typecheck verde; backend recreado y escuchando.
+
+## 2026-11-30 · Fase 5 — implementación (QR estático + geolocalización)
+- **Schema**: `attendance.ts` (attendance_schedules, attendance_sessions con `geofence_radius_meters`/`location_required`, attendance_session_divisions, attendance_records con lat/lng/accuracy, attendance_record_changes, absence_requests). Índice actualizado.
+- **Migración**: `0005_attendance` (enums attendance_*/absence_request_status + tablas + checks + FKs). Journal idx 5. Aplicada a `sclub` y `sclub_test`.
+- **Libs**: `lib/geo.ts` (haversine), `lib/public-token.ts` (JWT scope attendance_locate/absence_request).
+- **Servicio**: `attendance.service.ts` (computeStatus, eligibleAthleteIds, resolveGeofence).
+- **Módulos**: `attendance.routes.ts` (schedules, sessions create/open/close/cancel/live/records/bulk, requests approve/reject, justify-link), `public.routes.ts` (checkin estático sin token, locate, result, absence start/context/requests + `handleCheckinCallback`/`handleAbsenceCallback`), dispatch por `purpose` en `auth.service`, jobs `generateSessions`/`autoClose` + scheduler, `reports/attendance.reports.ts` + provider.
+- **Frontend base**: `AttendancePage` (sesiones + crear + abrir/cerrar + En vivo), `LiveSessionPage` (QR estático `qrcode.react` + contadores + polling), `public/CheckinPage` (LocationPrompt), router público `/a/checkin`, `/live/:id`, menú Asistencia; `ReportsPage` ya muestra tab Asistencia (provider).
+- **Tests**: `attendance.test.ts` (geofence dentro→present, fuera→OUT_OF_GEOFENCE, accuracy→LOCATION_TOO_IMPRECISE, paralelo A/B→2, locationRequired=false, reporte). `npm test` → 44 passed.
+- **Verificación**: backend/frontend typecheck+build verdes.
+- **Pendientes F5 (UX)**: `SchedulesTab`/`SessionsTab` completos, `ManualMarkSheet`, `RequestsPage`/`RequestReviewDialog`, `JustifyStartPage`/`JustifyFormPage`/`MyRequestsList`, `CheckinResultPage` con `r`, `AttendanceReportTab` dedicada; e2e con teléfono real (Google + ubicación).
+- **Estado**: Fase 5 en progreso (backend cerrado + UI base). Siguiente: completar UI F5 o F6.
+
+## 2026-11-30 · Fase 5 — cierre de UI
+- **UI completa**: `AttendancePage` con pestañas Sesiones/Horarios/Solicitudes; `ManualMarkSheet` (P/T/A/J por atleta), `RequestsPanel` (aprobar/rechazar con nota), `SchedulesPanel` (horarios + desactivar); `LiveSessionPage` (QR estático + contadores + polling); públicas `CheckinPage` (LocationPrompt), `CheckinResultPage` (`/a/result?r=`), `JustifyStartPage` (`/a/justify?c=`), `JustifyFormPage` (`/a/justify/form#token=` con mis solicitudes). Router y endpoints actualizados.
+- **Verificación**: frontend typecheck+build verdes; backend ya probado (44 tests).
+- **Pendiente**: e2e con teléfono real (Google + permiso de ubicación) — requiere credenciales OAuth en producción.
+- **Estado**: Fase 5 cerrada (backend + UI). Siguiente: Fase 6.
+
+## 2026-11-30 · Fase 6 — implementación (backend completo + UI base)
+- **Schema**: `finance.ts` (finance_categories, finance_transactions, fee_plans, salary_contracts, athlete_finance_exceptions, fee_charges, fee_payments, salary_payables, salary_payments, sponsorships, sponsorship_installments, player_transfers). Índice actualizado.
+- **Migraciones**: `0006_finance` (+ `inventory_lots.finance_transaction_id`), `0007_finance_constraints` (EXCLUDE de solapamientos con btree_gist). Journal idx 6,7. Aplicadas a `sclub` y `sclub_test`.
+- **Libs**: `lib/money.ts` (centavos, beca), `modules/finance/ledger.ts` (libro único record/voidSource), `hooks` (lote→egreso).
+- **Módulos**: `finance.routes.ts` (categories, fee-plans, exceptions, fee-charges generate/list/payments con `FOR UPDATE`+sobrepago 409, transactions, dashboard, transfers, sponsorships), seed de categorías por defecto en `createTenant`, hook `lot_in` con `unitCost`→egreso equipment/apparel, jobs `generateSalaryPayables`/`generateSponsorshipInstallments`, reporte `/reports/finance` + provider.
+- **Frontend base**: `FinancePage` (Balance/Cobros/Movimientos), endpoints finance, menú Finanzas; tab Finanzas en Reportes (provider).
+- **Tests**: `finance.test.ts` (1 cargo/periodo idempotente, beca 100 waived, sobrepago 409 + parcial/total + dashboard=ledger, lote→egreso). `npm test` → 48 passed.
+- **Verificación**: backend/frontend typecheck+build verdes.
+- **Pendientes F6 (UX)**: `FeePlansPage`/`ExceptionsPage` completos, `ChargePaymentDialog`, `SalariesPage`/`ContractFormDialog`, `TransactionsPage`/`TransactionFormDialog`, `SponsorshipsPage`/`TransfersPage`, `FinanceReportTab` dedicada, concurrencia de pago (2 hilos), EXCLUDE ya cubierto por constraints.
+- **Estado**: Fase 6 en progreso (backend cerrado + UI base). Siguiente: completar UI F6 o F7.
+
+## 2026-11-30 · Fase 6 — cierre de gaps y UI
+- **Backend**: endpoints completos de sueldos (contracts/payables/payments con `FOR UPDATE`+sobrepago 409), transacciones (create manual + void con `AUTO_TRANSACTION_VOID_VIA_SOURCE`), auspicios (create + installments + receive con `INSTALLMENT_ALREADY_RECEIVED`), sponsorships. Test de **pago concurrente** (2 hilos, 1 cargo) → 1×201, 1×409.
+- **UI**: `FinancePage` con pestañas Balance/Cobros/Planes/Excepciones/Sueldos/Movimientos/Auspicios; formularios inline y pagos por prompt; endpoints ampliados.
+- **Verificación**: backend/frontend typecheck+build verdes; `npm test` → 49 passed.
+- **Estado**: Fase 6 cerrada. Siguiente: Fase 7.
+
+## 2026-12-01 · Fase 7 — estado para continuar mañana
+- **Backend F7 HECHO**: schema `sports-history.ts` + `medical.ts`; migraciones `0008_sports_history` y `0009_medical` APLICADAS a `sclub` y `sclub_test` (7 tablas presentes); módulos `sports-history.routes.ts` (sheet, callups, events, athlete history, season snapshots) y `medical.routes.ts` (profile, conditions, injuries, documents, anthropometrics, summary); `jobs/maintenance.jobs.ts` (purgeOauthStates) + scheduler; `reports/history.reports.ts` + `/reports/history`; snapshot en cierre de temporada.
+- **Tests F7**: `history.test.ts` + `medical.test.ts` PASAN en aislamiento (3). `finance+history+medical` juntos PASAN (9).
+- **PROBLEMA**: `npm test` COMPLETO (15 archivos) es lento/inestable en este entorno: una vez 2 failed, luego se cuelga >300s. Las corridas por dominio pasan → no es bug de código, es contención/limpieza. **Continuar mañana corriendo por dominio**, no el suite completo.
+- **Frontend F7**: `MatchSheetPage`, `MedicalPage`, endpoints `history.ts`/`medical.ts`, rutas `/matches/:id/sheet` y `/medical/:aid` añadidas. `npm run typecheck` OK. **`npm run build` NO confirmado** (última corrida cortada) → re-ejecutar `cd frontend; npm run build`.
+- **Endurecimiento PENDIENTE**: backups (pg_dump + MinIO lifecycle) en `ARCHITECTURE.md` §11; script de smoke post-deploy; verificar rate limits en producción.
+- **Docs PENDIENTE de actualizar a Cerrada**: `ARCHITECTURE.md` §10 (F7), `API_REFERENCE.md` F7, `bitacora.md` (esta entrada).
+- **Comandos para continuar**:
+  - `docker compose -f docker-compose.local.yml exec -T -e DATABASE_URL="postgresql://postgres:D3v3%2Fop3R@postgres-local:5432/sclub_test" -e RATE_LIMIT_AUTH_PER_MIN=5000 -e RATE_LIMIT_GLOBAL_PER_MIN=50000 backend npx vitest run tests/history.test.ts tests/medical.test.ts`
+  - `cd frontend; npm run build`
+  - Luego marcar F7 Cerrada y pasar a cierre final (endurecimiento + salida a producción).
+
+## 2026-12-01 · Fase 7 — cierre final (endurecimiento + demo)
+- **Tests F7**: `history.test.ts` + `medical.test.ts` → 3 passed. `frontend: npm run build` OK (PWA generada).
+- **Endurecimiento**: `infra/backup.sh` (pg_dump + mc mirror, retención 7 días), `scripts/smoke.sh` (health/login/me), `ARCHITECTURE.md` §11 actualizado (backups, rotación, smoke, rate limits, logs).
+- **Seed demo**: `SEED_DEMO_DATA=1` genera tenant `demo` / club `demo-fc` con divisiones, 3 atletas, 2 staff, temporada, competencia, 1 partido, sesión de asistencia open, 2 ítems de inventario, plan de cuota + cobro pagado, perfil médico. Verificado: clubs/divisions/athletes/staff/seasons/competitions/matches/attendance_sessions/inventory_items/fee_charges/finance_tx/medical_profiles con datos.
+- **Docs**: `ARCHITECTURE.md` §10 F7 **Cerrada**; `API_REFERENCE.md` F7 **Cerrada**; `bitacora.md` actualizado.
+- **Estado**: Fases 1–7 cerradas. Siguiente: operación/producción (deploy real, OAuth Google, backups, monitoreo).

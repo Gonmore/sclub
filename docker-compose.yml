@@ -1,0 +1,47 @@
+﻿name: sclub
+
+services:
+  backend-sclub:
+    image: ${DOCKER_USER:?DOCKER_USER required}/backend-sclub:${APP_VERSION:?APP_VERSION required}
+    env_file: .env
+    restart: unless-stopped
+    networks:
+      - red-interna
+
+  frontend-sclub:
+    image: ${DOCKER_USER:?DOCKER_USER required}/frontend-sclub:${APP_VERSION:?APP_VERSION required}
+    depends_on:
+      - backend-sclub
+    restart: unless-stopped
+    networks:
+      - red-interna
+
+  backend-migrate:
+    image: ${DOCKER_USER:?DOCKER_USER required}/backend-sclub:${APP_VERSION:?APP_VERSION required}
+    env_file: .env
+    environment:
+      MIGRATE_ONLY: "1"
+    profiles: ["tools"]
+    networks:
+      - red-interna
+
+  backend-seed:
+    image: ${DOCKER_USER:?DOCKER_USER required}/backend-sclub:${APP_VERSION:?APP_VERSION required}
+    env_file: .env
+    environment:
+      SEED_ONLY: "1"
+    profiles: ["tools"]
+    networks:
+      - red-interna
+
+  backend-migrate-status:
+    image: ${DOCKER_USER:?DOCKER_USER required}/backend-sclub:${APP_VERSION:?APP_VERSION required}
+    env_file: .env
+    command: ["node", "dist/db/migrate.js", "--status"]
+    profiles: ["tools"]
+    networks:
+      - red-interna
+
+networks:
+  red-interna:
+    external: true

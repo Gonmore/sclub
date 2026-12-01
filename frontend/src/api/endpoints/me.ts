@@ -1,0 +1,25 @@
+import { apiFetch } from '@/api/client';
+
+export type MeContextClub = {
+  id: string;
+  name: string;
+  slug: string;
+  logoUrl: string | null;
+  discipline: string;
+  modules: string[];
+  isClubAdmin: boolean;
+  clubPerms: string[];
+  divisions: { id: string; name: string; branch: string; kind: string; perms: string[] }[];
+};
+export type MeContextTenant = {
+  id: string;
+  name: string;
+  role: string;
+  status: string;
+  clubs: MeContextClub[];
+};
+
+export const meApi = {
+  me: () => apiFetch<any>('/api/v1/me'),
+  context: () => apiFetch<{ tenants: MeContextTenant[] }>('/api/v1/me/context'),
+};

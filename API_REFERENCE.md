@@ -1,0 +1,82 @@
+﻿# API_REFERENCE.md — SClub API v1
+
+> Documento vivo. Cada endpoint pasa de "Planificado (Fase N)" a "Implementado" al cerrar su fase, con payloads y errores reales.
+
+## Convenciones
+- Base: `${API_PUBLIC_URL}/api/v1` · JSON camelCase · fechas ISO 8601 · dinero string decimal ("200.00")
+- Auth: `Authorization: Bearer <accessToken>`; refresh en cookie httpOnly (`/api/v1/auth`)
+- Listas: `?page&pageSize` → `{ data, meta: { page, pageSize, total } }`
+- Error: `{ "error": { "code", "message", "details?", "requestId" } }`
+
+## Códigos de error globales
+| HTTP | code | Significado |
+|------|------|-------------|
+| 400 | VALIDATION_ERROR | Payload/query inválido (details.issues) |
+| 401 | UNAUTHENTICATED | Falta o expiró el token |
+| 401 | INVALID_CREDENTIALS | Credenciales inválidas |
+| 401 | REFRESH_INVALID | Refresh inválido/expirado/reutilizado |
+| 403 | FORBIDDEN | Sin permiso |
+| 403 | USER_DISABLED | Usuario deshabilitado |
+| 403 | MODULE_NOT_ENABLED | El módulo no está activo en el club |
+| 403 | TENANT_SUSPENDED | Tenant suspendido |
+| 403 | PASSWORD_CHANGE_REQUIRED | Debe cambiar la contraseña |
+| 404 | NOT_FOUND | No existe o pertenece a otro tenant |
+| 409 | SLUG_TAKEN / ALREADY_MEMBER | Conflicto de unicidad/membresía |
+| 409 | QUOTA_CLUBS_EXCEEDED / QUOTA_MODULES_EXCEEDED / QUOTA_BELOW_USAGE | Cupos comerciales (details: limit, used) |
+| 429 | RATE_LIMITED | Demasiadas solicitudes |
+
+## Endpoints
+
+### Fase 1 — Auth / Platform  ·  Estado: Implementado (Fase 1 cerrada 2026-11-30; tests 7 passed | 1 skipped)
+| Método | Ruta | Auth | Descripción |
+|--------|------|------|-------------|
+| GET | /health | — | Estado del servicio (`{status,db,version}`) |
+| POST | /auth/login | — | Login local. Body `{email,password}`. 200 `{accessToken,expiresIn,user}` + cookie refresh |
+| POST | /auth/refresh | cookie | Rota refresh y emite access. 200 `{accessToken,expiresIn}` |
+| POST | /auth/logout | cookie | Revoca refresh actual. 204 |
+| GET | /auth/google/start | — | `?returnTo=` relativo. 302 a Google (si configurado) |
+| GET | /auth/google/callback | — | Callback staff. 302 a `${WEB_ORIGIN}/auth/callback?status=ok|error&...` |
+| POST | /auth/password | Bearer | `{currentPassword?,newPassword}`. 204 |
+| GET | /me | Bearer | Usuario y membresías activas |
+| GET | /platform/tenants | PA | `?search&status&page&pageSize` |
+| POST | /platform/tenants | PA | Crea tenant con cupos y owner |
+| GET | /platform/tenants/:id | PA | Detalle + usage/admins |
+| PATCH | /platform/tenants/:id | PA | Edita tenant/cupos/estado |
+| POST | /platform/tenants/:id/admins | PA | Agrega owner/admin |
+| POST | /platform/users/:id/reset-password | PA | Contraseña temporal + `mustChangePassword=true` |
+
+### Fase 2 — Clubes, módulos, personal, archivos · Estado: Implementado (Fase 2 cerrada 2026-11-30; 17 tests)
+- `GET /disciplines`, `GET /disciplines/:id`, `POST /tenants/:tenantId/disciplines`
+- `GET/POST /tenants/:tenantId/clubs`, `PATCH /clubs/:clubId`, `POST /clubs/:clubId/archive|restore`
+- `GET/PUT/DELETE /clubs/:clubId/modules[/:code]` (cupos 409)
+- `GET/POST/PATCH/DELETE /clubs/:clubId/divisions[/:id]`, `GET/POST/PATCH /clubs/:clubId/venues[/:id]`
+- `GET/POST/PATCH/DELETE /tenants/:tenantId/staff-roles[/:id]`, `GET/POST/PATCH /clubs/:clubId/staff[/:id]`, `POST .../deactivate`, `POST .../assignments`, `PATCH .../assignments/:aid`
+- `POST /files/presign`, `POST /files/:id/confirm`, `GET /files/:id/url`
+- `GET/POST/PATCH /tenants/:tenantId/members[/:id]`, `GET /me/context`
+### Fase 3 — Plantillas y Competencias · Estado: Implementado (Fase 3 cerrada 2026-11-30; 32 tests)
+- `GET/POST /clubs/:clubId/athletes`, `GET/PATCH /clubs/:clubId/athletes/:id`, `GET /athletes/lookup`, `POST /athletes/:id/roster`, `PATCH /roster-entries/:rid`, `GET/POST /athletes/:id/guardians`
+- `GET/POST/PATCH /clubs/:clubId/seasons[/:id]`, `POST /seasons/:id/activate|close`
+- `GET/POST /clubs/:clubId/opponents`
+- `GET/POST /clubs/:clubId/competitions`, `POST /competitions/:id/fixtures/generate`
+- `GET /clubs/:clubId/matches`, `POST /competitions/:id/matches`, `PATCH /matches/:mid`, `POST /matches/:mid/result|status`
+- `GET /competitions/:id/standings`, `GET /competitions/:id/bracket`
+### Fase 4 — Inventario y Reportes Base · Estado: Implementado (Fase 4 cerrada 2026-11-30; 38 tests)
+- `GET/POST /clubs/:clubId/inventory/categories`
+- `GET/POST/PATCH /clubs/:clubId/inventory/items[/:id]`
+- `POST /inventory/items/:id/lots|write-offs|loans|permanent-deliveries|adjustments`, `POST /inventory/loans/:lid/returns`, `POST /inventory/bulk-deliveries`
+- `GET /inventory/movements`, `GET /inventory/loans?status=open|overdue|returned`
+- `GET /clubs/:clubId/reports/tabs`, `GET /reports/base/:tab?format=csv`
+### Fase 5 — Asistencia (gestión + pública) · Estado: Implementado (Fase 5 cerrada 2026-11-30; 44 tests; QR estático + ubicación)
+- Gestión: `GET/POST/PATCH /clubs/:clubId/attendance/schedules[/:id]`, `POST .../schedules/:id/deactivate`, `GET/POST .../attendance/sessions[/:id]`, `POST .../sessions/:id/open|close|cancel`, `GET .../sessions/:id/live|records`, `PUT .../sessions/:id/records/:athleteId`, `POST .../sessions/:id/records/bulk`, `GET .../attendance/requests`, `POST .../requests/:id/approve|reject`, `GET .../attendance/justify-link`.
+- Pública (QR estático, sin token): `GET /public/attendance/checkin`, `GET /auth/google/callback` (`attendance_checkin`), `POST /public/attendance/locate` (`{lat,lng,accuracy}`), `GET /public/attendance/result?r=`.
+- Justificación: `GET /public/absence/start?c=`, callback `absence_request`, `GET /public/absence/context`, `POST /public/absence/files/presign|confirm`, `POST /public/absence/requests`.
+- Reporte: `GET /clubs/:clubId/reports/attendance?from&to&divisionId&eventType` (por sesiones, CSV).
+### Fase 6 — Finanzas · Estado: Implementado (Fase 6 cerrada 2026-11-30; 49 tests)
+- `GET /clubs/:clubId/finance/categories`, `GET/POST /finance/fee-plans`, `GET/POST /finance/exceptions`
+- `POST /finance/fee-charges/generate`, `GET /finance/fee-charges`, `POST /finance/fee-charges/:id/payments`
+- `GET /finance/transactions`, `GET /finance/dashboard`, `POST /finance/transfers`, `GET /finance/sponsorships`
+- `GET /clubs/:clubId/reports/finance` (CSV)
+### Fase 7 — Históricos (deportiva + clínica) · Estado: Implementado (Fase 7 cerrada 2026-12-01; tests 3; build front OK)
+- `GET /clubs/:clubId/matches/:id/sheet`, `PUT .../callups`, `POST .../events`, `DELETE .../events/:eid`, `GET /athletes/:aid/history`, `POST /seasons/:sid/snapshots`
+- `GET/PUT /clubs/:clubId/athletes/:aid/medical/profile`, `.../conditions`, `.../injuries`, `.../documents`, `.../anthropometrics`, `.../summary`
+- `GET /clubs/:clubId/reports/history` (CSV)

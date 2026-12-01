@@ -1,0 +1,16 @@
+export const DEFAULT_FINANCE_CATEGORIES: { direction: 'income' | 'expense'; code: string; name: string }[] = [
+  { direction: 'income', code: 'fees', name: 'Mensualidades' },
+  { direction: 'income', code: 'sponsorship', name: 'Auspicios' },
+  { direction: 'income', code: 'prize', name: 'Premios' },
+  { direction: 'income', code: 'operating_capital', name: 'Capital operativo' },
+  { direction: 'income', code: 'initial_capital', name: 'Capital inicial' },
+  { direction: 'income', code: 'season_capital', name: 'Capital de temporada' },
+  { direction: 'income', code: 'transfer_sale', name: 'Venta de jugador' },
+  { direction: 'income', code: 'other_income', name: 'Otros ingresos' },
+  { direction: 'expense', code: 'salaries', name: 'Sueldos' },
+  { direction: 'expense', code: 'equipment', name: 'Equipamiento' },
+  { direction: 'expense', code: 'apparel', name: 'Indumentaria' },
+  { direction: 'expense', code: 'maintenance', name: 'Mantenimiento' },
+  { direction: 'expense', code: 'transfer_purchase', name: 'Compra de jugador' },
+  { direction: 'expense', code: 'other_expense', name: 'Otros egresos' },
+];
