@@ -22,18 +22,31 @@ export async function seedGlobalDisciplines(db: any) {
   }
 }
 
+async function ensureUser(db: any, email: string, fullName: string, password: string, isPlatformAdmin = false) {
+  let u = await db.query.users.findFirst({ where: eq(schema.users.email, email) });
+  if (!u) [u] = await db.insert(schema.users).values({ email, fullName, passwordHash: await hashPassword(password), isActive: true, isPlatformAdmin }).returning();
+  return u;
+}
+
+async function ensureMembership(db: any, tenantId: string, userId: string, role: 'owner' | 'admin' | 'member') {
+  const m = await db.query.tenantMemberships.findFirst({ where: and(eq(schema.tenantMemberships.tenantId, tenantId), eq(schema.tenantMemberships.userId, userId)) });
+  if (!m) await db.insert(schema.tenantMemberships).values({ tenantId, userId, role, isActive: true });
+}
+
 export async function seedDemoData(db: any) {
-  const email = 'demo@sclub.test';
-  let owner = await db.query.users.findFirst({ where: eq(schema.users.email, email) });
-  if (!owner) [owner] = await db.insert(schema.users).values({ email, fullName: 'Demo Owner', passwordHash: await hashPassword('Demo123!'), isActive: true }).returning();
+  const owner = await ensureUser(db, 'demo@sclub.test', 'Demo Owner', 'Demo123!');
+  const admin = await ensureUser(db, 'admin@sclub.test', 'Demo Admin', 'Admin123!');
+  const member = await ensureUser(db, 'member@sclub.test', 'Demo Member', 'Member123!');
 
   let tenant = await db.query.tenants.findFirst({ where: eq(schema.tenants.slug, 'demo') });
   if (!tenant) {
     [tenant] = await db.insert(schema.tenants).values({ name: 'Club Demo', slug: 'demo', maxClubs: 3, maxModulesPerClub: 3, currency: 'BOB', timezone: 'America/La_Paz', locale: 'es-BO', createdBy: owner.id }).returning();
-    await db.insert(schema.tenantMemberships).values({ tenantId: tenant.id, userId: owner.id, role: 'owner', isActive: true });
     await db.insert(schema.staffRoles).values(DEFAULT_STAFF_ROLES.map((r) => ({ tenantId: tenant.id, code: r.code, name: r.name, permissions: r.permissions, isSystem: true })));
     await db.insert(schema.financeCategories).values(DEFAULT_FINANCE_CATEGORIES.map((c) => ({ tenantId: tenant.id, direction: c.direction, code: c.code, name: c.name, isSystem: true })));
   }
+  await ensureMembership(db, tenant.id, owner.id, 'owner');
+  await ensureMembership(db, tenant.id, admin.id, 'admin');
+  await ensureMembership(db, tenant.id, member.id, 'member');
 
   const football = await db.query.disciplines.findFirst({ where: eq(schema.disciplines.code, 'football') });
   let club = await db.query.clubs.findFirst({ where: eq(schema.clubs.slug, 'demo-fc') });
@@ -56,78 +69,138 @@ export async function seedDemoData(db: any) {
     for (let i = 0; i < names.length; i++) {
       const [a] = await db.insert(schema.athletes).values({ tenantId: tenant.id, firstName: names[i][0], lastName: names[i][1], documentType: 'CI', documentNumber: names[i][2], birthDate: '2000-01-01', sex: 'male', email: `ath${i}@sclub.test` }).returning();
       await db.insert(schema.rosterEntries).values({ tenantId: tenant.id, clubId: club.id, divisionId: (i < 2 ? d1 : d2).id, athleteId: a.id, jerseyNumber: i + 1, joinedOn: '2020-01-01', isBillingPrimary: i === 0 });
-      if (i === 0) await db.insert(schema.medicalProfiles).values({ athleteId: a.id, tenantId: tenant.id, bloodType: 'O+', allergies: 'ninguna' });
     }
   }
+  athletes = await db.select().from(schema.athletes).where(eq(schema.athletes.tenantId, tenant.id));
 
   let staff = await db.select().from(schema.staffMembers).where(eq(schema.staffMembers.clubId, club.id));
   if (staff.length === 0) {
     const roles = await db.select().from(schema.staffRoles).where(eq(schema.staffRoles.tenantId, tenant.id));
-    const dt = roles.find((r: any) => r.code === 'dt'); const med = roles.find((r: any) => r.code === 'medical');
-    const [s1] = await db.insert(schema.staffMembers).values({ tenantId: tenant.id, clubId: club.id, firstName: 'Carlos', lastName: 'DT', email: 'dt@sclub.test', isClubAdmin: true }).returning();
-    const [s2] = await db.insert(schema.staffMembers).values({ tenantId: tenant.id, clubId: club.id, firstName: 'Ana', lastName: 'Médica', email: 'med@sclub.test' }).returning();
+    const dt = roles.find((r: any) => r.code === 'dt'); const med = roles.find((r: any) => r.code === 'medical'); const treas = roles.find((r: any) => r.code === 'treasurer');
+    const dtUser = await ensureUser(db, 'dt@sclub.test', 'DT Demo', 'Dt123!');
+    const medUser = await ensureUser(db, 'med@sclub.test', 'Médica Demo', 'Med123!');
+    const treasUser = await ensureUser(db, 'treasury@sclub.test', 'Tesorería Demo', 'Treas123!');
+    const [s1] = await db.insert(schema.staffMembers).values({ tenantId: tenant.id, clubId: club.id, userId: dtUser.id, firstName: 'Carlos', lastName: 'DT', email: 'dt@sclub.test', isClubAdmin: false }).returning();
+    const [s2] = await db.insert(schema.staffMembers).values({ tenantId: tenant.id, clubId: club.id, userId: medUser.id, firstName: 'Ana', lastName: 'Médica', email: 'med@sclub.test' }).returning();
+    const [s3] = await db.insert(schema.staffMembers).values({ tenantId: tenant.id, clubId: club.id, userId: treasUser.id, firstName: 'Teresa', lastName: 'Tesorería', email: 'treasury@sclub.test' }).returning();
+    await ensureMembership(db, tenant.id, dtUser.id, 'member');
+    await ensureMembership(db, tenant.id, medUser.id, 'member');
+    await ensureMembership(db, tenant.id, treasUser.id, 'member');
     if (dt) await db.insert(schema.staffAssignments).values({ tenantId: tenant.id, staffMemberId: s1.id, divisionId: d1.id, staffRoleId: dt.id, startsOn: '2020-01-01', isHead: true });
     if (med) await db.insert(schema.staffAssignments).values({ tenantId: tenant.id, staffMemberId: s2.id, divisionId: d1.id, staffRoleId: med.id, startsOn: '2020-01-01' });
+    if (treas) await db.insert(schema.staffAssignments).values({ tenantId: tenant.id, staffMemberId: s3.id, divisionId: d1.id, staffRoleId: treas.id, startsOn: '2020-01-01' });
   }
 
   let season = await db.query.seasons.findFirst({ where: eq(schema.seasons.clubId, club.id) });
   if (!season) [season] = await db.insert(schema.seasons).values({ tenantId: tenant.id, clubId: club.id, name: '2026', startsOn: '2026-01-01', endsOn: '2026-12-31', status: 'active' }).returning();
 
   let opps = await db.select().from(schema.opponents).where(eq(schema.opponents.clubId, club.id));
-  if (opps.length === 0) {
-    for (const n of ['Rival A', 'Rival B']) { const [o] = await db.insert(schema.opponents).values({ tenantId: tenant.id, clubId: club.id, name: n }).returning(); opps.push(o); }
-  }
+  if (opps.length === 0) { for (const n of ['Rival A', 'Rival B']) { const [o] = await db.insert(schema.opponents).values({ tenantId: tenant.id, clubId: club.id, name: n }).returning(); opps.push(o); } }
 
   let comp = await db.query.competitions.findFirst({ where: eq(schema.competitions.clubId, club.id) });
+  let own: any; let oppT: any; let st: any;
   if (!comp) {
     [comp] = await db.insert(schema.competitions).values({ tenantId: tenant.id, clubId: club.id, seasonId: season.id, divisionId: d1.id, name: 'Liga 2026', format: 'league', legs: 1 }).returning();
-    const [st] = await db.insert(schema.competitionStages).values({ competitionId: comp.id, name: 'Liga', type: 'league', sequence: 1, legs: 1 }).returning();
-    const [own] = await db.insert(schema.competitionTeams).values({ competitionId: comp.id, isOwnClub: true }).returning();
-    const oppTeams = [];
-    for (const o of opps.slice(0, 2)) { const [t] = await db.insert(schema.competitionTeams).values({ competitionId: comp.id, opponentId: o.id }).returning(); oppTeams.push(t); }
-    if (oppTeams[0]) await db.insert(schema.matches).values({ tenantId: tenant.id, clubId: club.id, seasonId: season.id, divisionId: d1.id, competitionId: comp.id, stageId: st.id, homeTeamId: own.id, awayTeamId: oppTeams[0].id, isOwnMatch: true, status: 'scheduled', scheduledAt: new Date() });
+    [st] = await db.insert(schema.competitionStages).values({ competitionId: comp.id, name: 'Liga', type: 'league', sequence: 1, legs: 1 }).returning();
+    [own] = await db.insert(schema.competitionTeams).values({ competitionId: comp.id, isOwnClub: true }).returning();
+    for (const o of opps.slice(0, 2)) { const [t] = await db.insert(schema.competitionTeams).values({ competitionId: comp.id, opponentId: o.id }).returning(); if (!oppT) oppT = t; }
+  } else {
+    st = await db.query.competitionStages.findFirst({ where: eq(schema.competitionStages.competitionId, comp.id) });
+    own = await db.query.competitionTeams.findFirst({ where: and(eq(schema.competitionTeams.competitionId, comp.id), eq(schema.competitionTeams.isOwnClub, true)) });
+    oppT = await db.query.competitionTeams.findFirst({ where: and(eq(schema.competitionTeams.competitionId, comp.id), eq(schema.competitionTeams.isOwnClub, false)) });
   }
 
-  let ms = await db.select().from(schema.matches).where(eq(schema.matches.clubId, club.id));
-  if (ms.length === 0) {
-    let st = await db.query.competitionStages.findFirst({ where: eq(schema.competitionStages.competitionId, comp.id) });
-    if (!st) [st] = await db.insert(schema.competitionStages).values({ competitionId: comp.id, name: 'Liga', type: 'league', sequence: 1, legs: 1 }).returning();
-    let own = await db.query.competitionTeams.findFirst({ where: and(eq(schema.competitionTeams.competitionId, comp.id), eq(schema.competitionTeams.isOwnClub, true)) });
-    if (!own) [own] = await db.insert(schema.competitionTeams).values({ competitionId: comp.id, isOwnClub: true }).returning();
-    let oppT = await db.query.competitionTeams.findFirst({ where: and(eq(schema.competitionTeams.competitionId, comp.id), eq(schema.competitionTeams.isOwnClub, false)) });
-    if (!oppT && opps[0]) [oppT] = await db.insert(schema.competitionTeams).values({ competitionId: comp.id, opponentId: opps[0].id }).returning();
-    if (own && oppT) await db.insert(schema.matches).values({ tenantId: tenant.id, clubId: club.id, seasonId: season.id, divisionId: d1.id, competitionId: comp.id, stageId: st.id, homeTeamId: own.id, awayTeamId: oppT.id, isOwnMatch: true, status: 'scheduled', scheduledAt: new Date() });
+  let match = await db.query.matches.findFirst({ where: eq(schema.matches.clubId, club.id) });
+  if (!match && own && oppT && st) {
+    [match] = await db.insert(schema.matches).values({ tenantId: tenant.id, clubId: club.id, seasonId: season.id, divisionId: d1.id, competitionId: comp.id, stageId: st.id, homeTeamId: own.id, awayTeamId: oppT.id, isOwnMatch: true, status: 'scheduled', scheduledAt: new Date() }).returning();
   }
 
+  // Historia deportiva: callups + eventos + stats + snapshot
+  if (match && athletes.length >= 2) {
+    const callups = await db.select().from(schema.matchCallups).where(eq(schema.matchCallups.matchId, match.id));
+    if (callups.length === 0) {
+      await db.insert(schema.matchCallups).values({ tenantId: tenant.id, matchId: match.id, athleteId: athletes[0].id, jerseyNumber: 1, isStarter: true, slotIndex: 0 });
+      await db.insert(schema.matchCallups).values({ tenantId: tenant.id, matchId: match.id, athleteId: athletes[1].id, jerseyNumber: 2 });
+    }
+    const disc = await db.query.disciplines.findFirst({ where: eq(schema.disciplines.id, football.id) });
+    const et = await db.query.disciplineEventTypes.findFirst({ where: eq(schema.disciplineEventTypes.disciplineId, football.id) });
+    if (et) {
+      const ev = await db.select().from(schema.matchEvents).where(eq(schema.matchEvents.matchId, match.id));
+      if (!ev.length) await db.insert(schema.matchEvents).values({ id: crypto.randomUUID(), tenantId: tenant.id, matchId: match.id, eventTypeId: et.id, period: '1H', minute: 10, teamSide: 'own', athleteId: athletes[0].id, createdBy: owner.id });
+    }
+    const stats = await db.select().from(schema.athleteMatchStats).where(eq(schema.athleteMatchStats.matchId, match.id));
+    if (!stats.length) await db.insert(schema.athleteMatchStats).values({ matchId: match.id, athleteId: athletes[0].id, tenantId: tenant.id, clubId: club.id, seasonId: season.id, divisionId: d1.id, competitionId: comp.id, started: true, minutesPlayed: 45, stats: { goal: 1 } });
+    await db.insert(schema.seasonSnapshots).values({ tenantId: tenant.id, seasonId: season.id, subjectType: 'athlete', subjectId: athletes[0].id, data: { note: 'demo' }, generatedBy: owner.id }).onConflictDoNothing();
+  }
+
+  // Asistencia: sesión open + sesión cerrada con registros
   let sess = await db.query.attendanceSessions.findFirst({ where: eq(schema.attendanceSessions.clubId, club.id) });
   if (!sess) {
     const now = new Date();
     [sess] = await db.insert(schema.attendanceSessions).values({ tenantId: tenant.id, clubId: club.id, title: 'Entreno Demo', eventType: 'training', scheduledStart: new Date(now.getTime() - 5 * 60000), scheduledEnd: new Date(now.getTime() + 3600000), toleranceMinutes: 10, checkinOpensAt: new Date(now.getTime() - 1800000), checkinClosesAt: new Date(now.getTime() + 3600000), status: 'open', locationRequired: false }).returning();
     await db.insert(schema.attendanceSessionDivisions).values({ sessionId: sess.id, divisionId: d1.id });
   }
+  const closed = await db.query.attendanceSessions.findFirst({ where: and(eq(schema.attendanceSessions.clubId, club.id), eq(schema.attendanceSessions.status, 'closed')) });
+  if (!closed && athletes.length >= 2) {
+    const now = new Date();
+    const [cs] = await db.insert(schema.attendanceSessions).values({ tenantId: tenant.id, clubId: club.id, title: 'Entreno Anterior', eventType: 'training', scheduledStart: new Date(now.getTime() - 86400000), scheduledEnd: new Date(now.getTime() - 82800000), toleranceMinutes: 10, checkinOpensAt: new Date(now.getTime() - 90000000), checkinClosesAt: new Date(now.getTime() - 82800000), status: 'closed', locationRequired: false }).returning();
+    await db.insert(schema.attendanceSessionDivisions).values({ sessionId: cs.id, divisionId: d1.id });
+    await db.insert(schema.attendanceRecords).values({ tenantId: tenant.id, clubId: club.id, sessionId: cs.id, athleteId: athletes[0].id, status: 'present', source: 'qr' });
+    await db.insert(schema.attendanceRecords).values({ tenantId: tenant.id, clubId: club.id, sessionId: cs.id, athleteId: athletes[1].id, status: 'late', source: 'qr' });
+  }
 
+  // Inventario: préstamo
   let items = await db.select().from(schema.inventoryItems).where(eq(schema.inventoryItems.clubId, club.id));
   if (items.length === 0) {
     const [cat] = await db.insert(schema.inventoryCategories).values({ tenantId: tenant.id, clubId: club.id, name: 'Activos', kind: 'asset' }).returning();
-    const [item] = await db.insert(schema.inventoryItems).values({ tenantId: tenant.id, clubId: club.id, categoryId: cat.id, sku: 'BALON', name: 'Balón', kind: 'asset', qtyAvailable: 0 }).returning();
+    const [item] = await db.insert(schema.inventoryItems).values({ tenantId: tenant.id, clubId: club.id, categoryId: cat.id, sku: 'BALON', name: 'Balón', kind: 'asset', qtyAvailable: 6, unitCost: '50.00' }).returning();
     await db.insert(schema.inventoryLots).values({ tenantId: tenant.id, clubId: club.id, itemId: item.id, quantity: 6, unitCost: '50.00', receivedOn: '2026-01-01' });
-    await db.insert(schema.inventoryItems).values({ tenantId: tenant.id, clubId: club.id, categoryId: cat.id, sku: 'CONO', name: 'Cono', kind: 'training_material', qtyAvailable: 10 });
+    items = [item];
   }
+  const loans = await db.select().from(schema.inventoryLoans).where(eq(schema.inventoryLoans.clubId, club.id));
+  if (!loans.length && items[0] && athletes[0]) await db.insert(schema.inventoryLoans).values({ tenantId: tenant.id, clubId: club.id, itemId: items[0].id, quantity: 1, recipientType: 'athlete', recipientId: athletes[0].id, dueOn: '2026-12-30', status: 'open' });
 
+  // Finanzas: plan + cobro pagado + sueldo + auspicio + transferencia + gasto manual
   let plan = await db.query.feePlans.findFirst({ where: eq(schema.feePlans.clubId, club.id) });
   if (!plan) {
     [plan] = await db.insert(schema.feePlans).values({ tenantId: tenant.id, clubId: club.id, divisionId: d1.id, name: 'Mensualidad', amount: '200.00', currency: 'BOB', dueDay: 5, validFrom: '2020-01-01' }).returning();
-    const { generateFeeCharges } = await import('../modules/finance/finance.routes.js');
-    const now = new Date(); const period = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-    await generateFeeCharges(club.id, period, undefined, owner.id);
-    const charges = await db.select().from(schema.feeCharges).where(eq(schema.feeCharges.clubId, club.id));
-    const unpaid = charges.find((c: any) => c.status === 'pending');
-    if (unpaid) {
-      const { record } = await import('../modules/finance/ledger.js');
-      await db.insert(schema.feePayments).values({ tenantId: tenant.id, chargeId: unpaid.id, amount: unpaid.amountDue, method: 'cash', paidAt: new Date(), receivedBy: owner.id });
-      await db.update(schema.feeCharges).set({ amountPaid: unpaid.amountDue, status: 'paid' }).where(eq(schema.feeCharges.id, unpaid.id));
-      await record({ tenantId: tenant.id, clubId: club.id, direction: 'income', categoryCode: 'fees', amount: unpaid.amountDue, currency: 'BOB', occurredOn: period + '-05', description: 'Pago demo', sourceType: 'fee_payment', sourceId: unpaid.id });
-    }
+  }
+  const { generateFeeCharges } = await import('../modules/finance/finance.routes.js');
+  const { record } = await import('../modules/finance/ledger.js');
+  const now = new Date(); const period = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  await generateFeeCharges(club.id, period, undefined, owner.id);
+  const charges = await db.select().from(schema.feeCharges).where(eq(schema.feeCharges.clubId, club.id));
+  const unpaid = charges.find((c: any) => c.status === 'pending');
+  if (unpaid) {
+    await db.insert(schema.feePayments).values({ tenantId: tenant.id, chargeId: unpaid.id, amount: unpaid.amountDue, method: 'cash', paidAt: new Date(), receivedBy: owner.id });
+    await db.update(schema.feeCharges).set({ amountPaid: unpaid.amountDue, status: 'paid' }).where(eq(schema.feeCharges.id, unpaid.id));
+    await record({ tenantId: tenant.id, clubId: club.id, direction: 'income', categoryCode: 'fees', amount: unpaid.amountDue, currency: 'BOB', occurredOn: period + '-05', description: 'Pago demo', sourceType: 'fee_payment', sourceId: unpaid.id });
+  }
+  let contract = await db.query.salaryContracts.findFirst({ where: eq(schema.salaryContracts.clubId, club.id) });
+  if (!contract && athletes[0]) {
+    [contract] = await db.insert(schema.salaryContracts).values({ tenantId: tenant.id, clubId: club.id, payeeType: 'athlete', athleteId: athletes[0].id, divisionId: d1.id, amount: '1500.00', currency: 'BOB', payDay: 5, validFrom: '2020-01-01' }).returning();
+    const [pay] = await db.insert(schema.salaryPayables).values({ tenantId: tenant.id, contractId: contract.id, period, amountDue: '1500.00', dueDate: period + '-05', status: 'paid', amountPaid: '1500.00' }).returning();
+    const [sp] = await db.insert(schema.salaryPayments).values({ tenantId: tenant.id, payableId: pay.id, amount: '1500.00', method: 'bank_transfer', paidAt: new Date(), paidBy: owner.id }).returning();
+    await record({ tenantId: tenant.id, clubId: club.id, direction: 'expense', categoryCode: 'salaries', amount: '1500.00', currency: 'BOB', occurredOn: period + '-05', description: 'Sueldo demo', sourceType: 'salary_payment', sourceId: sp.id });
+  }
+  let sponsor = await db.query.sponsorships.findFirst({ where: eq(schema.sponsorships.clubId, club.id) });
+  if (!sponsor) {
+    [sponsor] = await db.insert(schema.sponsorships).values({ tenantId: tenant.id, clubId: club.id, sponsorName: 'Patrocinador Demo', amount: '300.00', currency: 'BOB', recurrence: 'monthly', startsOn: '2026-01-01' }).returning();
+    const [inst] = await db.insert(schema.sponsorshipInstallments).values({ tenantId: tenant.id, sponsorshipId: sponsor.id, dueOn: period + '-01', amount: '300.00', status: 'received', receivedAt: new Date() }).returning();
+    await record({ tenantId: tenant.id, clubId: club.id, direction: 'income', categoryCode: 'sponsorship', amount: '300.00', currency: 'BOB', occurredOn: period + '-01', description: 'Auspicio demo', sourceType: 'sponsorship', sourceId: inst.id });
+  }
+  const transfers = await db.select().from(schema.playerTransfers).where(eq(schema.playerTransfers.clubId, club.id));
+  if (!transfers.length && athletes[1]) await db.insert(schema.playerTransfers).values({ tenantId: tenant.id, clubId: club.id, athleteId: athletes[1].id, direction: 'out', counterpartyClub: 'Club Vecino', amount: '0.00', currency: 'BOB', transferDate: period + '-01' });
+  await record({ tenantId: tenant.id, clubId: club.id, direction: 'expense', categoryCode: 'maintenance', amount: '50.00', currency: 'BOB', occurredOn: period + '-02', description: 'Mantenimiento demo', sourceType: 'manual' }).catch(() => {});
+
+  // Médico: condición, lesión curada, antropometría
+  if (athletes[0]) {
+    const cond = await db.select().from(schema.medicalConditions).where(eq(schema.medicalConditions.athleteId, athletes[0].id));
+    if (!cond.length) await db.insert(schema.medicalConditions).values({ tenantId: tenant.id, athleteId: athletes[0].id, name: 'Asma leve', diagnosedOn: '2020-01-01', status: 'chronic', recordedBy: owner.id });
+    const inj = await db.select().from(schema.injuries).where(eq(schema.injuries.athleteId, athletes[0].id));
+    if (!inj.length) await db.insert(schema.injuries).values({ tenantId: tenant.id, athleteId: athletes[0].id, occurredOn: '2026-01-01', context: 'training', bodyPart: 'rodilla', injuryType: 'esguince', severity: 'minor', status: 'cleared', clearedOn: '2026-01-15', reportedBy: owner.id });
+    const anth = await db.select().from(schema.anthropometrics).where(eq(schema.anthropometrics.athleteId, athletes[0].id));
+    if (!anth.length) await db.insert(schema.anthropometrics).values({ tenantId: tenant.id, athleteId: athletes[0].id, measuredOn: '2026-01-01', heightCm: '175.0', weightKg: '70.00', recordedBy: owner.id });
   }
   console.log('Demo data seeded (tenant demo / club demo-fc)');
 }

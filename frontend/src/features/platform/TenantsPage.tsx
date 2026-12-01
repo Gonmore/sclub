@@ -1,31 +1,71 @@
-﻿import { useQuery } from '@tanstack/react-query';
+﻿import { useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { platformApi, type Tenant } from '@/api/endpoints/platform';
 import { PageHeader } from '@/components/common/PageHeader';
 import { EmptyState, ErrorState } from '@/components/common/states';
 import { Card, CardContent } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
+import { useCtxStore } from '@/stores/context.store';
 
 export function TenantsPage() {
+  const qc = useQueryClient();
+  const setCtx = useCtxStore((s) => s.set);
   const q = useQuery({ queryKey: ['platform-tenants'], queryFn: () => platformApi.listTenants({ page: 1, pageSize: 20 }) });
+  const [name, setName] = useState('');
+  const [slug, setSlug] = useState('');
+  const [maxClubs, setMaxClubs] = useState('3');
+  const [maxMods, setMaxMods] = useState('3');
+  const [ownerEmail, setOwnerEmail] = useState('');
+  const [ownerName, setOwnerName] = useState('');
+  const [ownerPass, setOwnerPass] = useState('');
+  const create = useMutation({
+    mutationFn: () => platformApi.createTenant({ name, slug, maxClubs: Number(maxClubs), maxModulesPerClub: Number(maxMods), owner: { email: ownerEmail, fullName: ownerName, password: ownerPass } }),
+    onSuccess: () => { setName(''); setSlug(''); setOwnerEmail(''); setOwnerName(''); setOwnerPass(''); qc.invalidateQueries({ queryKey: ['platform-tenants'] }); },
+  });
+
   return (
     <div>
-      <PageHeader title="Tenants" description="Gestión de clientes de la plataforma" />
-      {q.isLoading && <div className="space-y-3">{[1,2,3].map(i => <Skeleton key={i} className="h-20 w-full" />)}</div>}
-      {q.error && <ErrorState message={(q.error as any)?.message || 'Error'} onRetry={() => q.refetch()} />}
-      {q.data && q.data.data.length === 0 && <EmptyState title="Sin tenants" description="Crea el primer tenant desde la API o seed." />}
-      {q.data && q.data.data.length > 0 && (
-        <div className="grid gap-3">
-          {q.data.data.map((t: Tenant) => (
+      <PageHeader title="Tenants" description="Crea y administra los clubes de la plataforma" />
+      <div className="grid gap-4 lg:grid-cols-[1fr_380px]">
+        <div className="space-y-3">
+          {q.isLoading && <div className="space-y-3">{[1, 2, 3].map((i) => <Skeleton key={i} className="h-20 w-full" />)}</div>}
+          {q.error && <ErrorState message={(q.error as any)?.message} onRetry={() => q.refetch()} />}
+          {q.data && q.data.data.length === 0 && <EmptyState title="Sin tenants" description="Crea el primero con el formulario." />}
+          {q.data?.data.map((t: Tenant) => (
             <Card key={t.id}><CardContent className="p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
               <div>
                 <div className="font-semibold">{t.name} <span className="text-muted font-normal">/{t.slug}</span></div>
                 <div className="text-sm text-muted">{t.status} · Clubes {t.usage?.clubsUsed ?? 0}/{t.maxClubs} · Módulos máx. {t.maxModulesPerClub}</div>
               </div>
-              <div className="text-xs text-muted">{t.currency} · {t.timezone}</div>
+              <div className="flex items-center gap-2">
+                <div className="text-xs text-muted">{t.currency} · {t.timezone}</div>
+                <Button size="sm" variant="outline" onClick={() => { setCtx({ tenantId: t.id, clubId: null }); window.location.href = '/clubs'; }}>Gestionar</Button>
+              </div>
             </CardContent></Card>
           ))}
         </div>
-      )}
+
+        <Card><CardContent className="p-4 space-y-3">
+          <h3 className="font-semibold">Nuevo tenant</h3>
+          <div className="space-y-1"><Label>Nombre</Label><Input value={name} onChange={(e) => setName(e.target.value)} /></div>
+          <div className="space-y-1"><Label>Slug</Label><Input value={slug} onChange={(e) => setSlug(e.target.value)} /></div>
+          <div className="grid grid-cols-2 gap-2">
+            <div className="space-y-1"><Label>Máx. clubes</Label><Input type="number" value={maxClubs} onChange={(e) => setMaxClubs(e.target.value)} /></div>
+            <div className="space-y-1"><Label>Máx. módulos</Label><Input type="number" value={maxMods} onChange={(e) => setMaxMods(e.target.value)} /></div>
+          </div>
+          <div className="space-y-1"><Label>Owner email</Label><Input value={ownerEmail} onChange={(e) => setOwnerEmail(e.target.value)} /></div>
+          <div className="space-y-1"><Label>Owner nombre</Label><Input value={ownerName} onChange={(e) => setOwnerName(e.target.value)} /></div>
+          <div className="space-y-1"><Label>Owner contraseña</Label><Input value={ownerPass} onChange={(e) => setOwnerPass(e.target.value)} /></div>
+          {create.error && <div className="text-sm text-danger">{(create.error as any)?.data?.error?.message ?? 'Error'}</div>}
+          <Button className="w-full" disabled={create.isPending || !name || !slug || !ownerEmail || !ownerName || !ownerPass}
+            onClick={() => create.mutate()}>
+            {create.isPending ? 'Creando...' : 'Crear tenant'}
+          </Button>
+        </CardContent></Card>
+      </div>
     </div>
   );
 }
