@@ -1,4 +1,4 @@
-﻿#!/bin/bash
+#!/bin/bash
 # Deploy manual de SClub a produccion.
 # Prerrequisitos:
 #  - `docker login` al registry (si las imagenes son privadas).

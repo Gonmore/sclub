@@ -1,4 +1,4 @@
-﻿#!/bin/sh
+#!/bin/sh
 set -e
 
 if [ "${MIGRATE_ONLY:-0}" = "1" ]; then
