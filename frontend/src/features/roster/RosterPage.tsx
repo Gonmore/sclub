@@ -11,6 +11,15 @@ import { athletesApi } from '@/api/endpoints/athletes';
 import { useCtxStore } from '@/stores/context.store';
 import { useMeContext } from '@/hooks/usePermissions';
 
+function ageOn(dateStr: string): number {
+  if (!dateStr) return 0;
+  const b = new Date(dateStr); const t = new Date();
+  let a = t.getFullYear() - b.getFullYear();
+  const m = t.getMonth() - b.getMonth();
+  if (m < 0 || (m === 0 && t.getDate() < b.getDate())) a--;
+  return a;
+}
+
 export function RosterPage() {
   const qc = useQueryClient();
   const clubId = useCtxStore((s) => s.clubId);
@@ -18,11 +27,13 @@ export function RosterPage() {
   const setCtx = useCtxStore((s) => s.set);
   const me = useMeContext();
   const divisions = me.data?.tenants.flatMap((t) => t.clubs).find((c) => c.id === clubId)?.divisions ?? [];
+  const division = divisions.find((d) => d.id === divisionId);
+
   const [step, setStep] = useState(1);
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [doc, setDoc] = useState('');
-  const [birth, setBirth] = useState('2012-05-01');
+  const [birth, setBirth] = useState('');
   const [sex, setSex] = useState('male');
   const [guardian, setGuardian] = useState('');
   const [guardianPhone, setGuardianPhone] = useState('');
@@ -33,20 +44,25 @@ export function RosterPage() {
   const lookup = useMutation({
     mutationFn: () => athletesApi.lookup(clubId!, { documentNumber: doc, documentType: 'CI' }),
     onSuccess: (r) => {
-      if (r.exists && r.athleteId && divisionId && !r.inThisClub) {
-        athletesApi.addToRoster(clubId!, r.athleteId, { divisionId, joinedOn: new Date().toISOString().slice(0, 10), jerseyNumber: jersey ? Number(jersey) : undefined })
-          .then(() => { qc.invalidateQueries({ queryKey: ['athletes', clubId, divisionId] }); setStep(1); setDoc(''); })
+      if (r.exists && r.athleteId && !r.inThisClub && divisionId) {
+        athletesApi.addToRoster(clubId!, r.athleteId, { divisionId, joinedOn: new Date().toISOString().slice(0, 10) })
+          .then(() => { qc.invalidateQueries({ queryKey: ['athletes', clubId, divisionId] }); setDoc(''); })
           .catch((e: any) => setError(e?.data?.error?.message ?? 'Error'));
-      } else if (r.exists) { setError(r.inThisClub ? 'Ya está en este club' : 'Atleta existente'); }
-      else { setStep(2); setError(null); }
+      } else if (r.exists) setError(r.inThisClub ? 'Ya está en este club' : 'Atleta existente');
+      else { setError(null); setStep(isMinor ? 2 : 3); }
     },
     onError: (e: any) => setError(e?.data?.error?.message ?? 'Error'),
   });
   const create = useMutation({
     mutationFn: (body: any) => athletesApi.create(clubId!, body),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['athletes', clubId, divisionId] }); setStep(1); setFirstName(''); setLastName(''); setDoc(''); setGuardian(''); setGuardianPhone(''); },
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['athletes', clubId, divisionId] }); setStep(1); setFirstName(''); setLastName(''); setDoc(''); setGuardian(''); setGuardianPhone(''); setBirth(''); },
     onError: (e: any) => setError(e?.data?.error?.message ?? 'Error'),
   });
+
+  const isMinor = ageOn(birth) < 18;
+  const currentYear = new Date().getFullYear();
+  const minDate = division?.birthYearFrom ? `${division.birthYearFrom}-01-01` : undefined;
+  const maxDate = division?.birthYearTo ? `${division.birthYearTo}-12-31` : `${currentYear}-12-31`;
 
   return (
     <div>
@@ -70,7 +86,7 @@ export function RosterPage() {
             {q.data?.length === 0 && <EmptyState title="Sin atletas" description="Agrega el primer atleta." />}
             {q.data?.map((a) => (
               <Card key={a.id}><CardContent className="p-4 flex items-center justify-between">
-                <div><div className="font-semibold">{a.firstName} {a.lastName}</div><div className="text-sm text-muted">CI {a.documentNumber} · {a.birthDate}</div></div>
+                <div><div className="font-semibold">{a.firstName} {a.lastName}</div><div className="text-sm text-muted">CI {a.documentNumber}</div></div>
                 <div className="flex gap-2 items-center"><Badge>#{a.rosterEntry?.jerseyNumber ?? '-'}</Badge><Badge>{a.age} años</Badge></div>
               </CardContent></Card>
             ))}
@@ -79,6 +95,7 @@ export function RosterPage() {
           <Card><CardContent className="p-4 space-y-3">
             <div className="flex gap-2 text-sm">
               {[1, 2, 3].map((s) => <span key={s} className={step === s ? 'font-bold text-primary' : 'text-muted'}>Paso {s}</span>)}
+              <span className="ml-auto text-xs text-muted">{division?.name}{minDate || maxDate ? ` · ${division?.birthYearFrom ?? '?'}-${division?.birthYearTo ?? currentYear}` : ''}</span>
             </div>
             {error && <div className="text-sm text-danger">{error}</div>}
 
@@ -87,7 +104,9 @@ export function RosterPage() {
                 <div className="space-y-1"><Label>Documento</Label><Input value={doc} onChange={(e) => setDoc(e.target.value)} /></div>
                 <div className="space-y-1"><Label>Nombre</Label><Input value={firstName} onChange={(e) => setFirstName(e.target.value)} /></div>
                 <div className="space-y-1"><Label>Apellido</Label><Input value={lastName} onChange={(e) => setLastName(e.target.value)} /></div>
-                <div className="space-y-1"><Label>Nacimiento</Label><Input type="date" value={birth} onChange={(e) => setBirth(e.target.value)} /></div>
+                <div className="space-y-1"><Label>Nacimiento</Label><Input type="date" min={minDate} max={maxDate} value={birth} onChange={(e) => setBirth(e.target.value)} />
+                  {(minDate || maxDate) && <div className="text-xs text-muted">Rango permitido: {minDate ?? '...'} a {maxDate}</div>}
+                </div>
                 <div className="space-y-1"><Label>Sexo</Label>
                   <select className="h-11 w-full rounded-sm border border-border bg-white px-2" value={sex} onChange={(e) => setSex(e.target.value)}>
                     <option value="male">Masculino</option><option value="female">Femenino</option>
@@ -97,12 +116,15 @@ export function RosterPage() {
               </div>
             )}
 
-            {step === 2 && (
+            {step === 2 && isMinor && (
               <div className="space-y-3">
-                <div className="text-sm text-muted">Datos del tutor (obligatorio para menores de 18)</div>
+                <div className="text-sm text-muted">El atleta es menor de 18 → tutor obligatorio.</div>
                 <div className="space-y-1"><Label>Nombre del tutor</Label><Input value={guardian} onChange={(e) => setGuardian(e.target.value)} /></div>
                 <div className="space-y-1"><Label>Teléfono</Label><Input value={guardianPhone} onChange={(e) => setGuardianPhone(e.target.value)} /></div>
-                <Button className="w-full" disabled={!guardian || !guardianPhone} onClick={() => setStep(3)}>Continuar</Button>
+                <div className="flex gap-2">
+                  <Button className="flex-1" disabled={!guardian || !guardianPhone} onClick={() => setStep(3)}>Continuar</Button>
+                  <Button variant="ghost" onClick={() => setStep(1)}>Atrás</Button>
+                </div>
               </div>
             )}
 
@@ -112,12 +134,12 @@ export function RosterPage() {
                 <Button className="w-full" disabled={create.isPending}
                   onClick={() => create.mutate({
                     firstName, lastName, documentType: 'CI', documentNumber: doc, birthDate: birth, sex,
-                    guardians: guardian ? [{ fullName: guardian, relationship: 'tutor', phone: guardianPhone, isPrimary: true }] : [],
+                    guardians: isMinor && guardian ? [{ fullName: guardian, relationship: 'tutor', phone: guardianPhone, isPrimary: true }] : [],
                     roster: { divisionId, joinedOn: new Date().toISOString().slice(0, 10), jerseyNumber: jersey ? Number(jersey) : undefined },
                   })}>
                   {create.isPending ? 'Guardando...' : 'Inscribir atleta'}
                 </Button>
-                <Button variant="ghost" className="w-full" onClick={() => setStep(2)}>Atrás</Button>
+                <Button variant="ghost" className="w-full" onClick={() => setStep(isMinor ? 2 : 1)}>Atrás</Button>
               </div>
             )}
           </CardContent></Card>
