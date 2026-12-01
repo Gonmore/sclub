@@ -9,11 +9,15 @@ import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { athletesApi } from '@/api/endpoints/athletes';
 import { useCtxStore } from '@/stores/context.store';
+import { useMeContext } from '@/hooks/usePermissions';
 
 export function RosterPage() {
   const qc = useQueryClient();
   const clubId = useCtxStore((s) => s.clubId);
   const divisionId = useCtxStore((s) => s.divisionId);
+  const setCtx = useCtxStore((s) => s.set);
+  const me = useMeContext();
+  const divisions = me.data?.tenants.flatMap((t) => t.clubs).find((c) => c.id === clubId)?.divisions ?? [];
   const [step, setStep] = useState(1);
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
@@ -48,7 +52,16 @@ export function RosterPage() {
     <div>
       <PageHeader title="Plantilla" description="Asistente de alta en 3 pasos" />
       {!clubId && <EmptyState title="Selecciona un club" description="Elige un club en la barra de contexto." />}
-      {clubId && !divisionId && <EmptyState title="Selecciona una división" description="Elige una división en la barra de contexto." />}
+      {clubId && !divisionId && (
+        <Card className="mb-4"><CardContent className="p-4 flex items-center gap-3">
+          <Label>División:</Label>
+          <select className="h-9 rounded-sm border border-border bg-white px-2" value="" onChange={(e) => setCtx({ divisionId: e.target.value })}>
+            <option value="">Selecciona una división...</option>
+            {divisions.map((d) => <option key={d.id} value={d.id}>{d.name} ({d.branch})</option>)}
+          </select>
+          {divisions.length === 0 && <span className="text-sm text-muted">Crea divisiones en Clubes.</span>}
+        </CardContent></Card>
+      )}
       {clubId && divisionId && (
         <div className="grid gap-4 lg:grid-cols-[1fr_380px]">
           <div className="space-y-3">

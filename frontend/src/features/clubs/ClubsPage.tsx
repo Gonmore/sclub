@@ -11,12 +11,18 @@ import { clubsApi, disciplinesApi } from '@/api/endpoints/clubs';
 import { useMeContext } from '@/hooks/usePermissions';
 import { useCtxStore } from '@/stores/context.store';
 
+const MODULE_LABELS: Record<string, string> = { attendance: 'Asistencia', finance: 'Finanzas', history: 'Históricos' };
+function slugify(s: string): string {
+  return s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+}
+
 export function ClubsPage() {
   const qc = useQueryClient();
   const ctx = useCtxStore();
   const me = useMeContext();
   const [name, setName] = useState('');
   const [slug, setSlug] = useState('');
+  const [slugTouched, setSlugTouched] = useState(false);
   const [discId, setDiscId] = useState('');
   const tenantId = ctx.tenantId ?? me.data?.tenants[0]?.id ?? null;
 
@@ -25,8 +31,14 @@ export function ClubsPage() {
   const clubsQ = useQuery({ queryKey: ['clubs', tenantId], queryFn: () => clubsApi.list(tenantId!), enabled: !!tenantId });
   const discQ = useQuery({ queryKey: ['disciplines'], queryFn: () => disciplinesApi.list() });
   const create = useMutation({
-    mutationFn: (body: any) => clubsApi.create(tenantId!, body),
-    onSuccess: () => { setName(''); setSlug(''); qc.invalidateQueries({ queryKey: ['clubs', tenantId] }); },
+    mutationFn: async (body: any) => {
+      let s = body.slug; let i = 2;
+      for (;;) {
+        try { return await clubsApi.create(tenantId!, { ...body, slug: s }); }
+        catch (e: any) { if (e?.data?.error?.code === 'SLUG_TAKEN') s = `${body.slug}-${i++}`; else throw e; }
+      }
+    },
+    onSuccess: () => { setName(''); setSlug(''); setSlugTouched(false); qc.invalidateQueries({ queryKey: ['clubs', tenantId] }); },
   });
   const toggleMod = useMutation({
     mutationFn: ({ clubId, code, enable }: any) => enable ? clubsApi.enableModule(clubId, code) : clubsApi.disableModule(clubId, code),
@@ -65,8 +77,8 @@ export function ClubsPage() {
           <div className="space-y-4">
             <Card><CardContent className="p-4 space-y-3">
               <h3 className="font-semibold">Nuevo club</h3>
-              <div className="space-y-1"><Label>Nombre</Label><Input value={name} onChange={(e) => setName(e.target.value)} /></div>
-              <div className="space-y-1"><Label>Slug</Label><Input value={slug} onChange={(e) => setSlug(e.target.value)} /></div>
+              <div className="space-y-1"><Label>Nombre</Label><Input value={name} onChange={(e) => { setName(e.target.value); if (!slugTouched) setSlug(slugify(e.target.value)); }} /></div>
+              <div className="space-y-1"><Label>Slug</Label><Input value={slug} onChange={(e) => { setSlugTouched(true); setSlug(e.target.value); }} /></div>
               <div className="space-y-1"><Label>Disciplina</Label>
                 <select className="h-11 w-full rounded-sm border border-border bg-white px-2" value={discId} onChange={(e) => setDiscId(e.target.value)}>
                   <option value="">Seleccionar...</option>
@@ -85,7 +97,7 @@ export function ClubsPage() {
                 <h3 className="font-semibold">Módulos · {club.name}</h3>
                 {modsQ.data?.modules.map((m) => (
                   <div key={m.code} className="flex items-center justify-between">
-                    <span className="capitalize">{m.code}</span>
+                    <span>{MODULE_LABELS[m.code] ?? m.code}</span>
                     <Button size="sm" variant={m.enabled ? 'danger' : 'default'}
                       onClick={() => toggleMod.mutate({ clubId: club.id, code: m.code, enable: !m.enabled })}>
                       {m.enabled ? 'Desactivar' : 'Activar'}
