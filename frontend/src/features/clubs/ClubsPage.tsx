@@ -24,27 +24,12 @@ export function ClubsPage() {
   const qc = useQueryClient();
   const ctx = useCtxStore();
   const me = useMeContext();
-  const [name, setName] = useState('');
-  const [slug, setSlug] = useState('');
-  const [slugTouched, setSlugTouched] = useState(false);
-  const [discId, setDiscId] = useState('');
   const [editId, setEditId] = useState<string | null>(null);
+  const [createOpen, setCreateOpen] = useState(false);
   const tenantId = ctx.tenantId ?? me.data?.tenants[0]?.id ?? null;
 
   const clubsQ = useQuery({ queryKey: ['clubs', tenantId], queryFn: () => clubsApi.list(tenantId!), enabled: !!tenantId });
   const discQ = useQuery({ queryKey: ['disciplines'], queryFn: () => disciplinesApi.list() });
-  const create = useMutation({
-    mutationFn: async (body: any) => {
-      let s = body.slug; let i = 2;
-      for (;;) { try { return await clubsApi.create(tenantId!, { ...body, slug: s }); } catch (e: any) { if (e?.data?.error?.code === 'SLUG_TAKEN') s = `${body.slug}-${i++}`; else throw e; } }
-    },
-    onSuccess: () => { setName(''); setSlug(''); setSlugTouched(false); qc.invalidateQueries({ queryKey: ['clubs', tenantId] }); },
-  });
-  const toggleMod = useMutation({
-    mutationFn: ({ clubId, code, enable }: any) => enable ? clubsApi.enableModule(clubId, code) : clubsApi.disableModule(clubId, code),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['clubs', tenantId] }); },
-  });
-
   const quota = clubsQ.data?.quota;
   const full = !!quota && quota.used >= quota.limit;
   const club = clubsQ.data?.data.find((c) => c.id === editId);
@@ -76,22 +61,11 @@ export function ClubsPage() {
           </div>
 
           <div className="space-y-4">
-            <Card><CardContent className="p-4 space-y-3">
-              <h3 className="font-semibold">Nuevo club</h3>
-              <div className="space-y-1"><Label>Nombre</Label><Input value={name} onChange={(e) => { setName(e.target.value); if (!slugTouched) setSlug(slugify(e.target.value)); }} /></div>
-              <div className="space-y-1"><Label>Slug</Label><Input value={slug} onChange={(e) => { setSlugTouched(true); setSlug(e.target.value); }} /></div>
-              <div className="space-y-1"><Label>Disciplina</Label>
-                <select className="h-11 w-full rounded-sm border border-border bg-white px-2" value={discId} onChange={(e) => setDiscId(e.target.value)}>
-                  <option value="">Seleccionar...</option>
-                  {(discQ.data ?? []).map((d: any) => <option key={d.id} value={d.id}>{d.name}</option>)}
-                </select>
-              </div>
-              {create.error && <div className="text-sm text-danger">{(create.error as any)?.data?.error?.message ?? 'Error'}</div>}
-              <Button className="w-full" disabled={full || create.isPending || !name || !slug || !discId}
-                onClick={() => create.mutate({ name, slug, disciplineId: discId })}>
-                {full ? 'Cupo lleno' : create.isPending ? 'Creando...' : 'Crear club'}
-              </Button>
-              {full && <div className="text-xs text-muted">Has alcanzado el límite de clubes de la licencia.</div>}
+            <Card><CardContent className="p-4 space-y-2">
+              <h3 className="font-semibold">Clubes de la licencia</h3>
+              <div className="text-sm text-muted">{quota ? `${quota.used}/${quota.limit} clubes` : '...'}</div>
+              <Button className="w-full" disabled={full} onClick={() => setCreateOpen(true)}>{full ? 'Cupo lleno' : 'Crear club'}</Button>
+              {full && <div className="text-xs text-muted">Has alcanzado el límite de clubes.</div>}
             </CardContent></Card>
           </div>
         </div>
@@ -103,6 +77,80 @@ export function ClubsPage() {
           {club && <EditClubForm club={club} onSaved={() => { setEditId(null); qc.invalidateQueries({ queryKey: ['clubs', tenantId] }); }} />}
         </DialogContent>
       </Dialog>
+
+      <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+        <DialogContent>
+          <DialogHeader title="Crear club" />
+          <CreateClubForm tenantId={tenantId!} disciplines={discQ.data ?? []} onSaved={() => { setCreateOpen(false); qc.invalidateQueries({ queryKey: ['clubs', tenantId] }); }} />
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+
+function ColorFields({ primary, setPrimary, secondary, setSecondary }: any) {
+  return (
+    <div className="grid grid-cols-2 gap-2">
+      <div className="space-y-1"><Label>Color primario</Label><input type="color" className="h-11 w-full rounded-sm border border-border" value={primary} onChange={(e) => setPrimary(e.target.value)} /></div>
+      <div className="space-y-1"><Label>Color secundario</Label><input type="color" className="h-11 w-full rounded-sm border border-border" value={secondary} onChange={(e) => setSecondary(e.target.value)} /></div>
+    </div>
+  );
+}
+
+function ModuleToggles({ modules, onToggle }: { modules: string[]; onToggle: (code: string, enable: boolean) => void }) {
+  return (
+    <div className="space-y-2">
+      <Label>Módulos</Label>
+      {MODULES.map((m) => {
+        const enabled = modules.includes(m);
+        return <div key={m} className="flex items-center justify-between"><span className="text-sm">{MODULE_LABELS[m]}</span>
+          <Button size="sm" variant={enabled ? 'danger' : 'default'} onClick={() => onToggle(m, !enabled)}>{enabled ? 'Desactivar' : 'Activar'}</Button></div>;
+      })}
+    </div>
+  );
+}
+
+function CreateClubForm({ tenantId, disciplines, onSaved }: { tenantId: string; disciplines: any[]; onSaved: () => void }) {
+  const [name, setName] = useState('');
+  const [shortName, setShortName] = useState('');
+  const [city, setCity] = useState('');
+  const [primary, setPrimary] = useState('#059669');
+  const [secondary, setSecondary] = useState('#0F172A');
+  const [discId, setDiscId] = useState('');
+  const [file, setFile] = useState<File | null>(null);
+  const [modules, setModules] = useState<string[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const create = useMutation({
+    mutationFn: async () => {
+      let s = slugify(name); let i = 2;
+      let created: any;
+      for (;;) {
+        try { created = await clubsApi.create(tenantId, { name, slug: s, disciplineId: discId, shortName: shortName || null, city: city || null, primaryColor: primary, secondaryColor: secondary }); break; }
+        catch (e: any) { if (e?.data?.error?.code === 'SLUG_TAKEN') s = `${slugify(name)}-${i++}`; else throw e; }
+      }
+      if (file) { const logoId = await uploadFile(file, { purpose: 'club_logo', clubId: created.id }); await clubsApi.update(created.id, { logoFileId: logoId }); }
+      for (const m of modules) await clubsApi.enableModule(created.id, m);
+      return created;
+    },
+    onSuccess: onSaved,
+    onError: (e: any) => setError(e?.data?.error?.message ?? 'Error'),
+  });
+  return (
+    <div className="space-y-3">
+      <div className="space-y-1"><Label>Nombre</Label><Input value={name} onChange={(e) => setName(e.target.value)} /></div>
+      <div className="space-y-1"><Label>Nombre corto</Label><Input value={shortName} onChange={(e) => setShortName(e.target.value)} /></div>
+      <div className="space-y-1"><Label>Ciudad</Label><Input value={city} onChange={(e) => setCity(e.target.value)} /></div>
+      <div className="space-y-1"><Label>Disciplina</Label>
+        <select className="h-11 w-full rounded-sm border border-border bg-white px-2" value={discId} onChange={(e) => setDiscId(e.target.value)}>
+          <option value="">Seleccionar...</option>
+          {disciplines.map((d: any) => <option key={d.id} value={d.id}>{d.name}</option>)}
+        </select>
+      </div>
+      <ColorFields primary={primary} setPrimary={setPrimary} secondary={secondary} setSecondary={setSecondary} />
+      <div className="space-y-1"><Label>Logo</Label><input type="file" accept="image/*" className="text-sm" onChange={(e) => setFile(e.target.files?.[0] ?? null)} /></div>
+      <ModuleToggles modules={modules} onToggle={(code, enable) => setModules((prev) => enable ? [...new Set([...prev, code])] : prev.filter((x) => x !== code))} />
+      {error && <div className="text-sm text-danger">{error}</div>}
+      <Button className="w-full" disabled={create.isPending || !name || !discId} onClick={() => create.mutate()}>{create.isPending ? 'Creando...' : 'Crear club'}</Button>
     </div>
   );
 }
@@ -114,6 +162,7 @@ function EditClubForm({ club, onSaved }: { club: any; onSaved: () => void }) {
   const [primary, setPrimary] = useState(club.primaryColor ?? '#059669');
   const [secondary, setSecondary] = useState(club.secondaryColor ?? '#0F172A');
   const [logoFileId, setLogoFileId] = useState<string | null>(club.logoFileId ?? null);
+  const [modules, setModules] = useState<string[]>(club.modules ?? []);
   const [error, setError] = useState<string | null>(null);
   const save = useMutation({
     mutationFn: () => clubsApi.update(club.id, { name, shortName: shortName || null, city: city || null, primaryColor: primary, secondaryColor: secondary, logoFileId }),
@@ -122,7 +171,7 @@ function EditClubForm({ club, onSaved }: { club: any; onSaved: () => void }) {
   });
   const toggleMod = useMutation({
     mutationFn: ({ code, enable }: any) => enable ? clubsApi.enableModule(club.id, code) : clubsApi.disableModule(club.id, code),
-    onSuccess: () => { setError(null); },
+    onSuccess: () => setModules((prev) => prev),
   });
   async function onLogo(e: any) {
     const f = e.target.files?.[0]; if (!f) return;
@@ -134,23 +183,11 @@ function EditClubForm({ club, onSaved }: { club: any; onSaved: () => void }) {
       <div className="space-y-1"><Label>Nombre</Label><Input value={name} onChange={(e) => setName(e.target.value)} /></div>
       <div className="space-y-1"><Label>Nombre corto</Label><Input value={shortName} onChange={(e) => setShortName(e.target.value)} /></div>
       <div className="space-y-1"><Label>Ciudad</Label><Input value={city} onChange={(e) => setCity(e.target.value)} /></div>
-      <div className="grid grid-cols-2 gap-2">
-        <div className="space-y-1"><Label>Color primario</Label><input type="color" className="h-11 w-full rounded-sm border border-border" value={primary} onChange={(e) => setPrimary(e.target.value)} /></div>
-        <div className="space-y-1"><Label>Color secundario</Label><input type="color" className="h-11 w-full rounded-sm border border-border" value={secondary} onChange={(e) => setSecondary(e.target.value)} /></div>
-      </div>
+      <ColorFields primary={primary} setPrimary={setPrimary} secondary={secondary} setSecondary={setSecondary} />
       <div className="space-y-1"><Label>Logo</Label><input type="file" accept="image/*" className="text-sm" onChange={onLogo} /></div>
-      <div className="space-y-2">
-        <Label>Módulos</Label>
-        {MODULES.map((m) => {
-          const enabled = club.modules?.includes(m);
-          return <div key={m} className="flex items-center justify-between"><span className="text-sm">{MODULE_LABELS[m]}</span>
-            <Button size="sm" variant={enabled ? 'danger' : 'default'} onClick={() => toggleMod.mutate({ code: m, enable: !enabled })}>{enabled ? 'Desactivar' : 'Activar'}</Button></div>;
-        })}
-      </div>
+      <ModuleToggles modules={modules} onToggle={(code, enable) => toggleMod.mutate({ code, enable })} />
       {error && <div className="text-sm text-danger">{error}</div>}
-      <div className="flex flex-col sm:flex-row gap-2">
-        <Button className="flex-1" disabled={save.isPending} onClick={() => save.mutate()}>{save.isPending ? 'Guardando...' : 'Guardar'}</Button>
-      </div>
+      <Button className="w-full" disabled={save.isPending} onClick={() => save.mutate()}>{save.isPending ? 'Guardando...' : 'Guardar'}</Button>
     </div>
   );
 }
