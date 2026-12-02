@@ -1,4 +1,4 @@
-﻿import { useEffect } from 'react';
+﻿import { useEffect, useState } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RouterProvider } from 'react-router-dom';
 import { router } from './router';
@@ -7,10 +7,11 @@ import { authApi } from './api/endpoints/auth';
 
 const qc = new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } } });
 
-function SessionBootstrap() {
+function useSessionBootstrap() {
+  const [ready, setReady] = useState(false);
   useEffect(() => {
     const s = useAuthStore.getState();
-    if (s.accessToken) return;
+    if (s.accessToken) { setReady(true); return; }
     (async () => {
       try {
         const r = await authApi.refresh();
@@ -18,16 +19,22 @@ function SessionBootstrap() {
         const me = await authApi.me();
         useAuthStore.getState().setUser(me.user);
       } catch { /* sin sesión */ }
+      finally { setReady(true); }
     })();
   }, []);
-  return null;
+  return ready;
+}
+
+function Shell() {
+  const ready = useSessionBootstrap();
+  if (!ready) return <div className="min-h-screen flex items-center justify-center text-muted">Cargando...</div>;
+  return <RouterProvider router={router} />;
 }
 
 export function App() {
   return (
     <QueryClientProvider client={qc}>
-      <SessionBootstrap />
-      <RouterProvider router={router} />
+      <Shell />
     </QueryClientProvider>
   );
 }
