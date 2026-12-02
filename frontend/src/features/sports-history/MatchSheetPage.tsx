@@ -29,7 +29,7 @@ export function MatchSheetPage() {
       <PageHeader title="Hojilla de partido" description="Convocatoria, eventos y estadísticas" />
       {!q.data && !q.isLoading && <EmptyState title="Sin datos" description="Selecciona un partido." />}
       {q.data && (
-        <div className="grid gap-4 lg:grid-cols-2">
+        <div className="grid gap-4 grid-cols-1 lg:grid-cols-2">
           <Card><CardContent className="p-4">
             <h3 className="font-semibold mb-2">Convocatoria ({q.data.callups.length})</h3>
             {q.data.callups.map((c) => <div key={c.id} className="text-sm flex justify-between border-b border-border py-1"><span>{c.athleteId.slice(0, 8)}</span><Badge>#{c.jerseyNumber ?? '-'}</Badge></div>)}

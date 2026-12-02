@@ -7,6 +7,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
+import { Dialog, DialogContent, DialogHeader } from '@/components/ui/dialog';
 import { financeApi } from '@/api/endpoints/finance';
 import { useCtxStore } from '@/stores/context.store';
 
@@ -35,6 +36,7 @@ export function FinancePage() {
   const [txDir, setTxDir] = useState('income');
   const [sponsor, setSponsor] = useState('');
   const [sponsorAmount, setSponsorAmount] = useState('');
+  const [payTarget, setPayTarget] = useState<{ id: string; kind: 'charge' | 'salary' } | null>(null);
 
   const dashQ = useQuery({ queryKey: ['fin-dash', clubId], queryFn: () => financeApi.dashboard(clubId!), enabled: !!clubId });
   const chargesQ = useQuery({ queryKey: ['fin-charges', clubId, period], queryFn: () => financeApi.charges(clubId!, period), enabled: !!clubId });
@@ -75,10 +77,10 @@ export function FinancePage() {
             <div className="grid gap-4 lg:grid-cols-[1fr_340px]">
               <div className="space-y-3">
                 {chargesQ.data?.data.map((c) => (
-                  <Card key={c.id}><CardContent className="p-4 flex items-center justify-between">
+                  <Card key={c.id}><CardContent className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                     <div><div className="font-semibold">{c.period} · {c.athleteId.slice(0, 8)}</div><div className="text-sm text-muted">Vence {c.dueDate} · {c.amountDue} Bs</div></div>
                     <div className="flex items-center gap-2"><Badge>{c.status}</Badge>
-                      {(c.status === 'pending' || c.status === 'partial') && <Button size="sm" onClick={() => { const a = prompt('Monto a pagar'); if (a) pay.mutate({ id: c.id, amount: a }); }}>Pagar</Button>}
+                      {(c.status === 'pending' || c.status === 'partial') && <Button size="sm" onClick={() => setPayTarget({ id: c.id, kind: 'charge' })}>Pagar</Button>}
                     </div>
                   </CardContent></Card>
                 ))}
@@ -132,10 +134,10 @@ export function FinancePage() {
           {tab === 'salaries' && (
             <div className="space-y-3">
               {salQ.data?.map((p) => (
-                <Card key={p.id}><CardContent className="p-4 flex items-center justify-between">
+                <Card key={p.id}><CardContent className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <div><div className="font-semibold">{p.period}</div><div className="text-sm text-muted">{p.amountDue} · vence {p.dueDate}</div></div>
                   <div className="flex items-center gap-2"><Badge>{p.status}</Badge>
-                    {(p.status === 'pending' || p.status === 'partial') && <Button size="sm" onClick={() => { const a = prompt('Monto'); if (a) paySal.mutate({ id: p.id, amount: a }); }}>Pagar</Button>}
+                    {(p.status === 'pending' || p.status === 'partial') && <Button size="sm" onClick={() => setPayTarget({ id: p.id, kind: 'salary' })}>Pagar</Button>}
                   </div>
                 </CardContent></Card>
               ))}
@@ -146,7 +148,7 @@ export function FinancePage() {
           {tab === 'transactions' && (
             <div className="grid gap-4 lg:grid-cols-[1fr_340px]">
               <div className="space-y-3">
-                {txQ.data?.map((t) => <Card key={t.id}><CardContent className="p-4 flex items-center justify-between">
+                {txQ.data?.map((t) => <Card key={t.id}><CardContent className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <div><div className="font-semibold">{t.description}</div><div className="text-sm text-muted">{t.occurredOn} · {t.sourceType}</div></div>
                   <Badge className={t.direction === 'income' ? 'bg-success text-white' : 'bg-danger text-white'}>{t.direction === 'income' ? '+' : '-'}{t.amount}</Badge>
                 </CardContent></Card>)}
@@ -182,6 +184,27 @@ export function FinancePage() {
           )}
         </>
       )}
+      <Dialog open={!!payTarget} onOpenChange={(o) => { if (!o) setPayTarget(null); }}>
+        <DialogContent>
+          <DialogHeader title="Registrar pago" />
+          {payTarget && <PayForm clubId={clubId!} target={payTarget} onDone={() => { setPayTarget(null); qc.invalidateQueries(); }} />}
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+
+function PayForm({ clubId, target, onDone }: { clubId: string; target: { id: string; kind: 'charge' | 'salary' }; onDone: () => void }) {
+  const [amount, setAmount] = useState('');
+  const mut = useMutation({
+    mutationFn: () => target.kind === 'charge' ? financeApi.pay(clubId, target.id, { amount, method: 'cash', paidAt: new Date().toISOString() }) : financeApi.paySalary(clubId, target.id, { amount, method: 'cash', paidAt: new Date().toISOString() }),
+    onSuccess: onDone,
+  });
+  return (
+    <div className="space-y-3">
+      <div className="space-y-1"><Label>Monto</Label><Input value={amount} onChange={(e) => setAmount(e.target.value)} /></div>
+      {mut.error && <div className="text-sm text-danger">{(mut.error as any)?.data?.error?.message}</div>}
+      <Button className="w-full" disabled={mut.isPending || !amount} onClick={() => mut.mutate()}>{mut.isPending ? 'Guardando...' : 'Confirmar'}</Button>
     </div>
   );
 }

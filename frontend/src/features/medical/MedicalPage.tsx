@@ -19,7 +19,7 @@ export function MedicalPage() {
       <PageHeader title="Historia clínica" description="Disponibilidad, perfil y lesiones" />
       {!s.data && !s.isLoading && <EmptyState title="Sin atleta" description="Indica un atleta." />}
       {s.data && (
-        <div className="grid gap-4 lg:grid-cols-2">
+        <div className="grid gap-4 grid-cols-1 lg:grid-cols-2">
           <Card><CardContent className="p-4 space-y-2">
             <h3 className="font-semibold">Disponibilidad</h3>
             <Badge className={s.data.availability === 'available' ? 'bg-success text-white' : 'bg-warning text-white'}>{s.data.availability}</Badge>

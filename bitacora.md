@@ -177,3 +177,9 @@
 - **QR/ubicación**: `locate` devuelve `distance` por sesión; CheckinPage muestra "present · 123 m".
 - **Reportes**: `ReportsPage` maneja tab `attendance` (endpoint `/reports/attendance`) y CSV.
 - **Verificación**: backend/frontend typecheck+build verdes.
+
+## 2026-11-30 · F6/F7 — refinamiento (SClub)
+- **F6 Finanzas**: filas responsive, **pago en Dialog** estándar (cobros y sueldos), reportes finance/history en `ReportsPage`.
+- **F7 Históricos**: MatchSheet y Medical responsive (1 col móvil, 2 col escritorio).
+- **Reportes**: ramas attendance/finance/history + CSV.
+- **Verificación**: frontend typecheck+build verdes.
