@@ -8,6 +8,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
+import { Dialog, DialogContent, DialogHeader } from '@/components/ui/dialog';
 import { attendanceApi } from '@/api/endpoints/attendance';
 import { useCtxStore } from '@/stores/context.store';
 import { ManualMarkSheet } from './ManualMarkSheet';
@@ -45,7 +46,7 @@ export function AttendancePage() {
                 {q.data?.length === 0 && <EmptyState title="Sin sesiones" description="Crea una sesión ocasional o usa horarios." />}
                 {q.data?.map((s) => (
                   <Card key={s.id}><CardContent className="p-4 space-y-2">
-                    <div className="flex items-center justify-between gap-3">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                       <div><div className="font-semibold">{s.title}</div><div className="text-sm text-muted">{s.scheduledStart} · {s.eventType}</div></div>
                       <div className="flex items-center gap-2">
                         <Badge>{s.status}</Badge>
@@ -53,8 +54,13 @@ export function AttendancePage() {
                         {s.status === 'open' && <><Link to={`/live/${s.id}`}><Button size="sm" variant="outline">En vivo</Button></Link><Button size="sm" variant="danger" onClick={() => close.mutate(s.id)}>Cerrar</Button></>}
                       </div>
                     </div>
-                    {s.status === 'open' && <Button size="sm" variant="ghost" onClick={() => setMarkId(markId === s.id ? null : s.id)}>{markId === s.id ? 'Ocultar marcación' : 'Marcación manual'}</Button>}
-                    {markId === s.id && <ManualMarkSheet clubId={clubId} sessionId={s.id} />}
+                    {s.status === 'open' && <Button size="sm" variant="ghost" onClick={() => setMarkId(s.id)}>Marcación manual</Button>}
+                    <Dialog open={markId === s.id} onOpenChange={(o) => { if (!o) setMarkId(null); }}>
+                      <DialogContent>
+                        <DialogHeader title="Marcación manual" />
+                        <ManualMarkSheet clubId={clubId!} sessionId={s.id} />
+                      </DialogContent>
+                    </Dialog>
                   </CardContent></Card>
                 ))}
               </div>

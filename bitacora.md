@@ -171,3 +171,9 @@
 - **Resultado**: selects de equipo (pH/pA) + marcador + penales + enlace Preparar (MatchSheet).
 - **Verificación**: frontend typecheck+build verdes; backend 38 tests previos + competitions 9.
 - **Estado**: Fase 4 cerrada.
+
+## 2026-11-30 · Fase 5 — refinamiento (SClub)
+- **UI/UX móvil**: filas responsive, `ManualMarkSheet` en Dialog estándar, LiveSession QR/contadores responsive, Checkin/Justify céntricos.
+- **QR/ubicación**: `locate` devuelve `distance` por sesión; CheckinPage muestra "present · 123 m".
+- **Reportes**: `ReportsPage` maneja tab `attendance` (endpoint `/reports/attendance`) y CSV.
+- **Verificación**: backend/frontend typecheck+build verdes.

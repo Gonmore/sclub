@@ -27,14 +27,14 @@ export function LiveSessionPage() {
   return (
     <div className="min-h-screen bg-secondary text-white flex flex-col items-center justify-center p-6 gap-6">
       {error && <div className="text-warning">Reconectando...</div>}
-      <div className="bg-white p-6 rounded-lg">
-        <QRCodeSVG value={qrUrl} size={320} level="M" />
+      <div className="bg-white p-4 sm:p-6 rounded-lg max-w-[86vw]">
+        <QRCodeSVG value={qrUrl} size={280} level="M" className="w-full h-auto" />
       </div>
       <div className="text-center">
         <h1 className="text-2xl font-display">{data?.session?.title ?? 'Sesión'}</h1>
         <p className="text-white/70 text-sm">Comparte este QR · el atleta escanea, inicia sesión con Google y comparte su ubicación</p>
       </div>
-      <div className="grid grid-cols-4 gap-4 text-center">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4 text-center">
         {['expected', 'present', 'late', 'pending'].map((k) => (
           <div key={k} className="bg-white/10 rounded-lg px-6 py-4">
             <div className="text-3xl font-display">{data?.counts?.[k] ?? 0}</div>

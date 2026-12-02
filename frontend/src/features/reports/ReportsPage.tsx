@@ -12,7 +12,7 @@ export function ReportsPage() {
   const divisionId = useCtxStore((s) => s.divisionId);
   const tabsQ = useQuery({ queryKey: ['report-tabs', clubId], queryFn: () => reportsApi.tabs(clubId!), enabled: !!clubId });
   const [tab, setTab] = useState('base');
-  const dataQ = useQuery({ queryKey: ['report', clubId, tab, divisionId], queryFn: () => reportsApi.base(clubId!, tab, { divisionId: divisionId ?? undefined }), enabled: !!clubId });
+  const dataQ = useQuery({ queryKey: ['report', clubId, tab, divisionId], queryFn: () => tab === 'attendance' ? reportsApi.attendance(clubId!, { divisionId: divisionId ?? undefined }) : reportsApi.base(clubId!, tab, { divisionId: divisionId ?? undefined }), enabled: !!clubId });
 
   return (
     <div>
@@ -24,7 +24,7 @@ export function ReportsPage() {
             {(tabsQ.data ?? []).map((t) => (
               <Button key={t.key} size="sm" variant={tab === t.key ? 'default' : 'outline'} onClick={() => setTab(t.key)}>{t.label}</Button>
             ))}
-            <a href={reportsApi.csvUrl(clubId, tab)} className="ml-auto"><Button size="sm" variant="outline">Exportar CSV</Button></a>
+            <a href={tab === 'attendance' ? reportsApi.attendanceCsvUrl(clubId) : reportsApi.csvUrl(clubId, tab)} className="ml-auto"><Button size="sm" variant="outline">Exportar CSV</Button></a>
           </div>
           <Card><CardContent className="p-4 overflow-auto">
             {dataQ.data && (

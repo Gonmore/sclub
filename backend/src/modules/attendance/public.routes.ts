@@ -80,7 +80,7 @@ export const publicRoutes: FastifyPluginAsync = async (app) => {
       const status = computeStatus(scanAt, s);
       if (status === 'closed') { results.push({ sessionId: s.id, status: 'closed' }); continue; }
       const [existing] = await db.select().from(attendanceRecords).where(and(eq(attendanceRecords.sessionId, s.id), eq(attendanceRecords.athleteId, payload.athleteId)));
-      if (existing) { results.push({ sessionId: s.id, status: existing.status, already: true }); continue; }
+      if (existing) { results.push({ sessionId: s.id, status: existing.status, already: true, distance: m.distance }); continue; }
       const [rec] = await db.insert(attendanceRecords).values({
         tenantId: payload.tenantId, clubId: s.clubId, sessionId: s.id, athleteId: payload.athleteId,
         status, source: 'qr', checkedInAt: scanAt, locationLat: String(body.lat), locationLng: String(body.lng), locationAccuracy: Math.round(body.accuracy),

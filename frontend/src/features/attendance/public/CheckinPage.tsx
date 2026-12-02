@@ -31,7 +31,7 @@ export function CheckinPage() {
         {state === 'done' ? (
           <>
             <div className="text-5xl">✅</div>
-            {results.map((r) => <div key={r.sessionId} className="text-lg font-medium capitalize">{r.status}</div>)}
+            {results.map((r) => <div key={r.sessionId} className="text-lg font-medium capitalize">{r.status}{typeof r.distance === 'number' ? ` · ${Math.round(r.distance)} m` : ''}</div>)}
             <p className="text-muted text-sm">Tu asistencia quedó registrada.</p>
           </>
         ) : (
