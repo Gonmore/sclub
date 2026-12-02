@@ -1,6 +1,6 @@
 import { apiFetch } from '@/api/client';
 
-export type Club = { id: string; name: string; slug: string; status: string; disciplineId: string; primaryColor?: string | null; secondaryColor?: string | null; city?: string | null };
+export type Club = { id: string; name: string; slug: string; status: string; disciplineId: string; shortName?: string | null; logoFileId?: string | null; primaryColor?: string | null; secondaryColor?: string | null; city?: string | null; modules?: string[] };
 export type Division = { id: string; name: string; branch: string; kind: string; isActive: boolean };
 export type ClubModule = { code: string; enabled: boolean; enabledAt?: string };
 

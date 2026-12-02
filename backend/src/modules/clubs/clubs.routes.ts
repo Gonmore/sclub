@@ -35,7 +35,9 @@ export const tenantClubsRoutes: FastifyPluginAsync = async (app) => {
       db.query.tenants.findFirst({ where: eq(tenants.id, tenantId) }),
     ]);
     const used = await db.select({ total: sql<number>`count(*)::int` }).from(clubs).where(and(eq(clubs.tenantId, tenantId), eq(clubs.status, 'active')));
-    return { ...paged(rows, countRows[0]?.total ?? 0, q), quota: { limit: tenant!.maxClubs, used: used[0]?.total ?? 0 } };
+    const mods = await db.select().from(clubModules).where(eq(clubModules.tenantId, tenantId));
+    const data = rows.map((r) => ({ ...r, modules: mods.filter((m) => m.clubId === r.id).map((m) => m.module) }));
+    return { ...paged(data, countRows[0]?.total ?? 0, q), quota: { limit: tenant!.maxClubs, used: used[0]?.total ?? 0 } };
   });
 
   app.post('/', { preHandler: [authenticate] }, async (req, reply) => {
