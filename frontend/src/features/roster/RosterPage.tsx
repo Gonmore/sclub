@@ -7,6 +7,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
+import { Dialog, DialogContent, DialogHeader } from '@/components/ui/dialog';
 import { athletesApi } from '@/api/endpoints/athletes';
 import { useCtxStore } from '@/stores/context.store';
 import { useMeContext } from '@/hooks/usePermissions';
@@ -59,19 +60,14 @@ export function RosterPage() {
   });
   const create = useMutation({
     mutationFn: (body: any) => athletesApi.create(clubId!, body),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['athletes', clubId, divisionId] }); setStep(1); setFirstName(''); setLastName(''); setDoc(''); setGuardian(''); setGuardianPhone(''); setBirth(''); },
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['athletes', clubId, divisionId] }); setStep(1); setFirstName(''); setLastName(''); setDoc(''); setGuardian(''); setGuardianPhone(''); setBirth(''); setEmail(''); },
     onError: (e: any) => setError(e?.data?.error?.message ?? 'Error'),
   });
-
   const update = useMutation({
     mutationFn: (body: any) => athletesApi.update(clubId!, editId!, body),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['athletes', clubId, divisionId] }); setEditId(null); setError(null); },
     onError: (e: any) => setError(e?.data?.error?.message ?? 'Error'),
   });
-  function startEdit(a: any) {
-    setEditId(a.id); setFirstName(a.firstName); setLastName(a.lastName); setDoc(a.documentNumber);
-    setBirth(a.birthDate); setSex(a.sex); setEmail(a.email ?? ''); setError(null); setStep(1);
-  }
 
   const isMinor = ageOn(birth) < 18;
   const currentYear = new Date().getFullYear();
@@ -79,14 +75,19 @@ export function RosterPage() {
   const maxDate = division?.birthYearTo ? `${division.birthYearTo}-12-31` : `${currentYear}-12-31`;
   const outOfRange = Boolean(birth && ((minDate && birth < minDate) || (maxDate && birth > maxDate)));
 
+  function startEdit(a: any) {
+    setEditId(a.id); setFirstName(a.firstName); setLastName(a.lastName); setDoc(a.documentNumber);
+    setBirth(a.birthDate); setSex(a.sex); setEmail(a.email ?? ''); setError(null);
+  }
+
   return (
     <div>
       <PageHeader title="Plantilla" description="Asistente de alta en 3 pasos" />
       {!clubId && <EmptyState title="Selecciona un club" description="Elige un club en la barra de contexto." />}
       {clubId && !divisionId && (
-        <Card className="mb-4"><CardContent className="p-4 flex items-center gap-3">
+        <Card className="mb-4"><CardContent className="p-4 flex flex-col sm:flex-row sm:items-center gap-2">
           <Label>División:</Label>
-          <select className="h-9 rounded-sm border border-border bg-white px-2" value="" onChange={(e) => setCtx({ divisionId: e.target.value })}>
+          <select className="h-10 w-full sm:w-auto rounded-sm border border-border bg-white px-2" value="" onChange={(e) => setCtx({ divisionId: e.target.value })}>
             <option value="">Selecciona una división...</option>
             {divisions.map((d) => <option key={d.id} value={d.id}>{d.name} ({d.branch})</option>)}
           </select>
@@ -100,39 +101,19 @@ export function RosterPage() {
             {q.error && <ErrorState message={(q.error as any)?.message} onRetry={() => q.refetch()} />}
             {q.data?.length === 0 && <EmptyState title="Sin atletas" description="Agrega el primer atleta." />}
             {q.data?.map((a) => (
-              <Card key={a.id}><CardContent className="p-4 flex items-center justify-between">
-                <div className="flex items-center gap-2">
+              <Card key={a.id}><CardContent className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
                   <AvatarName firstName={a.firstName} lastName={a.lastName} avatarUrl={a.avatarUrl} />
-                  <div><div className="font-semibold">{a.firstName} {a.lastName}</div><div className="text-sm text-muted">CI {a.documentNumber}{a.email ? ` · ${a.email}` : ''}</div></div>
+                  <div className="min-w-0"><div className="font-semibold truncate">{a.firstName} {a.lastName}</div><div className="text-sm text-muted truncate">CI {a.documentNumber}{a.email ? ` · ${a.email}` : ''}</div></div>
                 </div>
-                <div className="flex gap-2 items-center"><Badge>#{a.rosterEntry?.jerseyNumber ?? '-'}</Badge><Badge>{a.age} años</Badge><Button size="sm" variant="outline" onClick={() => startEdit(a)}>Editar</Button></div>
+                <div className="flex gap-2 items-center flex-wrap">
+                  <Badge>#{a.rosterEntry?.jerseyNumber ?? '-'}</Badge><Badge>{a.age} años</Badge>
+                  <Button size="sm" variant="outline" className="w-full sm:w-auto" onClick={() => startEdit(a)}>Editar</Button>
+                </div>
               </CardContent></Card>
             ))}
           </div>
 
-          {editId && (
-            <Card><CardContent className="p-4 space-y-3">
-              <h3 className="font-semibold">Editar atleta</h3>
-              <div className="space-y-1"><Label>Nombre</Label><Input value={firstName} onChange={(e) => setFirstName(e.target.value)} /></div>
-              <div className="space-y-1"><Label>Apellido</Label><Input value={lastName} onChange={(e) => setLastName(e.target.value)} /></div>
-              <div className="space-y-1"><Label>Documento</Label><Input value={doc} onChange={(e) => setDoc(e.target.value)} /></div>
-              <div className="space-y-1"><Label>Email (cuenta Google)</Label><Input value={email} onChange={(e) => setEmail(e.target.value)} /></div>
-              <div className="space-y-1"><Label>Nacimiento</Label><Input type="date" min={minDate} max={maxDate} value={birth} onChange={(e) => setBirth(e.target.value)} /></div>
-              <div className="space-y-1"><Label>Sexo</Label>
-                <select className="h-11 w-full rounded-sm border border-border bg-white px-2" value={sex} onChange={(e) => setSex(e.target.value)}>
-                  <option value="male">Masculino</option><option value="female">Femenino</option>
-                </select>
-              </div>
-              {update.error && <div className="text-sm text-danger">{(update.error as any)?.data?.error?.message ?? 'Error'}</div>}
-              <div className="flex gap-2">
-                <Button className="flex-1" disabled={update.isPending} onClick={() => update.mutate({ firstName, lastName, documentType: 'CI', documentNumber: doc, birthDate: birth, sex, email: email || undefined })}>
-                  {update.isPending ? 'Guardando...' : 'Guardar cambios'}
-                </Button>
-                <Button variant="ghost" onClick={() => setEditId(null)}>Cancelar</Button>
-              </div>
-              <div className="text-xs text-muted">Si cambias el email, el atleta deberá volver a verificar su cuenta Google en el próximo check-in.</div>
-            </CardContent></Card>
-          )}
           <Card><CardContent className="p-4 space-y-3">
             <div className="flex gap-2 text-sm">
               {[1, 2, 3].map((s) => <span key={s} className={step === s ? 'font-bold text-primary' : 'text-muted'}>Paso {s}</span>)}
@@ -147,8 +128,8 @@ export function RosterPage() {
                 <div className="space-y-1"><Label>Nombre</Label><Input value={firstName} onChange={(e) => setFirstName(e.target.value)} /></div>
                 <div className="space-y-1"><Label>Apellido</Label><Input value={lastName} onChange={(e) => setLastName(e.target.value)} /></div>
                 <div className="space-y-1"><Label>Nacimiento</Label><Input type="date" min={minDate} max={maxDate} value={birth} onChange={(e) => setBirth(e.target.value)} />
-                  {(minDate || maxDate) && <div className="text-xs text-muted">Rango permitido: {minDate ?? '...'} a {maxDate}{division ? ` · ${division.name}` : ''}{birth ? ` · edad ${ageOn(birth)} años` : ''}</div>}
-                  {outOfRange && <div className="text-xs text-danger">El atleta no pertenece a esta categoría (fuera del rango {minDate ?? '...'}–{maxDate}).</div>}
+                  {(minDate || maxDate) && <div className="text-xs text-muted">Rango: {minDate ?? '...'} a {maxDate}{birth ? ` · edad ${ageOn(birth)}` : ''}</div>}
+                  {outOfRange && <div className="text-xs text-danger">El atleta no pertenece a esta categoría.</div>}
                 </div>
                 <div className="space-y-1"><Label>Sexo</Label>
                   <select className="h-11 w-full rounded-sm border border-border bg-white px-2" value={sex} onChange={(e) => setSex(e.target.value)}>
@@ -156,7 +137,6 @@ export function RosterPage() {
                   </select>
                 </div>
                 <Button className="w-full" disabled={!doc || outOfRange} onClick={() => lookup.mutate()}>Buscar por documento</Button>
-                {outOfRange && <div className="text-xs text-danger">Corrige la fecha para continuar.</div>}
               </div>
             )}
 
@@ -165,7 +145,7 @@ export function RosterPage() {
                 <div className="text-sm text-muted">El atleta es menor de 18 → tutor obligatorio.</div>
                 <div className="space-y-1"><Label>Nombre del tutor</Label><Input value={guardian} onChange={(e) => setGuardian(e.target.value)} /></div>
                 <div className="space-y-1"><Label>Teléfono</Label><Input value={guardianPhone} onChange={(e) => setGuardianPhone(e.target.value)} /></div>
-                <div className="flex gap-2">
+                <div className="flex flex-col sm:flex-row gap-2">
                   <Button className="flex-1" disabled={!guardian || !guardianPhone} onClick={() => setStep(3)}>Continuar</Button>
                   <Button variant="ghost" onClick={() => setStep(1)}>Atrás</Button>
                 </div>
@@ -177,19 +157,47 @@ export function RosterPage() {
                 <div className="space-y-1"><Label>Dorsal</Label><Input value={jersey} onChange={(e) => setJersey(e.target.value)} /></div>
                 <Button className="w-full" disabled={create.isPending || outOfRange}
                   onClick={() => create.mutate({
-                    firstName, lastName, documentType: 'CI', documentNumber: doc, birthDate: birth, sex,
-                    email: email || undefined,
+                    firstName, lastName, documentType: 'CI', documentNumber: doc, birthDate: birth, sex, email: email || undefined,
                     guardians: isMinor && guardian ? [{ fullName: guardian, relationship: 'tutor', phone: guardianPhone, isPrimary: true }] : [],
                     roster: { divisionId, joinedOn: new Date().toISOString().slice(0, 10), jerseyNumber: jersey ? Number(jersey) : undefined },
                   })}>
                   {create.isPending ? 'Guardando...' : 'Inscribir atleta'}
                 </Button>
-                <Button variant="ghost" className="w-full" onClick={() => setStep(isMinor ? 2 : 1)}>Atrás</Button>
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <Button variant="ghost" className="flex-1" onClick={() => setStep(isMinor ? 2 : 1)}>Atrás</Button>
+                  <Button variant="ghost" onClick={() => lookup.mutate()}>Volver a buscar</Button>
+                </div>
               </div>
             )}
           </CardContent></Card>
         </div>
       )}
+
+      <Dialog open={!!editId} onOpenChange={(o) => { if (!o) setEditId(null); }}>
+        <DialogContent>
+          <DialogHeader title="Editar atleta" />
+          <div className="space-y-3">
+            <div className="space-y-1"><Label>Nombre</Label><Input value={firstName} onChange={(e) => setFirstName(e.target.value)} /></div>
+            <div className="space-y-1"><Label>Apellido</Label><Input value={lastName} onChange={(e) => setLastName(e.target.value)} /></div>
+            <div className="space-y-1"><Label>Documento</Label><Input value={doc} onChange={(e) => setDoc(e.target.value)} /></div>
+            <div className="space-y-1"><Label>Email (cuenta Google)</Label><Input value={email} onChange={(e) => setEmail(e.target.value)} /></div>
+            <div className="space-y-1"><Label>Nacimiento</Label><Input type="date" min={minDate} max={maxDate} value={birth} onChange={(e) => setBirth(e.target.value)} /></div>
+            <div className="space-y-1"><Label>Sexo</Label>
+              <select className="h-11 w-full rounded-sm border border-border bg-white px-2" value={sex} onChange={(e) => setSex(e.target.value)}>
+                <option value="male">Masculino</option><option value="female">Femenino</option>
+              </select>
+            </div>
+            {update.error && <div className="text-sm text-danger">{(update.error as any)?.data?.error?.message ?? 'Error'}</div>}
+            <div className="flex flex-col sm:flex-row gap-2">
+              <Button className="flex-1" disabled={update.isPending} onClick={() => update.mutate({ firstName, lastName, documentType: 'CI', documentNumber: doc, birthDate: birth, sex, email: email || undefined })}>
+                {update.isPending ? 'Guardando...' : 'Guardar cambios'}
+              </Button>
+              <Button variant="ghost" onClick={() => setEditId(null)}>Cancelar</Button>
+            </div>
+            <div className="text-xs text-muted">Si cambias el email, el atleta deberá verificar su nueva cuenta Google en el próximo check-in.</div>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
