@@ -12,6 +12,7 @@ import { athletesApi } from '@/api/endpoints/athletes';
 import { useCtxStore } from '@/stores/context.store';
 import { useMeContext } from '@/hooks/usePermissions';
 import { AvatarName } from '@/components/common/AvatarName';
+import { Pencil } from 'lucide-react';
 
 function ageOn(dateStr: string): number {
   if (!dateStr) return 0;
@@ -101,14 +102,14 @@ export function RosterPage() {
             {q.error && <ErrorState message={(q.error as any)?.message} onRetry={() => q.refetch()} />}
             {q.data?.length === 0 && <EmptyState title="Sin atletas" description="Agrega el primer atleta." />}
             {q.data?.map((a) => (
-              <Card key={a.id}><CardContent className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <Card key={a.id}><CardContent className="p-3 flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 min-w-0">
-                  <AvatarName firstName={a.firstName} lastName={a.lastName} avatarUrl={a.avatarUrl} />
-                  <div className="min-w-0"><div className="font-semibold truncate">{a.firstName} {a.lastName}</div><div className="text-sm text-muted truncate">CI {a.documentNumber}{a.email ? ` · ${a.email}` : ''}</div></div>
+                  <AvatarName firstName={a.firstName} lastName={a.lastName} avatarUrl={a.avatarUrl} size={32} />
+                  <div className="min-w-0"><div className="font-semibold truncate">{a.firstName} {a.lastName}</div><div className="text-xs text-muted truncate">CI {a.documentNumber}{a.email ? ` · ${a.email}` : ''}</div></div>
                 </div>
-                <div className="flex gap-2 items-center flex-wrap">
-                  <Badge>#{a.rosterEntry?.jerseyNumber ?? '-'}</Badge><Badge>{a.age} años</Badge>
-                  <Button size="sm" variant="outline" className="w-full sm:w-auto" onClick={() => startEdit(a)}>Editar</Button>
+                <div className="flex items-center gap-2 shrink-0">
+                  <Badge>#{a.rosterEntry?.jerseyNumber ?? '-'}</Badge>
+                  <button className="text-primary hover:opacity-80" aria-label="Editar" onClick={() => startEdit(a)}><Pencil className="h-5 w-5" /></button>
                 </div>
               </CardContent></Card>
             ))}
