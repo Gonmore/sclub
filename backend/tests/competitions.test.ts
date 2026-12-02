@@ -62,7 +62,7 @@ describe('competitions', () => {
   });
 
   it('friendly no genera tabla', async () => {
-    const { club, h, divisionId, seasonId } = await setup();
+    const { club, h, divisionId, seasonId, o1 } = await setup();
     const comp = (await app.inject({ method: 'POST', url: `/api/v1/clubs/${club.id}/competitions`, headers: h, payload: { seasonId, divisionId, name: 'Amistoso', format: 'friendly', legs: 1, opponentIds: [] } })).json();
     const table = await app.inject({ url: `/api/v1/clubs/${club.id}/competitions/${comp.competition.id}/standings`, headers: h });
     expect(table.json()).toEqual([]);
@@ -76,6 +76,36 @@ describe('competitions', () => {
     expect(d.statusCode).toBe(200);
     expect(d.json()).toEqual({ deactivated: true });
   });
+it('config premios/descensos, rivales copy/relegate/promote y fixture replace', async () => {
+    const { club, h, divisionId, seasonId, o1 } = await setup();
+    const comp = (await app.inject({ method: 'POST', url: `/api/v1/clubs/${club.id}/competitions`, headers: h, payload: {
+      seasonId, divisionId, name: 'Liga Config', format: 'league', legs: 1, opponentIds: [o1],
+      prizes: [{ position: 1, sporting: 'Copa', economic: '1000.00' }], relegations: { directTo: 2, indirectTo: 3 },
+    } })).json();
+    const detail = (await app.inject({ url: `/api/v1/clubs/${club.id}/competitions/${comp.competition.id}`, headers: h })).json();
+    expect(detail.competition.prizes.length).toBe(1);
+    const opp1 = (await app.inject({ method: 'POST', url: `/api/v1/clubs/${club.id}/opponents`, headers: h, payload: { name: 'Rival X' } })).json();
+    const add = await app.inject({ method: 'POST', url: `/api/v1/clubs/${club.id}/competitions/${comp.competition.id}/rivals`, headers: h, payload: { opponentId: opp1.id } });
+    expect(add.statusCode).toBe(201);
+    const rel = await app.inject({ method: 'POST', url: `/api/v1/clubs/${club.id}/competitions/${comp.competition.id}/rivals/${add.json().id}/relegate`, headers: h });
+    expect(rel.json().status).toBe('relegated');
+    const o2 = (await app.inject({ method: 'POST', url: `/api/v1/clubs/${club.id}/opponents`, headers: h, payload: { name: 'Ascendido Y' } })).json();
+    const pro = await app.inject({ method: 'POST', url: `/api/v1/clubs/${club.id}/competitions/${comp.competition.id}/rivals/promote`, headers: h, payload: { opponentId: o2.id } });
+    expect(pro.json().status).toBe('promoted');
+  });
+
+  it('fixture: segunda generación sin replace → 409, con replace → 201', async () => {
+    const { club, h, divisionId, seasonId, o1 } = await setup();
+    const comp = (await app.inject({ method: 'POST', url: `/api/v1/clubs/${club.id}/competitions`, headers: h, payload: { seasonId, divisionId, name: 'Liga FX', format: 'league', legs: 1, opponentIds: [o1] } })).json();
+    const stageId = comp.stages[0].id;
+    const g1 = await app.inject({ method: 'POST', url: `/api/v1/clubs/${club.id}/competitions/${comp.competition.id}/fixtures/generate`, headers: h, payload: { stageId, startDate: '2026-02-01' } });
+    expect(g1.statusCode).toBe(201);
+    const g2 = await app.inject({ method: 'POST', url: `/api/v1/clubs/${club.id}/competitions/${comp.competition.id}/fixtures/generate`, headers: h, payload: { stageId, startDate: '2026-02-01' } });
+    expect(g2.statusCode).toBe(409);
+    const g3 = await app.inject({ method: 'POST', url: `/api/v1/clubs/${club.id}/competitions/${comp.competition.id}/fixtures/generate`, headers: h, payload: { stageId, startDate: '2026-02-01', replace: true } });
+    expect(g3.statusCode).toBe(201);
+  });
+
 it('knockout exige penales si hay empate', async () => {
     const { club, h, divisionId, seasonId, o1 } = await setup();
     const comp = (await app.inject({ method: 'POST', url: `/api/v1/clubs/${club.id}/competitions`, headers: h, payload: { seasonId, divisionId, name: 'Copa', format: 'knockout', legs: 1, opponentIds: [o1], knockoutTeams: 2 } })).json();

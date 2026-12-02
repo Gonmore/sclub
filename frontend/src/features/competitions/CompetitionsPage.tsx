@@ -9,6 +9,7 @@ import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogHeader } from '@/components/ui/dialog';
 import { ChevronDown, ChevronRight } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { competitionsApi } from '@/api/endpoints/competitions';
 import { useCtxStore } from '@/stores/context.store';
 import { apiFetch } from '@/api/client';
@@ -46,7 +47,7 @@ export function CompetitionsPage() {
   const [oppName, setOppName] = useState('');
   const createOpp = useMutation({ mutationFn: () => competitionsApi.createOpponent(clubId!, { name: oppName }), onSuccess: () => { setOppName(''); oppsQ.refetch(); } });
   const genFx = useMutation({
-    mutationFn: () => competitionsApi.generateFixtures(clubId!, comp!.id, { stageId: detailQ.data!.stages[0].id, startDate: new Date().toISOString().slice(0, 10) }),
+    mutationFn: (replace: boolean) => competitionsApi.generateFixtures(clubId!, comp!.id, { stageId: detailQ.data!.stages[0].id, startDate: new Date().toISOString().slice(0, 10), replace }),
     onSuccess: () => { matchesQ.refetch(); standingsQ.refetch(); },
   });
 
@@ -87,9 +88,12 @@ export function CompetitionsPage() {
             {comp && (
               <Card><CardContent className="p-4 space-y-2">
                 <h3 className="font-semibold">{comp.name} · Partidos</h3>
-                {matchesQ.data?.map((m) => <ResultRow key={m.id} clubId={clubId!} match={m} onSaved={() => { matchesQ.refetch(); standingsQ.refetch(); }} />)}
+                {matchesQ.data?.map((m) => <ResultRow key={m.id} clubId={clubId!} match={m} teams={detailQ.data?.teams ?? []} onSaved={() => { matchesQ.refetch(); standingsQ.refetch(); }} />)}
                 {matchesQ.data?.length === 0 && <div className="text-sm text-muted">Sin fixture.</div>}
-                <Button size="sm" disabled={genFx.isPending || !detailQ.data?.stages?.[0]} onClick={() => genFx.mutate()}>{genFx.isPending ? 'Generando...' : 'Generar fixture'}</Button>
+                <div className="flex gap-2">
+                  <Button size="sm" disabled={genFx.isPending || !detailQ.data?.stages?.[0]} onClick={() => genFx.mutate(false)}>{genFx.isPending ? 'Generando...' : 'Generar fixture'}</Button>
+                  {genFx.error && (genFx.error as any)?.data?.error?.code === 'FIXTURES_ALREADY_EXIST' && <Button size="sm" variant="danger" onClick={() => genFx.mutate(true)}>Reemplazar</Button>}
+                </div>
                 <h3 className="font-semibold pt-2">Tabla</h3>
                 {standingsQ.data?.map((r: any, i: number) => <div key={r.teamId} className="text-sm flex justify-between"><span>{i + 1}. {r.teamId.slice(0, 6)}</span><span>PJ {r.played} · DG {r.gd} · Pts {r.points}</span></div>)}
               </CardContent></Card>
@@ -134,7 +138,7 @@ export function CompetitionsPage() {
   );
 }
 
-function ResultRow({ clubId, match, onSaved }: { clubId: string; match: any; onSaved: () => void }) {
+function ResultRow({ clubId, match, teams, onSaved }: { clubId: string; match: any; teams: any[]; onSaved: () => void }) {
   const [h, setH] = useState(match.homeScore ?? 0);
   const [a, setA] = useState(match.awayScore ?? 0);
   const [hp, setHp] = useState(match.homePenalties ?? '');
@@ -143,14 +147,23 @@ function ResultRow({ clubId, match, onSaved }: { clubId: string; match: any; onS
     mutationFn: () => competitionsApi.result(clubId, match.id, { homeScore: h, awayScore: a, homePenalties: hp !== '' ? Number(hp) : undefined, awayPenalties: ap !== '' ? Number(ap) : undefined }),
     onSuccess: onSaved,
   });
+  const teamName = (id: string) => { const t = teams.find((x) => x.id === id); return t ? (t.isOwnClub ? 'Propio' : (t.opponentId ?? '').slice(0, 6)) : id.slice(0, 6); };
   return (
-    <div className="flex items-center gap-1 text-xs">
+    <div className="flex items-center gap-1 text-xs flex-wrap">
+      <select className="h-8 rounded-sm border border-border bg-white px-1" value={match.homeTeamId} disabled>
+        {teams.map((t) => <option key={t.id} value={t.id}>{teamName(t.id)}</option>)}
+      </select>
       <Input className="h-8 w-12" type="number" value={h} onChange={(e) => setH(Number(e.target.value))} />
       <span>:</span>
       <Input className="h-8 w-12" type="number" value={a} onChange={(e) => setA(Number(e.target.value))} />
+      <select className="h-8 rounded-sm border border-border bg-white px-1" value={match.awayTeamId} disabled>
+        {teams.map((t) => <option key={t.id} value={t.id}>{teamName(t.id)}</option>)}
+      </select>
       <Input className="h-8 w-12" type="number" placeholder="pH" value={hp} onChange={(e) => setHp(e.target.value)} />
       <Input className="h-8 w-12" type="number" placeholder="pA" value={ap} onChange={(e) => setAp(e.target.value)} />
       <Button size="sm" disabled={save.isPending} onClick={() => save.mutate()}>OK</Button>
+      <Link to={`/matches/${match.id}/sheet`} className="text-primary underline">Preparar</Link>
+      {save.error && <span className="text-danger">{(save.error as any)?.data?.error?.message}</span>}
     </div>
   );
 }

@@ -156,3 +156,10 @@
 
 ## 2026-12-02 · Regla UI móvil (PWA)
 - Añadida **regla 6 en `PLAN.md §0`** y **`ARCHITECTURE.md §12`**: todas las vistas y modales deben cumplir PWA móvil (360 px), layout responsive, targets ≥44 px, sin desbordes; **todos los modales** usan `components/ui/dialog.tsx` (`w-[92vw] max-w-md max-h-[85vh] overflow-y-auto`). Verificación a 360/1280 px por fase.
+
+## 2026-12-02 · Fase 4 — refinamiento competencias (tipo FIFA)
+- **Modelo (mig 0011)**: `competitions` + team_count/group_count/prizes/relegations/qualifiers/bracket_pairs; `competition_teams` + status(active/relegated/promoted)/source(manual/copied/promoted)/carried_from_id.
+- **Backend**: create acepta config; endpoints rivales add/copy/relegate/promote; `GET /competitions/:id` con stages/teams; fixtures `replace`.
+- **Frontend**: `CompetitionsPage` temporadas→competencias anidadas (default activa), `RivalsPanel` (agregar/copiar/relegar/ascender), `ResultRow` con selects de equipo + marcador + penales + enlace "Preparar" (MatchSheet F7), generate fixture con "Reemplazar".
+- **Tests**: config premios/descensos, rivales copy/relegate/promote, fixture replace. `npm test` → 55 passed.
+- **Estado**: Fase 4 en progreso (backend cerrado + UI base; falta pulir wizard 5 pasos y premios/descensos visuales).

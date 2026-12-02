@@ -27,6 +27,12 @@ const competitionSchema = z.object({
   opponentIds: z.array(z.string().uuid()).default([]),
   groups: z.object({ count: z.number().int().min(1), advancePerGroup: z.number().int().min(1) }).optional(),
   knockoutTeams: z.union([z.literal(2), z.literal(4), z.literal(8), z.literal(16)]).optional(),
+  teamCount: z.number().int().optional(),
+  groupCount: z.number().int().optional(),
+  prizes: z.array(z.object({ position: z.number().int(), sporting: z.string().nullable().optional(), economic: z.string().nullable().optional() })).optional(),
+  relegations: z.object({ directTo: z.number().int(), indirectTo: z.number().int().nullable().optional() }).optional(),
+  qualifiers: z.number().int().optional(),
+  bracketPairs: z.array(z.object({ round: z.string(), pairs: z.array(z.tuple([z.string(), z.string()])) })).optional(),
 });
 
 export const competitionsRoutes: FastifyPluginAsync = async (app) => {
@@ -102,6 +108,48 @@ export const competitionsRoutes: FastifyPluginAsync = async (app) => {
     return { competition, stages, teams };
   });
 
+  app.post('/:clubId/competitions/:id/rivals', { preHandler: [authenticate, clubContext, requirePermission('competition.write')] }, async (req, reply) => {
+    const ctx = req.ctx!; const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
+    const body = z.object({ opponentId: z.string().uuid() }).parse(req.body);
+    const [comp] = await db.select().from(competitions).where(and(eq(competitions.id, id), eq(competitions.clubId, ctx.clubId)));
+    if (!comp) throw new AppError('NOT_FOUND', 404, 'Competition not found');
+    const dup = await db.query.competitionTeams.findFirst({ where: and(eq(competitionTeams.competitionId, id), eq(competitionTeams.opponentId, body.opponentId)) });
+    if (dup) throw new AppError('RIVAL_ALREADY_ADDED', 409, 'Rival already added');
+    const [t] = await db.insert(competitionTeams).values({ competitionId: id, opponentId: body.opponentId, status: 'active', source: 'manual' }).returning();
+    return reply.status(201).send(t);
+  });
+
+  app.post('/:clubId/competitions/:id/rivals/copy', { preHandler: [authenticate, clubContext, requirePermission('competition.write')] }, async (req) => {
+    const ctx = req.ctx!; const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
+    const body = z.object({ fromCompetitionId: z.string().uuid() }).parse(req.body);
+    const [comp] = await db.select().from(competitions).where(and(eq(competitions.id, id), eq(competitions.clubId, ctx.clubId)));
+    if (!comp) throw new AppError('NOT_FOUND', 404, 'Competition not found');
+    const source = await db.select().from(competitionTeams).where(eq(competitionTeams.competitionId, body.fromCompetitionId));
+    const existing = await db.select().from(competitionTeams).where(eq(competitionTeams.competitionId, id));
+    const have = new Set(existing.map((t) => t.opponentId).filter(Boolean));
+    let copied = 0;
+    for (const t of source) {
+      if (t.isOwnClub || !t.opponentId || have.has(t.opponentId)) continue;
+      await db.insert(competitionTeams).values({ competitionId: id, opponentId: t.opponentId, status: 'active', source: 'copied', carriedFromId: t.id });
+      copied++;
+    }
+    return { copied };
+  });
+
+  app.post('/:clubId/competitions/:id/rivals/:teamId/relegate', { preHandler: [authenticate, clubContext, requirePermission('competition.write')] }, async (req) => {
+    const ctx = req.ctx!; const { id, teamId } = z.object({ id: z.string().uuid(), teamId: z.string().uuid() }).parse(req.params);
+    const [t] = await db.update(competitionTeams).set({ status: 'relegated' }).where(and(eq(competitionTeams.id, teamId), eq(competitionTeams.competitionId, id))).returning();
+    if (!t) throw new AppError('NOT_FOUND', 404, 'Team not found');
+    return t;
+  });
+
+  app.post('/:clubId/competitions/:id/rivals/promote', { preHandler: [authenticate, clubContext, requirePermission('competition.write')] }, async (req, reply) => {
+    const ctx = req.ctx!; const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
+    const body = z.object({ opponentId: z.string().uuid() }).parse(req.body);
+    const [t] = await db.insert(competitionTeams).values({ competitionId: id, opponentId: body.opponentId, status: 'promoted', source: 'promoted' }).returning();
+    return reply.status(201).send(t);
+  });
+
   app.get('/:clubId/competitions', { preHandler: [authenticate, clubContext, requirePermission('competition.read')] }, async (req) => {
     const ctx = req.ctx!;
     const q = z.object({ seasonId: z.string().uuid().optional(), divisionId: z.string().uuid().optional() }).parse(req.query);
@@ -125,6 +173,10 @@ export const competitionsRoutes: FastifyPluginAsync = async (app) => {
         tenantId: ctx.tenantId, clubId: ctx.clubId, seasonId: body.seasonId, divisionId: body.divisionId,
         name: body.name, organizer: body.organizer ?? null, format: body.format,
         pointsWin: body.pointsWin, pointsDraw: body.pointsDraw, pointsLoss: body.pointsLoss, tiebreakers: body.tiebreakers,
+        teamCount: body.teamCount ?? null, groupCount: body.groupCount ?? null,
+        prizes: (body.prizes ?? []).map((p) => ({ position: p.position, sporting: p.sporting ?? null, economic: p.economic ?? null })),
+        relegations: body.relegations ? { directTo: body.relegations.directTo, indirectTo: body.relegations.indirectTo ?? null } : null,
+        qualifiers: body.qualifiers ?? null, bracketPairs: body.bracketPairs ?? [],
       }).returning();
       const stages: any[] = [];
       if (body.format === 'league' || body.format === 'friendly' || body.format === 'league_knockout' || body.format === 'groups_knockout') {

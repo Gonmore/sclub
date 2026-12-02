@@ -1,7 +1,7 @@
 import { sql } from 'drizzle-orm';
-import { boolean, check, date, index, pgTable, primaryKey, smallint, text, uniqueIndex, uuid, varchar } from 'drizzle-orm/pg-core';
+import { boolean, check, date, index, jsonb, pgTable, primaryKey, smallint, text, uniqueIndex, uuid, varchar } from 'drizzle-orm/pg-core';
 import { pk, timestamps, tstz } from './_shared.js';
-import { competitionFormatEnum, competitionStatusEnum, matchStatusEnum, seasonStatusEnum, stageTypeEnum } from './enums.js';
+import { competitionFormatEnum, competitionStatusEnum, competitionTeamSourceEnum, competitionTeamStatusEnum, matchStatusEnum, seasonStatusEnum, stageTypeEnum } from './enums.js';
 import { users } from './platform.js';
 import { tenants } from './tenancy.js';
 import { clubs, divisions, venues } from './clubs.js';
@@ -49,6 +49,12 @@ export const competitions = pgTable('competitions', {
   pointsLoss: smallint('points_loss').notNull().default(0),
   tiebreakers: text('tiebreakers').array().notNull().default(sql`'{points,goal_diff,goals_for,head_to_head}'::text[]`),
   status: competitionStatusEnum('status').notNull().default('planned'),
+  teamCount: smallint('team_count'),
+  groupCount: smallint('group_count'),
+  prizes: jsonb('prizes').$type<{ position: number; sporting: string | null; economic: string | null }[]>().notNull().default([]),
+  relegations: jsonb('relegations').$type<{ directTo: number; indirectTo: number | null }>(),
+  qualifiers: smallint('qualifiers'),
+  bracketPairs: jsonb('bracket_pairs').$type<{ round: string; pairs: [string, string][] }[]>().notNull().default([]),
   ...timestamps,
 }, (t) => [
   uniqueIndex('competitions_season_division_name_uq').on(t.seasonId, t.divisionId, t.name),
@@ -73,6 +79,9 @@ export const competitionTeams = pgTable('competition_teams', {
   competitionId: uuid('competition_id').notNull().references(() => competitions.id, { onDelete: 'cascade' }),
   isOwnClub: boolean('is_own_club').notNull().default(false),
   opponentId: uuid('opponent_id').references(() => opponents.id, { onDelete: 'restrict' }),
+  status: competitionTeamStatusEnum('status').notNull().default('active'),
+  source: competitionTeamSourceEnum('source').notNull().default('manual'),
+  carriedFromId: uuid('carried_from_id'),
 }, (t) => [
   uniqueIndex('competition_teams_opponent_uq').on(t.competitionId, t.opponentId).where(sql`${t.opponentId} is not null`),
   uniqueIndex('competition_teams_own_uq').on(t.competitionId).where(sql`${t.isOwnClub}`),

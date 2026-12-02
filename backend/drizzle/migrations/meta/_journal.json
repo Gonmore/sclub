@@ -78,6 +78,13 @@
                         "when":  1795827180010,
                         "tag":  "0010_athlete_google",
                         "breakpoints":  true
+                    },
+                    {
+                        "idx":  11,
+                        "version":  "7",
+                        "when":  1795827180011,
+                        "tag":  "0011_competition_config",
+                        "breakpoints":  true
                     }
                 ]
 }

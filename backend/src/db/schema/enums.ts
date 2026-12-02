@@ -52,3 +52,5 @@ export const injurySeverityEnum = pgEnum('injury_severity', ['minor', 'moderate'
 export const injuryStatusEnum = pgEnum('injury_status', ['active', 'rehab', 'cleared']);
 export const conditionStatusEnum = pgEnum('condition_status', ['active', 'chronic', 'resolved']);
 export const medicalDocTypeEnum = pgEnum('medical_doc_type', ['xray', 'mri', 'ultrasound', 'ct', 'lab', 'report', 'other']);
+export const competitionTeamStatusEnum = pgEnum('competition_team_status', ['active', 'relegated', 'promoted']);
+export const competitionTeamSourceEnum = pgEnum('competition_team_source', ['manual', 'copied', 'promoted']);
