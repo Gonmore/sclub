@@ -92,6 +92,8 @@ export function CompetitionsPage() {
                     <Button size="sm" disabled={genFx.isPending || !detailQ.data?.stages?.[0]} onClick={() => genFx.mutate(false)}>Generar fixture</Button>
                     {genFx.error && (genFx.error as any)?.data?.error?.code === 'FIXTURES_ALREADY_EXIST' && <Button size="sm" variant="danger" onClick={() => genFx.mutate(true)}>Reemplazar</Button>}
                   </div>
+                  {genFx.error && <div className="text-xs text-danger">{(genFx.error as any)?.data?.error?.message}</div>}
+                  {detailQ.data?.stages?.[0] && <ManualMatchForm clubId={clubId!} compId={comp.id} stageId={detailQ.data.stages[0].id} teams={detailQ.data.teams} onSaved={() => { matchesQ.refetch(); standingsQ.refetch(); }} />}
                 </CardContent></Card>
                 <Card><CardContent className="p-4">
                   <h3 className="font-semibold mb-2">Tabla</h3>
@@ -186,6 +188,29 @@ function ResultRow({ clubId, match, teams, onSaved }: any) {
       <Button size="sm" disabled={save.isPending} onClick={() => save.mutate()}>OK</Button>
       <Link to={`/matches/${match.id}/sheet`} className="text-primary underline">Preparar</Link>
       {save.error && <span className="text-danger">{(save.error as any)?.data?.error?.message}</span>}
+    </div>
+  );
+}
+
+function ManualMatchForm({ clubId, compId, stageId, teams, onSaved }: any) {
+  const [home, setHome] = useState(teams[0]?.id ?? '');
+  const [away, setAway] = useState(teams[1]?.id ?? '');
+  const [dt, setDt] = useState('');
+  const create = useMutation({
+    mutationFn: () => competitionsApi.createMatch(clubId, compId, { stageId, homeTeamId: home, awayTeamId: away, scheduledAt: dt ? new Date(dt).toISOString() : undefined }),
+    onSuccess: onSaved,
+  });
+  return (
+    <div className="rounded-sm border border-border p-2 space-y-2">
+      <div className="text-xs font-medium">Agregar partido manual</div>
+      <div className="flex flex-wrap gap-2 items-center">
+        <select className="h-8 rounded-sm border border-border bg-white px-1" value={home} onChange={(e) => setHome(e.target.value)}>{teams.map((t: any) => <option key={t.id} value={t.id}>{t.name}</option>)}</select>
+        <span>vs</span>
+        <select className="h-8 rounded-sm border border-border bg-white px-1" value={away} onChange={(e) => setAway(e.target.value)}>{teams.map((t: any) => <option key={t.id} value={t.id}>{t.name}</option>)}</select>
+        <Input className="h-8" type="datetime-local" value={dt} onChange={(e) => setDt(e.target.value)} />
+        <Button size="sm" disabled={create.isPending || !home || !away} onClick={() => create.mutate()}>Agregar</Button>
+      </div>
+      {create.error && <div className="text-xs text-danger">{(create.error as any)?.data?.error?.message}</div>}
     </div>
   );
 }

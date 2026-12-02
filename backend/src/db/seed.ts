@@ -8,6 +8,7 @@ import * as relations from './schema/relations.js';
 import { DISCIPLINE_CATALOG } from './seed-data/disciplines.js';
 import { DEFAULT_STAFF_ROLES } from './seed-data/roles.js';
 import { DEFAULT_FINANCE_CATEGORIES } from './seed-data/finance.js';
+import { doubleRoundRobin } from '../modules/competitions/lib/competitions.js';
 
 const { Pool } = pg;
 
@@ -201,6 +202,36 @@ export async function seedDemoData(db: any) {
     if (!inj.length) await db.insert(schema.injuries).values({ tenantId: tenant.id, athleteId: athletes[0].id, occurredOn: '2026-01-01', context: 'training', bodyPart: 'rodilla', injuryType: 'esguince', severity: 'minor', status: 'cleared', clearedOn: '2026-01-15', reportedBy: owner.id });
     const anth = await db.select().from(schema.anthropometrics).where(eq(schema.anthropometrics.athleteId, athletes[0].id));
     if (!anth.length) await db.insert(schema.anthropometrics).values({ tenantId: tenant.id, athleteId: athletes[0].id, measuredOn: '2026-01-01', heightCm: '175.0', weightKg: '70.00', recordedBy: owner.id });
+  }
+  // Competencia activa rica: 10 equipos, 18 jornadas (ida y vuelta), media temporada jugada
+  let rich = await db.query.competitions.findFirst({ where: and(eq(schema.competitions.clubId, club.id), eq(schema.competitions.name, 'Liga Clausura 2026')) });
+  if (!rich) {
+    const opps9: any[] = [];
+    for (let i = 1; i <= 9; i++) {
+      const nm = `Rival ${i}`;
+      let o = (await db.select().from(schema.opponents).where(and(eq(schema.opponents.clubId, club.id), eq(schema.opponents.name, nm))))[0];
+      if (!o) [o] = await db.insert(schema.opponents).values({ tenantId: tenant.id, clubId: club.id, name: nm }).returning();
+      opps9.push(o);
+    }
+    [rich] = await db.insert(schema.competitions).values({ tenantId: tenant.id, clubId: club.id, seasonId: season.id, divisionId: d1.id, name: 'Liga Clausura 2026', format: 'league', legs: 2, status: 'in_progress', teamCount: 10 }).returning();
+    const [st] = await db.insert(schema.competitionStages).values({ competitionId: rich.id, name: 'Liga', type: 'league', sequence: 1, legs: 2 }).returning();
+    const [own] = await db.insert(schema.competitionTeams).values({ competitionId: rich.id, isOwnClub: true }).returning();
+    const teamIds = [own.id];
+    for (const o of opps9) { const [t] = await db.insert(schema.competitionTeams).values({ competitionId: rich.id, opponentId: o.id }).returning(); teamIds.push(t.id); }
+    const rounds = doubleRoundRobin(teamIds);
+    let md = 1; const start = new Date('2026-02-01');
+    for (const round of rounds) {
+      for (const [home, away] of round) {
+        const sched = new Date(start.getTime() + (md - 1) * 7 * 86400_000);
+        const played = md <= 9;
+        await db.insert(schema.matches).values({
+          tenantId: tenant.id, clubId: club.id, seasonId: season.id, divisionId: d1.id, competitionId: rich.id, stageId: st.id,
+          matchday: md, homeTeamId: home, awayTeamId: away, isOwnMatch: teamIds[0] === home || teamIds[0] === away,
+          status: played ? 'finished' : 'scheduled', scheduledAt: sched, homeScore: played ? md % 3 : null, awayScore: played ? md % 2 : null, finishedAt: played ? sched : null,
+        });
+        md++;
+      }
+    }
   }
   console.log('Demo data seeded (tenant demo / club demo-fc)');
 }
