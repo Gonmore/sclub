@@ -2,7 +2,7 @@ import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import { db } from '../../db/client.js';
-import { seasons, opponents, competitions, competitionStages, competitionTeams, stageTeamGroups, matches, divisions } from '../../db/schema/index.js';
+import { seasons, opponents, competitions, competitionStages, competitionTeams, stageTeamGroups, matches, divisions, clubs } from '../../db/schema/index.js';
 import { authenticate } from '../../plugins/auth.js';
 import { clubContext, requirePermission } from '../../plugins/tenant-context.js';
 import { AppError } from '../../lib/errors.js';
@@ -14,6 +14,16 @@ async function assertSeasonOpen(seasonId: string) {
   if (!s) throw new AppError('NOT_FOUND', 404, 'Season not found');
   if (s.status === 'closed') throw new AppError('MATCH_LOCKED', 409, 'Season is closed');
   return s;
+}
+
+async function teamNames(clubId: string, competitionId: string): Promise<Map<string, string>> {
+  const teams = await db.select().from(competitionTeams).where(eq(competitionTeams.competitionId, competitionId));
+  const [club] = await db.select().from(clubs).where(eq(clubs.id, clubId));
+  const opps = await db.select().from(opponents).where(eq(opponents.clubId, clubId));
+  const oppMap = new Map(opps.map((o) => [o.id, o.name]));
+  const m = new Map<string, string>();
+  for (const t of teams) m.set(t.id, t.isOwnClub ? club?.name ?? 'Propio' : (t.opponentId ? oppMap.get(t.opponentId) ?? '—' : '—'));
+  return m;
 }
 
 const seasonSchema = z.object({ name: z.string().min(1).max(60), startsOn: z.string(), endsOn: z.string() });
@@ -105,7 +115,8 @@ export const competitionsRoutes: FastifyPluginAsync = async (app) => {
     if (!competition) throw new AppError('NOT_FOUND', 404, 'Competition not found');
     const stages = await db.select().from(competitionStages).where(eq(competitionStages.competitionId, id));
     const teams = await db.select().from(competitionTeams).where(eq(competitionTeams.competitionId, id));
-    return { competition, stages, teams };
+    const names = await teamNames(ctx.clubId, id);
+    return { competition, stages, teams: teams.map((t) => ({ ...t, name: names.get(t.id) ?? t.id })) };
   });
 
   app.post('/:clubId/competitions/:id/rivals', { preHandler: [authenticate, clubContext, requirePermission('competition.write')] }, async (req, reply) => {
@@ -289,7 +300,9 @@ export const competitionsRoutes: FastifyPluginAsync = async (app) => {
     if (q.to) where.push(sql`${matches.scheduledAt} <= ${q.to}::timestamptz`);
     const order = q.from || q.to ? sql`${matches.scheduledAt} asc` : undefined;
     const base = db.select().from(matches).where(and(...where));
-    return order ? base.orderBy(order) : base;
+    const rows = order ? await base.orderBy(order) : await base;
+    const names = await teamNames(ctx.clubId, q.competitionId ?? '');
+    return rows.map((m) => ({ ...m, homeName: names.get(m.homeTeamId) ?? m.homeTeamId, awayName: names.get(m.awayTeamId) ?? m.awayTeamId }));
   });
   app.post('/:clubId/competitions/:id/matches', { preHandler: [authenticate, clubContext, requirePermission('competition.write')] }, async (req, reply) => {
     const ctx = req.ctx!; const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
@@ -352,7 +365,9 @@ export const competitionsRoutes: FastifyPluginAsync = async (app) => {
     const where = [eq(matches.competitionId, id), eq(matches.status, 'finished')];
     if (q.stageId) where.push(eq(matches.stageId, q.stageId));
     const ms = await db.select().from(matches).where(and(...where));
-    return computeStandings(teamIds, ms.map((m) => ({ homeTeamId: m.homeTeamId, awayTeamId: m.awayTeamId, homeScore: m.homeScore ?? 0, awayScore: m.awayScore ?? 0, status: m.status })), { pointsWin: comp.pointsWin, pointsDraw: comp.pointsDraw, pointsLoss: comp.pointsLoss, tiebreakers: comp.tiebreakers });
+    const table = computeStandings(teamIds, ms.map((m) => ({ homeTeamId: m.homeTeamId, awayTeamId: m.awayTeamId, homeScore: m.homeScore ?? 0, awayScore: m.awayScore ?? 0, status: m.status })), { pointsWin: comp.pointsWin, pointsDraw: comp.pointsDraw, pointsLoss: comp.pointsLoss, tiebreakers: comp.tiebreakers });
+    const names = await teamNames(ctx.clubId, id);
+    return table.map((r) => ({ ...r, name: names.get(r.teamId) ?? r.teamId }));
   });
   app.get('/:clubId/competitions/:id/bracket', { preHandler: [authenticate, clubContext, requirePermission('competition.read')] }, async (req) => {
     const ctx = req.ctx!; const { id } = z.object({ id: z.string().uuid() }).parse(req.params);

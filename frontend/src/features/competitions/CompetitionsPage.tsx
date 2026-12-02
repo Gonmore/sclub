@@ -23,6 +23,7 @@ export function CompetitionsPage() {
   const [expanded, setExpanded] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [createFor, setCreateFor] = useState<string | null>(null);
+  const [day, setDay] = useState<number | null>(null);
 
   const seasonsQ = useQuery({ queryKey: ['seasons', clubId], queryFn: () => competitionsApi.seasons(clubId!), enabled: !!clubId });
   const compsQ = useQuery({ queryKey: ['competitions', clubId], queryFn: () => competitionsApi.list(clubId!), enabled: !!clubId });
@@ -39,6 +40,9 @@ export function CompetitionsPage() {
   const detailQ = useQuery({ queryKey: ['comp-detail', clubId, comp?.id], queryFn: () => competitionsApi.detail(clubId!, comp!.id), enabled: !!comp });
   const matchesQ = useQuery({ queryKey: ['matches', clubId, comp?.id], queryFn: () => competitionsApi.matches(clubId!, comp!.id), enabled: !!comp });
   const standingsQ = useQuery({ queryKey: ['standings', clubId, comp?.id], queryFn: () => competitionsApi.standings(clubId!, comp!.id), enabled: !!comp });
+  const grouped = useMemo(() => { const m = new Map<number, any[]>(); for (const x of matchesQ.data ?? []) { const k = x.matchday ?? 0; if (!m.has(k)) m.set(k, []); m.get(k)!.push(x); } return m; }, [matchesQ.data]);
+  const days = [...grouped.keys()].sort((a, b) => a - b);
+  const activeDay = day !== null && grouped.has(day) ? day : days[0];
 
   const genFx = useMutation({
     mutationFn: (replace: boolean) => competitionsApi.generateFixtures(clubId!, comp!.id, { stageId: detailQ.data!.stages[0].id, startDate: new Date().toISOString().slice(0, 10), replace }),
@@ -81,8 +85,9 @@ export function CompetitionsPage() {
               <>
                 <Card><CardContent className="p-4 space-y-2">
                   <h3 className="font-semibold">{comp.name} · Fixture</h3>
-                  {(matchesQ.data ?? []).map((m) => <ResultRow key={m.id} clubId={clubId!} match={m} teams={detailQ.data?.teams ?? []} onSaved={() => { matchesQ.refetch(); standingsQ.refetch(); }} />)}
-                  {(matchesQ.data ?? []).length === 0 && <div className="text-sm text-muted">Sin fixture.</div>}
+                  {days.length > 0 && <div className="flex flex-wrap gap-1">{days.map((d) => <Button key={d} size="sm" variant={activeDay === d ? 'default' : 'outline'} onClick={() => setDay(d)}>J{d}</Button>)}</div>}
+                {(grouped.get(activeDay) ?? []).map((m) => <div key={m.id} className={m.isOwnMatch ? 'border-l-4 border-primary pl-2' : ''}><ResultRow clubId={clubId!} match={m} teams={detailQ.data?.teams ?? []} onSaved={() => { matchesQ.refetch(); standingsQ.refetch(); }} /></div>)}
+                {days.length === 0 && <div className="text-sm text-muted">Sin fixture.</div>}
                   <div className="flex gap-2">
                     <Button size="sm" disabled={genFx.isPending || !detailQ.data?.stages?.[0]} onClick={() => genFx.mutate(false)}>Generar fixture</Button>
                     {genFx.error && (genFx.error as any)?.data?.error?.code === 'FIXTURES_ALREADY_EXIST' && <Button size="sm" variant="danger" onClick={() => genFx.mutate(true)}>Reemplazar</Button>}
@@ -94,7 +99,7 @@ export function CompetitionsPage() {
                     const pos = i + 1; const prize = prizes.find((p) => p.position === pos);
                     const rel = releg && pos >= releg.directTo;
                     return <div key={r.teamId} className="text-sm flex justify-between items-center gap-2">
-                      <span>{pos}. {r.teamId.slice(0, 6)}</span>
+                      <span>{pos}. {r.name}</span>
                       <span className="flex items-center gap-2"><span>PJ {r.played} · DG {r.gd} · Pts {r.points}</span>
                         {prize && <Badge className="bg-accent text-slate-900">Premio</Badge>}{rel && <Badge className="bg-danger text-white">Descenso</Badge>}</span>
                     </div>;
@@ -145,7 +150,7 @@ function RivalsPanel({ clubId, compId, teams, comps, onChanged }: any) {
     <div className="space-y-2">
       {others.map((t: any) => (
         <div key={t.id} className="flex items-center justify-between gap-2 text-sm">
-          <span className="truncate">{t.opponentId ? t.opponentId.slice(0, 8) : '—'}</span>
+          <span className="truncate">{t.name}</span>
           <div className="flex items-center gap-2"><Badge>{t.status}</Badge>{t.status !== 'relegated' && <Button size="sm" variant="danger" onClick={() => relegate.mutate(t.id)}>Relegar</Button>}</div>
         </div>
       ))}
@@ -170,7 +175,7 @@ function ResultRow({ clubId, match, teams, onSaved }: any) {
   const [h, setH] = useState(match.homeScore ?? 0); const [a, setA] = useState(match.awayScore ?? 0);
   const [hp, setHp] = useState(match.homePenalties ?? ''); const [ap, setAp] = useState(match.awayPenalties ?? '');
   const save = useMutation({ mutationFn: () => competitionsApi.result(clubId, match.id, { homeScore: h, awayScore: a, homePenalties: hp !== '' ? Number(hp) : undefined, awayPenalties: ap !== '' ? Number(ap) : undefined }), onSuccess: onSaved });
-  const teamName = (id: string) => { const t = teams.find((x: any) => x.id === id); return t ? (t.isOwnClub ? 'Propio' : (t.opponentId ?? '').slice(0, 6)) : id.slice(0, 6); };
+  const teamName = (id: string) => { const t = teams.find((x: any) => x.id === id); return t?.name ?? id.slice(0, 6); };
   return (
     <div className="flex items-center gap-1 text-xs flex-wrap">
       <select className="h-8 rounded-sm border border-border bg-white px-1" value={match.homeTeamId} disabled>{teams.map((t: any) => <option key={t.id} value={t.id}>{teamName(t.id)}</option>)}</select>

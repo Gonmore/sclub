@@ -183,3 +183,8 @@
 - **F7 Históricos**: MatchSheet y Medical responsive (1 col móvil, 2 col escritorio).
 - **Reportes**: ramas attendance/finance/history + CSV.
 - **Verificación**: frontend typecheck+build verdes.
+
+## 2026-11-30 · F4 — nombres y fixture por jornada (SClub)
+- **Backend**: `teamNames` resuelve nombres (propio/rival) en partidos, tabla y detalle; matches incluye `homeName`/`awayName`, standings `name`, detail teams `name`.
+- **Frontend**: tabla y rivales muestran **nombres**; fixture agrupado por **Jornada** con selector y **partido propio resaltado**.
+- **Verificación**: typecheck/build verdes; competitions 9 tests.
