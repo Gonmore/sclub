@@ -163,3 +163,11 @@
 - **Frontend**: `CompetitionsPage` temporadas→competencias anidadas (default activa), `RivalsPanel` (agregar/copiar/relegar/ascender), `ResultRow` con selects de equipo + marcador + penales + enlace "Preparar" (MatchSheet F7), generate fixture con "Reemplazar".
 - **Tests**: config premios/descensos, rivales copy/relegate/promote, fixture replace. `npm test` → 55 passed.
 - **Estado**: Fase 4 en progreso (backend cerrado + UI base; falta pulir wizard 5 pasos y premios/descensos visuales).
+
+## 2026-12-02 · Fase 4 — cierre (wizard + rivales + premios)
+- **Wizard 4 pasos**: tipo/nombre/formato → rival → config (liga: vuelta, premios por puesto, descensos directo/indirecto; copa: equipos; mixto: clasificados) → resumen/crear.
+- **Rivales**: panel con lista (status), agregar, **copiar de otra temporada**, relegar.
+- **Tabla**: badges Premio/Descenso por puesto según config.
+- **Resultado**: selects de equipo (pH/pA) + marcador + penales + enlace Preparar (MatchSheet).
+- **Verificación**: frontend typecheck+build verdes; backend 38 tests previos + competitions 9.
+- **Estado**: Fase 4 cerrada.

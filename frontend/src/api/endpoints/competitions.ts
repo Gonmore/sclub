@@ -1,7 +1,7 @@
 import { apiFetch } from '@/api/client';
 
 export type Season = { id: string; name: string; status: string; startsOn: string; endsOn: string };
-export type Competition = { id: string; name: string; format: string; status: string; seasonId: string; divisionId: string };
+export type Competition = { id: string; name: string; format: string; status: string; seasonId: string; divisionId: string; prizes?: { position: number; sporting: string | null; economic: string | null }[]; relegations?: { directTo: number; indirectTo: number | null } | null; teamCount?: number | null; groupCount?: number | null; qualifiers?: number | null };
 export type Match = { id: string; competitionId: string; stageId?: string | null; matchday?: number | null; homeTeamId: string; awayTeamId: string; status: string; homeScore?: number | null; awayScore?: number | null };
 
 export const competitionsApi = {
@@ -10,6 +10,10 @@ export const competitionsApi = {
   activateSeason: (clubId: string, id: string) => apiFetch(`/api/v1/clubs/${clubId}/seasons/${id}/activate`, { method: 'POST' }),
   opponents: (clubId: string) => apiFetch<any[]>(`/api/v1/clubs/${clubId}/opponents`),
   createOpponent: (clubId: string, body: any) => apiFetch(`/api/v1/clubs/${clubId}/opponents`, { method: 'POST', body: JSON.stringify(body) }),
+  addRival: (clubId: string, compId: string, opponentId: string) => apiFetch(`/api/v1/clubs/${clubId}/competitions/${compId}/rivals`, { method: 'POST', body: JSON.stringify({ opponentId }) }),
+  copyRivals: (clubId: string, compId: string, fromCompetitionId: string) => apiFetch(`/api/v1/clubs/${clubId}/competitions/${compId}/rivals/copy`, { method: 'POST', body: JSON.stringify({ fromCompetitionId }) }),
+  relegate: (clubId: string, compId: string, teamId: string) => apiFetch(`/api/v1/clubs/${clubId}/competitions/${compId}/rivals/${teamId}/relegate`, { method: 'POST' }),
+  promote: (clubId: string, compId: string, opponentId: string) => apiFetch(`/api/v1/clubs/${clubId}/competitions/${compId}/rivals/promote`, { method: 'POST', body: JSON.stringify({ opponentId }) }),
   list: (clubId: string, params: Record<string, string | undefined> = {}) => {
     const qs = new URLSearchParams();
     Object.entries(params).forEach(([k, v]) => { if (v) qs.set(k, v); });
