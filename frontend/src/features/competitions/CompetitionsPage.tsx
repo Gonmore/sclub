@@ -41,6 +41,14 @@ export function CompetitionsPage() {
   const comp = comps.find((c) => c.id === selected) ?? activeComp;
   const matchesQ = useQuery({ queryKey: ['matches', clubId, comp?.id], queryFn: () => competitionsApi.matches(clubId!, comp!.id), enabled: !!comp });
   const standingsQ = useQuery({ queryKey: ['standings', clubId, comp?.id], queryFn: () => competitionsApi.standings(clubId!, comp!.id), enabled: !!comp });
+  const detailQ = useQuery({ queryKey: ['comp-detail', clubId, comp?.id], queryFn: () => competitionsApi.detail(clubId!, comp!.id), enabled: !!comp });
+  const oppsQ = useQuery({ queryKey: ['opponents', clubId], queryFn: () => competitionsApi.opponents(clubId!), enabled: !!clubId });
+  const [oppName, setOppName] = useState('');
+  const createOpp = useMutation({ mutationFn: () => competitionsApi.createOpponent(clubId!, { name: oppName }), onSuccess: () => { setOppName(''); oppsQ.refetch(); } });
+  const genFx = useMutation({
+    mutationFn: () => competitionsApi.generateFixtures(clubId!, comp!.id, { stageId: detailQ.data!.stages[0].id, startDate: new Date().toISOString().slice(0, 10) }),
+    onSuccess: () => { matchesQ.refetch(); standingsQ.refetch(); },
+  });
 
   return (
     <div>
@@ -79,8 +87,9 @@ export function CompetitionsPage() {
             {comp && (
               <Card><CardContent className="p-4 space-y-2">
                 <h3 className="font-semibold">{comp.name} · Partidos</h3>
-                {matchesQ.data?.map((m) => <div key={m.id} className="text-sm">J{m.matchday ?? '-'} · {m.status} · {m.homeScore ?? '-'} : {m.awayScore ?? '-'}</div>)}
+                {matchesQ.data?.map((m) => <ResultRow key={m.id} clubId={clubId!} match={m} onSaved={() => { matchesQ.refetch(); standingsQ.refetch(); }} />)}
                 {matchesQ.data?.length === 0 && <div className="text-sm text-muted">Sin fixture.</div>}
+                <Button size="sm" disabled={genFx.isPending || !detailQ.data?.stages?.[0]} onClick={() => genFx.mutate()}>{genFx.isPending ? 'Generando...' : 'Generar fixture'}</Button>
                 <h3 className="font-semibold pt-2">Tabla</h3>
                 {standingsQ.data?.map((r: any, i: number) => <div key={r.teamId} className="text-sm flex justify-between"><span>{i + 1}. {r.teamId.slice(0, 6)}</span><span>PJ {r.played} · DG {r.gd} · Pts {r.points}</span></div>)}
               </CardContent></Card>
@@ -102,6 +111,15 @@ export function CompetitionsPage() {
                 <Button className="w-full" onClick={() => setCreateFor(openSeason)}>Crear competencia</Button>
               </CardContent></Card>
             )}
+            <Card><CardContent className="p-4 space-y-2">
+              <h3 className="font-semibold">Rivales</h3>
+              {oppsQ.data?.map((o: any) => <div key={o.id} className="text-sm">{o.name}</div>)}
+              {oppsQ.data?.length === 0 && <div className="text-xs text-muted">Sin rivales.</div>}
+              <div className="flex gap-2">
+                <Input value={oppName} onChange={(e) => setOppName(e.target.value)} placeholder="Nombre del rival" />
+                <Button size="sm" disabled={createOpp.isPending || !oppName} onClick={() => createOpp.mutate()}>Agregar</Button>
+              </div>
+            </CardContent></Card>
           </div>
         </div>
       )}

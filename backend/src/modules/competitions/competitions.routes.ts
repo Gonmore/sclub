@@ -92,6 +92,16 @@ export const competitionsRoutes: FastifyPluginAsync = async (app) => {
   });
 
   // Competitions
+  app.get('/:clubId/competitions/:id', { preHandler: [authenticate, clubContext, requirePermission('competition.read')] }, async (req) => {
+    const ctx = req.ctx!;
+    const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
+    const [competition] = await db.select().from(competitions).where(and(eq(competitions.id, id), eq(competitions.clubId, ctx.clubId)));
+    if (!competition) throw new AppError('NOT_FOUND', 404, 'Competition not found');
+    const stages = await db.select().from(competitionStages).where(eq(competitionStages.competitionId, id));
+    const teams = await db.select().from(competitionTeams).where(eq(competitionTeams.competitionId, id));
+    return { competition, stages, teams };
+  });
+
   app.get('/:clubId/competitions', { preHandler: [authenticate, clubContext, requirePermission('competition.read')] }, async (req) => {
     const ctx = req.ctx!;
     const q = z.object({ seasonId: z.string().uuid().optional(), divisionId: z.string().uuid().optional() }).parse(req.query);

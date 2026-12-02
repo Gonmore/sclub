@@ -16,7 +16,8 @@ export const competitionsApi = {
     return apiFetch<Competition[]>(`/api/v1/clubs/${clubId}/competitions?${qs}`);
   },
   create: (clubId: string, body: any) => apiFetch<any>(`/api/v1/clubs/${clubId}/competitions`, { method: 'POST', body: JSON.stringify(body) }),
-  generateFixtures: (clubId: string, compId: string, body: any) => apiFetch<{ created: number }>(`/api/v1/clubs/${clubId}/competitions/${compId}/fixtures/generate`, { method: 'POST', body: JSON.stringify(body) }),
+  detail: (clubId: string, id: string) => apiFetch<{ competition: Competition; stages: any[]; teams: any[] }>(`/api/v1/clubs/${clubId}/competitions/${id}`),
+  generateFixtures: (clubId: string, id: string, body: any) => apiFetch<{ created: number }>(`/api/v1/clubs/${clubId}/competitions/${id}/fixtures/generate`, { method: 'POST', body: JSON.stringify(body) }),
   matches: (clubId: string, compId: string) => apiFetch<Match[]>(`/api/v1/clubs/${clubId}/matches?competitionId=${compId}`),
   standings: (clubId: string, compId: string, stageId?: string) => apiFetch<any[]>(`/api/v1/clubs/${clubId}/competitions/${compId}/standings${stageId ? `?stageId=${stageId}` : ''}`),
   result: (clubId: string, matchId: string, body: any) => apiFetch(`/api/v1/clubs/${clubId}/matches/${matchId}/result`, { method: 'POST', body: JSON.stringify(body) }),
