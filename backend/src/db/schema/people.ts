@@ -65,6 +65,8 @@ export const athletes = pgTable('athletes', {
   sex: sexEnum('sex').notNull(),
   nationality: varchar('nationality', { length: 60 }),
   email: citext('email'),
+  googleSub: varchar('google_sub', { length: 64 }),
+  avatarUrl: text('avatar_url'),
   phone: varchar('phone', { length: 30 }),
   address: text('address'),
   photoFileId: uuid('photo_file_id').references(() => files.id, { onDelete: 'set null' }),

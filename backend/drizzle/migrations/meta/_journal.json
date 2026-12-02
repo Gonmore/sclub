@@ -71,6 +71,13 @@
                         "when":  1795827180009,
                         "tag":  "0009_medical",
                         "breakpoints":  true
+                    },
+                    {
+                        "idx":  10,
+                        "version":  "7",
+                        "when":  1795827180010,
+                        "tag":  "0010_athlete_google",
+                        "breakpoints":  true
                     }
                 ]
 }

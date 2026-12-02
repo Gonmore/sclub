@@ -1,6 +1,6 @@
 import { apiFetch } from '@/api/client';
 
-export type Athlete = { id: string; firstName: string; lastName: string; documentNumber: string; birthDate: string; sex: string; age?: number; rosterEntry?: any };
+export type Athlete = { id: string; firstName: string; lastName: string; documentNumber: string; birthDate: string; sex: string; email?: string | null; avatarUrl?: string | null; age?: number; rosterEntry?: any };
 
 export const athletesApi = {
   list: (clubId: string, params: Record<string, string | undefined> = {}) => {

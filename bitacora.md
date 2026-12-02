@@ -145,3 +145,11 @@
 - **Seed demo**: `SEED_DEMO_DATA=1` genera tenant `demo` / club `demo-fc` con divisiones, 3 atletas, 2 staff, temporada, competencia, 1 partido, sesión de asistencia open, 2 ítems de inventario, plan de cuota + cobro pagado, perfil médico. Verificado: clubs/divisions/athletes/staff/seasons/competitions/matches/attendance_sessions/inventory_items/fee_charges/finance_tx/medical_profiles con datos.
 - **Docs**: `ARCHITECTURE.md` §10 F7 **Cerrada**; `API_REFERENCE.md` F7 **Cerrada**; `bitacora.md` actualizado.
 - **Estado**: Fases 1–7 cerradas. Siguiente: operación/producción (deploy real, OAuth Google, backups, monitoreo).
+
+## 2026-12-02 · Operación y ajustes post-despliegue
+- **Despliegue**: `deploy.sh` a producción (imágenes Docker Hub, red `red-interna`, Nginx Proxy Manager). Fix de CRLF/BOM en `deploy.sh` y `frontend/nginx.conf` (`.gitattributes` LF). `deploy.env` requerido con `DOCKER_USER`, `SERVER_*`, `API_PROD_URL=https://sclub.supernovatel.com`.
+- **Seed demo completo**: `SEED_DEMO_DATA=1` crea tenant `demo` / club `demo-fc` con divisiones, atletas, staff, temporada, competencia, partido (convocatoria/eventos/stats/snapshot), sesiones de asistencia (open+closed), inventario, finanzas (cobro/sueldo/auspicio/transferencia/gasto), historia clínica y deportiva. Usuarios de roles en `users_seed.md` (owner/admin/member/DT/médica/tesorería).
+- **UI Platform Admin**: `TenantsPage` con **Crear tenant** (nombre, slug, cupos, owner).
+- **UI fixes**: Home ya no dice "Fase 1"; módulos en español; slug automático con sufijo numérico; `RosterPage` con selector de división, rango de fecha por división, bloqueo de fecha fuera de categoría y paso 2 (tutor) condicional; sesión se rehidrata al refrescar (`SessionBootstrap`).
+- **Asociación atleta↔Google**: por **email** (`athletes.email`), sin `google_sub`; documentado en `ARCHITECTURE §5.5`, `API_REFERENCE` F5 y `PLAN §2.5`.
+- **Estado**: Fases 1–7 cerradas y en producción. Pendiente: e2e OAuth/ubicación con teléfono real; UI avanzada (asignaciones, files, reportes dedicados).

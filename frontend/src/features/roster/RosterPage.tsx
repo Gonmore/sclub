@@ -10,6 +10,7 @@ import { Badge } from '@/components/ui/badge';
 import { athletesApi } from '@/api/endpoints/athletes';
 import { useCtxStore } from '@/stores/context.store';
 import { useMeContext } from '@/hooks/usePermissions';
+import { AvatarName } from '@/components/common/AvatarName';
 
 function ageOn(dateStr: string): number {
   if (!dateStr) return 0;
@@ -33,6 +34,7 @@ export function RosterPage() {
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [doc, setDoc] = useState('');
+  const [email, setEmail] = useState('');
   const [birth, setBirth] = useState('');
   const [sex, setSex] = useState('male');
   const [guardian, setGuardian] = useState('');
@@ -88,7 +90,10 @@ export function RosterPage() {
             {q.data?.length === 0 && <EmptyState title="Sin atletas" description="Agrega el primer atleta." />}
             {q.data?.map((a) => (
               <Card key={a.id}><CardContent className="p-4 flex items-center justify-between">
-                <div><div className="font-semibold">{a.firstName} {a.lastName}</div><div className="text-sm text-muted">CI {a.documentNumber}</div></div>
+                <div className="flex items-center gap-2">
+                  <AvatarName firstName={a.firstName} lastName={a.lastName} avatarUrl={a.avatarUrl} />
+                  <div><div className="font-semibold">{a.firstName} {a.lastName}</div><div className="text-sm text-muted">CI {a.documentNumber}{a.email ? ` · ${a.email}` : ''}</div></div>
+                </div>
                 <div className="flex gap-2 items-center"><Badge>#{a.rosterEntry?.jerseyNumber ?? '-'}</Badge><Badge>{a.age} años</Badge></div>
               </CardContent></Card>
             ))}
@@ -104,6 +109,7 @@ export function RosterPage() {
             {step === 1 && (
               <div className="space-y-3">
                 <div className="space-y-1"><Label>Documento</Label><Input value={doc} onChange={(e) => setDoc(e.target.value)} /></div>
+                <div className="space-y-1"><Label>Email (cuenta Google)</Label><Input value={email} onChange={(e) => setEmail(e.target.value)} placeholder="athlete@gmail.com" /></div>
                 <div className="space-y-1"><Label>Nombre</Label><Input value={firstName} onChange={(e) => setFirstName(e.target.value)} /></div>
                 <div className="space-y-1"><Label>Apellido</Label><Input value={lastName} onChange={(e) => setLastName(e.target.value)} /></div>
                 <div className="space-y-1"><Label>Nacimiento</Label><Input type="date" min={minDate} max={maxDate} value={birth} onChange={(e) => setBirth(e.target.value)} />
@@ -138,6 +144,7 @@ export function RosterPage() {
                 <Button className="w-full" disabled={create.isPending || outOfRange}
                   onClick={() => create.mutate({
                     firstName, lastName, documentType: 'CI', documentNumber: doc, birthDate: birth, sex,
+                    email: email || undefined,
                     guardians: isMinor && guardian ? [{ fullName: guardian, relationship: 'tutor', phone: guardianPhone, isPrimary: true }] : [],
                     roster: { divisionId, joinedOn: new Date().toISOString().slice(0, 10), jerseyNumber: jersey ? Number(jersey) : undefined },
                   })}>

@@ -25,7 +25,13 @@ Implementado: `/auth/login` (argon2id), `/auth/refresh` rotación con detección
 ### 5.3 Atleta: check-in QR estático + ubicación
 Pendiente Fase 5. QR estático (endpoint único `/public/attendance/checkin` sin token) → Google OAuth → `LocationPrompt` → `POST /public/attendance/locate` con `{lat,lng,accuracy}` → geofence haversine contra la sede de las sesiones `open` elegibles → marca `present`/`late` en A/B/C que correspondan. Ver PLAN §8 F5.
 ### 5.4 Atleta: justificación (public token)
-Pendiente Fase 5.
+Implementado F5. `GET /public/absence/start?c=<tenantSlug>.<clubSlug>` → `oauth_state{absence_request}` → Google → callback resuelve `athletes.email` en el tenant → emite **public token** (scope `absence_request`, `athleteId`, `clubId`) en el fragmento `#token=` → `POST /public/absence/requests`.
+
+### 5.5 Atleta ↔ cuenta Google (asociación para asistencia)
+- **No se guarda `google_sub` del atleta**. La asociación es **por email**: `athletes.email` debe coincidir con el email de la cuenta Google usada al escanear el QR.
+- Flujo: QR estático `/public/attendance/checkin` → Google OAuth (`select_account`) → callback `attendance_checkin` → `exchangeGoogleCode` valida `email_verified` → busca `athletes` por `email` dentro del tenant → emite public token `attendance_locate` → `POST /public/attendance/locate` marca `present`/`late`.
+- Si el email no existe en `athletes` → `ATHLETE_NOT_FOUND`. Un atleta sin `email` no puede hacer check-in (se le marca manual).
+- El staff/admin registra el email del atleta en `Plantilla` (campo email); ese es el vínculo. Cambiar el email requiere re-verificar en el próximo check-in.
 
 ## 6. Almacenamiento de archivos
 Pendiente Fase 2 (MinIO presign/confirm/download, dos clientes S3).
@@ -62,3 +68,4 @@ Pendiente Fases 5-7. `JOBS_ENABLED` presente en env.
 - **Smoke tests**: `scripts/smoke.sh` (`/health`, login, `/me`, tenants) post-deploy.
 - **Rate limits**: `RATE_LIMIT_GLOBAL_PER_MIN`, `RATE_LIMIT_AUTH_PER_MIN`, `RATE_LIMIT_PUBLIC_PER_MIN` (ajustar en producción).
 - **Logs**: pino JSON; `LOG_LEVEL` por env.
+- **Seed demo**: `SEED_DEMO_DATA=1` + `RUN_SEED_ON_DEPLOY=1` crean tenant `demo` / club `demo-fc` con datos en todos los módulos y usuarios de varios roles (ver `users_seed.md`).

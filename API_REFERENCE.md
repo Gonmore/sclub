@@ -71,6 +71,7 @@
 - Pública (QR estático, sin token): `GET /public/attendance/checkin`, `GET /auth/google/callback` (`attendance_checkin`), `POST /public/attendance/locate` (`{lat,lng,accuracy}`), `GET /public/attendance/result?r=`.
 - Justificación: `GET /public/absence/start?c=`, callback `absence_request`, `GET /public/absence/context`, `POST /public/absence/files/presign|confirm`, `POST /public/absence/requests`.
 - Reporte: `GET /clubs/:clubId/reports/attendance?from&to&divisionId&eventType` (por sesiones, CSV).
+- **Asociación atleta↔Google**: por **email** (`athletes.email` = email de la cuenta Google). No se almacena `google_sub` del atleta; el callback `attendance_checkin` resuelve el atleta por email en el tenant. Un atleta sin email no puede hacer check-in (marcación manual).
 ### Fase 6 — Finanzas · Estado: Implementado (Fase 6 cerrada 2026-11-30; 49 tests)
 - `GET /clubs/:clubId/finance/categories`, `GET/POST /finance/fee-plans`, `GET/POST /finance/exceptions`
 - `POST /finance/fee-charges/generate`, `GET /finance/fee-charges`, `POST /finance/fee-charges/:id/payments`

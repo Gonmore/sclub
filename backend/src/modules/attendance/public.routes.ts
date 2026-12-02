@@ -22,6 +22,7 @@ export async function handleCheckinCallback(code: string, state: string, _meta: 
     if (!profile.emailVerified) return { ok: false as const, code: 'EMAIL_NOT_VERIFIED' };
     const athlete = await db.query.athletes.findFirst({ where: eq(athletes.email, profile.email) });
     if (!athlete) return { ok: false as const, code: 'ATHLETE_NOT_FOUND' };
+    await db.update(athletes).set({ googleSub: profile.sub, avatarUrl: profile.picture ?? athlete.avatarUrl, updatedAt: new Date() }).where(eq(athletes.id, athlete.id));
     const scanAt = typeof row.payload?.scanAt === 'string' ? row.payload.scanAt : new Date().toISOString();
     const token = await signPublicToken({ scope: 'attendance_locate', athleteId: athlete.id, tenantId: athlete.tenantId, scanAt });
     return { ok: true as const, token, purpose: 'attendance_checkin' as const };
