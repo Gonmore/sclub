@@ -9,6 +9,7 @@ export const athletesApi = {
     return apiFetch<Athlete[]>(`/api/v1/clubs/${clubId}/athletes?${qs}`);
   },
   create: (clubId: string, body: any) => apiFetch<Athlete>(`/api/v1/clubs/${clubId}/athletes`, { method: 'POST', body: JSON.stringify(body) }),
+  update: (clubId: string, id: string, body: any) => apiFetch<Athlete>(`/api/v1/clubs/${clubId}/athletes/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
   lookup: (clubId: string, q: Record<string, string>) => {
     const qs = new URLSearchParams(q);
     return apiFetch<{ exists: boolean; athleteId?: string; inThisClub?: boolean }>(`/api/v1/clubs/${clubId}/athletes/lookup?${qs}`);

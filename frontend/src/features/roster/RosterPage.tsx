@@ -41,6 +41,7 @@ export function RosterPage() {
   const [guardianPhone, setGuardianPhone] = useState('');
   const [jersey, setJersey] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [editId, setEditId] = useState<string | null>(null);
 
   const q = useQuery({ queryKey: ['athletes', clubId, divisionId], queryFn: () => athletesApi.list(clubId!, { divisionId: divisionId ?? undefined }), enabled: !!clubId });
   const lookup = useMutation({
@@ -61,6 +62,16 @@ export function RosterPage() {
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['athletes', clubId, divisionId] }); setStep(1); setFirstName(''); setLastName(''); setDoc(''); setGuardian(''); setGuardianPhone(''); setBirth(''); },
     onError: (e: any) => setError(e?.data?.error?.message ?? 'Error'),
   });
+
+  const update = useMutation({
+    mutationFn: (body: any) => athletesApi.update(clubId!, editId!, body),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['athletes', clubId, divisionId] }); setEditId(null); setError(null); },
+    onError: (e: any) => setError(e?.data?.error?.message ?? 'Error'),
+  });
+  function startEdit(a: any) {
+    setEditId(a.id); setFirstName(a.firstName); setLastName(a.lastName); setDoc(a.documentNumber);
+    setBirth(a.birthDate); setSex(a.sex); setEmail(a.email ?? ''); setError(null); setStep(1);
+  }
 
   const isMinor = ageOn(birth) < 18;
   const currentYear = new Date().getFullYear();
@@ -94,11 +105,34 @@ export function RosterPage() {
                   <AvatarName firstName={a.firstName} lastName={a.lastName} avatarUrl={a.avatarUrl} />
                   <div><div className="font-semibold">{a.firstName} {a.lastName}</div><div className="text-sm text-muted">CI {a.documentNumber}{a.email ? ` · ${a.email}` : ''}</div></div>
                 </div>
-                <div className="flex gap-2 items-center"><Badge>#{a.rosterEntry?.jerseyNumber ?? '-'}</Badge><Badge>{a.age} años</Badge></div>
+                <div className="flex gap-2 items-center"><Badge>#{a.rosterEntry?.jerseyNumber ?? '-'}</Badge><Badge>{a.age} años</Badge><Button size="sm" variant="outline" onClick={() => startEdit(a)}>Editar</Button></div>
               </CardContent></Card>
             ))}
           </div>
 
+          {editId && (
+            <Card><CardContent className="p-4 space-y-3">
+              <h3 className="font-semibold">Editar atleta</h3>
+              <div className="space-y-1"><Label>Nombre</Label><Input value={firstName} onChange={(e) => setFirstName(e.target.value)} /></div>
+              <div className="space-y-1"><Label>Apellido</Label><Input value={lastName} onChange={(e) => setLastName(e.target.value)} /></div>
+              <div className="space-y-1"><Label>Documento</Label><Input value={doc} onChange={(e) => setDoc(e.target.value)} /></div>
+              <div className="space-y-1"><Label>Email (cuenta Google)</Label><Input value={email} onChange={(e) => setEmail(e.target.value)} /></div>
+              <div className="space-y-1"><Label>Nacimiento</Label><Input type="date" min={minDate} max={maxDate} value={birth} onChange={(e) => setBirth(e.target.value)} /></div>
+              <div className="space-y-1"><Label>Sexo</Label>
+                <select className="h-11 w-full rounded-sm border border-border bg-white px-2" value={sex} onChange={(e) => setSex(e.target.value)}>
+                  <option value="male">Masculino</option><option value="female">Femenino</option>
+                </select>
+              </div>
+              {update.error && <div className="text-sm text-danger">{(update.error as any)?.data?.error?.message ?? 'Error'}</div>}
+              <div className="flex gap-2">
+                <Button className="flex-1" disabled={update.isPending} onClick={() => update.mutate({ firstName, lastName, documentType: 'CI', documentNumber: doc, birthDate: birth, sex, email: email || undefined })}>
+                  {update.isPending ? 'Guardando...' : 'Guardar cambios'}
+                </Button>
+                <Button variant="ghost" onClick={() => setEditId(null)}>Cancelar</Button>
+              </div>
+              <div className="text-xs text-muted">Si cambias el email, el atleta deberá volver a verificar su cuenta Google en el próximo check-in.</div>
+            </CardContent></Card>
+          )}
           <Card><CardContent className="p-4 space-y-3">
             <div className="flex gap-2 text-sm">
               {[1, 2, 3].map((s) => <span key={s} className={step === s ? 'font-bold text-primary' : 'text-muted'}>Paso {s}</span>)}
