@@ -69,3 +69,8 @@ Pendiente Fases 5-7. `JOBS_ENABLED` presente en env.
 - **Rate limits**: `RATE_LIMIT_GLOBAL_PER_MIN`, `RATE_LIMIT_AUTH_PER_MIN`, `RATE_LIMIT_PUBLIC_PER_MIN` (ajustar en producción).
 - **Logs**: pino JSON; `LOG_LEVEL` por env.
 - **Seed demo**: `SEED_DEMO_DATA=1` + `RUN_SEED_ON_DEPLOY=1` crean tenant `demo` / club `demo-fc` con datos en todos los módulos y usuarios de varios roles (ver `users_seed.md`).
+
+## 12. Convenciones de UI (PWA móvil) — obligatorio
+- **Todas las vistas** deben verse bien a **360 px** (móvil) y 1280 px (escritorio). Base `grid grid-cols-1 lg:grid-cols-[...]`; filas `flex-col sm:flex-row` o una línea con `truncate`; acciones `w-full sm:w-auto`; targets táctiles ≥ 44 px; sin scroll horizontal; `pb` seguro.
+- **Todos los modales** usan `components/ui/dialog.tsx`: `w-[92vw] max-w-md max-h-[85vh] overflow-y-auto`, cabecera fija, cuerpo con scroll, acciones `flex-col sm:flex-row`. No crear modales ad-hoc.
+- **Verificación por fase**: revisar cada vista nueva a 360 px y 1280 px antes de cerrar.

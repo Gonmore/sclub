@@ -153,3 +153,6 @@
 - **UI fixes**: Home ya no dice "Fase 1"; módulos en español; slug automático con sufijo numérico; `RosterPage` con selector de división, rango de fecha por división, bloqueo de fecha fuera de categoría y paso 2 (tutor) condicional; sesión se rehidrata al refrescar (`SessionBootstrap`).
 - **Asociación atleta↔Google**: por **email** (`athletes.email`), sin `google_sub`; documentado en `ARCHITECTURE §5.5`, `API_REFERENCE` F5 y `PLAN §2.5`.
 - **Estado**: Fases 1–7 cerradas y en producción. Pendiente: e2e OAuth/ubicación con teléfono real; UI avanzada (asignaciones, files, reportes dedicados).
+
+## 2026-12-02 · Regla UI móvil (PWA)
+- Añadida **regla 6 en `PLAN.md §0`** y **`ARCHITECTURE.md §12`**: todas las vistas y modales deben cumplir PWA móvil (360 px), layout responsive, targets ≥44 px, sin desbordes; **todos los modales** usan `components/ui/dialog.tsx` (`w-[92vw] max-w-md max-h-[85vh] overflow-y-auto`). Verificación a 360/1280 px por fase.

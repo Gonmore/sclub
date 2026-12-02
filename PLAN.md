@@ -20,6 +20,7 @@
 3. Migraciones **solo** con `drizzle-kit generate` (SQL explícito y versionado en `backend/drizzle/migrations`). Prohibido `drizzle-kit push` en entornos compartidos. Una migración ya mergeada no se edita: se crea otra.
 4. Toda tabla de negocio lleva `tenant_id`. Toda consulta pasa por el "scope" de tenant/club (§2.4).
 5. Los atletas **nunca** tienen usuario ni rol en el panel; solo interactúan mediante los flujos públicos ligeros (check-in por QR estático + ubicación y justificación) validados con Google OAuth.
+6. **UI móvil primero (PWA)**: todas las vistas y modales deben funcionar a 360 px de ancho. Layout base `grid-cols-1` y `lg:grid-cols-[...]`; filas `flex-col sm:flex-row` o de una línea con `truncate`; acciones `w-full sm:w-auto`; objetivos táctiles ≥ 44 px; sin desbordes horizontales; padding inferior seguro. **Todos los modales** usan `components/ui/dialog.tsx` con `w-[92vw] max-w-md max-h-[85vh] overflow-y-auto`, cabecera fija y cuerpo con scroll; acciones `flex-col sm:flex-row`. Verificación: revisar cada vista a 360 px y 1280 px.
 
 ---
 
