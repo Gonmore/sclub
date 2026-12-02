@@ -44,6 +44,7 @@ export function RosterPage() {
   const lookup = useMutation({
     mutationFn: () => athletesApi.lookup(clubId!, { documentNumber: doc, documentType: 'CI' }),
     onSuccess: (r) => {
+      if (outOfRange) { setError('Fuera del rango de la categoría'); return; }
       if (r.exists && r.athleteId && !r.inThisClub && divisionId) {
         athletesApi.addToRoster(clubId!, r.athleteId, { divisionId, joinedOn: new Date().toISOString().slice(0, 10) })
           .then(() => { qc.invalidateQueries({ queryKey: ['athletes', clubId, divisionId] }); setDoc(''); })
@@ -63,6 +64,7 @@ export function RosterPage() {
   const currentYear = new Date().getFullYear();
   const minDate = division?.birthYearFrom ? `${division.birthYearFrom}-01-01` : undefined;
   const maxDate = division?.birthYearTo ? `${division.birthYearTo}-12-31` : `${currentYear}-12-31`;
+  const outOfRange = Boolean(birth && ((minDate && birth < minDate) || (maxDate && birth > maxDate)));
 
   return (
     <div>
@@ -105,14 +107,16 @@ export function RosterPage() {
                 <div className="space-y-1"><Label>Nombre</Label><Input value={firstName} onChange={(e) => setFirstName(e.target.value)} /></div>
                 <div className="space-y-1"><Label>Apellido</Label><Input value={lastName} onChange={(e) => setLastName(e.target.value)} /></div>
                 <div className="space-y-1"><Label>Nacimiento</Label><Input type="date" min={minDate} max={maxDate} value={birth} onChange={(e) => setBirth(e.target.value)} />
-                  {(minDate || maxDate) && <div className="text-xs text-muted">Rango permitido: {minDate ?? '...'} a {maxDate}</div>}
+                  {(minDate || maxDate) && <div className="text-xs text-muted">Rango permitido: {minDate ?? '...'} a {maxDate}{division ? ` · ${division.name}` : ''}{birth ? ` · edad ${ageOn(birth)} años` : ''}</div>}
+                  {outOfRange && <div className="text-xs text-danger">El atleta no pertenece a esta categoría (fuera del rango {minDate ?? '...'}–{maxDate}).</div>}
                 </div>
                 <div className="space-y-1"><Label>Sexo</Label>
                   <select className="h-11 w-full rounded-sm border border-border bg-white px-2" value={sex} onChange={(e) => setSex(e.target.value)}>
                     <option value="male">Masculino</option><option value="female">Femenino</option>
                   </select>
                 </div>
-                <Button className="w-full" disabled={!doc} onClick={() => lookup.mutate()}>Buscar por documento</Button>
+                <Button className="w-full" disabled={!doc || outOfRange} onClick={() => lookup.mutate()}>Buscar por documento</Button>
+                {outOfRange && <div className="text-xs text-danger">Corrige la fecha para continuar.</div>}
               </div>
             )}
 
@@ -131,7 +135,7 @@ export function RosterPage() {
             {step === 3 && (
               <div className="space-y-3">
                 <div className="space-y-1"><Label>Dorsal</Label><Input value={jersey} onChange={(e) => setJersey(e.target.value)} /></div>
-                <Button className="w-full" disabled={create.isPending}
+                <Button className="w-full" disabled={create.isPending || outOfRange}
                   onClick={() => create.mutate({
                     firstName, lastName, documentType: 'CI', documentNumber: doc, birthDate: birth, sex,
                     guardians: isMinor && guardian ? [{ fullName: guardian, relationship: 'tutor', phone: guardianPhone, isPrimary: true }] : [],
