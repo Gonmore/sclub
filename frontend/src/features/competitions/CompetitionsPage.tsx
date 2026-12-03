@@ -31,7 +31,7 @@ export function CompetitionsPage() {
   const [historyId, setHistoryId] = useState<string | null>(null);
 
   const seasonsQ = useQuery({ queryKey: ['seasons', clubId], queryFn: () => competitionsApi.seasons(clubId!), enabled: !!clubId });
-  const compsQ = useQuery({ queryKey: ['competitions', clubId], queryFn: () => competitionsApi.list(clubId!), enabled: !!clubId });
+  const compsQ = useQuery({ queryKey: ['competitions', clubId, divisionId], queryFn: () => competitionsApi.list(clubId!, { divisionId: divisionId ?? undefined }), enabled: !!clubId });
   const createSeason = useMutation({ mutationFn: (body: any) => competitionsApi.createSeason(clubId!, body), onSuccess: () => qc.invalidateQueries({ queryKey: ['seasons', clubId] }) });
 
   const seasons = seasonsQ.data ?? [];
