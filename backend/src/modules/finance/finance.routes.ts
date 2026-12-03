@@ -155,6 +155,10 @@ export const financeRoutes: FastifyPluginAsync = async (app) => {
     return { income: fromCents(income), expense: fromCents(expense), net: fromCents(income - expense), byCategory, receivablesPending: '0.00', payablesPending: '0.00', exceptions: { becado: 0, sueldo: 0, mixto: 0 } };
   });
 
+  app.get('/:clubId/finance/transfers', { preHandler: [authenticate, clubContext, requireModule('finance'), requirePermission('finance.read')] }, async (req) => {
+    return db.select().from(playerTransfers).where(eq(playerTransfers.clubId, req.ctx!.clubId));
+  });
+
   app.post('/:clubId/finance/transfers', { preHandler: [authenticate, clubContext, requireModule('finance'), requirePermission('finance.write')] }, async (req, reply) => {
     const ctx = req.ctx!;
     const body = z.object({ athleteId: z.string().uuid(), direction: z.enum(['in', 'out']), counterpartyClub: z.string().min(1), amount: z.string(), transferDate: z.string(), contractRef: z.string().optional(), notes: z.string().optional(), closeRosterEntries: z.boolean().optional() }).parse(req.body);

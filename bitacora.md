@@ -238,3 +238,8 @@
 ## 2026-12-03 · F7 — match-day (Convocar/Alineación/Planilla)
 - **Backend**: `matches.clock_started_at` (mig 0013); hojilla enriquecida (positions/eventTypes/formations); `POST /matches/:mid/clock` (start/pause/reset); eventos con minuto automático si reloj corre.
 - **UI**: botón **Convocar** → modal con pestañas Convocar/Alineación/Planilla (independientes). Convocar: nº (def. 18), fecha/hora (2h antes), lugar, grid 3 col con avatar/dorsal/nombre, genera imagen "Lista de convocados". Alineación: formación + titulares. Planilla: cronómetro circular + eventos (gol/ownGoal/sub/tarjetas).
+
+## 2026-12-03 · F6 — cierre (transferencias)
+- **Backend**: `GET /finance/transfers`.
+- **UI**: pestaña **Transferencias** (lista + registrar compra/venta).
+- **Verificación**: typecheck/build verdes.

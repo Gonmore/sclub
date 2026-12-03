@@ -19,6 +19,7 @@ const TABS = [
   { k: 'salaries', label: 'Sueldos' },
   { k: 'transactions', label: 'Movimientos' },
   { k: 'sponsorships', label: 'Auspicios' },
+  { k: 'transfers', label: 'Transferencias' },
 ];
 
 export function FinancePage() {
@@ -37,6 +38,12 @@ export function FinancePage() {
   const [sponsor, setSponsor] = useState('');
   const [sponsorAmount, setSponsorAmount] = useState('');
   const [payTarget, setPayTarget] = useState<{ id: string; kind: 'charge' | 'salary' } | null>(null);
+  const [trAthlete, setTrAthlete] = useState('');
+  const [trDir, setTrDir] = useState('in');
+  const [trAmount, setTrAmount] = useState('');
+  const [trClub, setTrClub] = useState('');
+  const trQ = useQuery({ queryKey: ['fin-transfers', clubId], queryFn: () => financeApi.transfers(clubId!), enabled: !!clubId });
+  const createTr = useMutation({ mutationFn: () => financeApi.createTransfer(clubId!, { athleteId: trAthlete, direction: trDir, counterpartyClub: trClub, amount: trAmount, transferDate: new Date().toISOString().slice(0, 10) }), onSuccess: () => { setTrAthlete(''); setTrClub(''); setTrAmount(''); trQ.refetch(); dashQ.refetch(); } });
 
   const dashQ = useQuery({ queryKey: ['fin-dash', clubId], queryFn: () => financeApi.dashboard(clubId!), enabled: !!clubId });
   const chargesQ = useQuery({ queryKey: ['fin-charges', clubId, period], queryFn: () => financeApi.charges(clubId!, period), enabled: !!clubId });
@@ -179,6 +186,22 @@ export function FinancePage() {
                 <div className="space-y-1"><Label>Monto por cuota</Label><Input value={sponsorAmount} onChange={(e) => setSponsorAmount(e.target.value)} /></div>
                 {createSp.error && <div className="text-sm text-danger">{(createSp.error as any)?.data?.error?.message}</div>}
                 <Button className="w-full" disabled={!sponsor || !sponsorAmount} onClick={() => createSp.mutate()}>Crear</Button>
+              </CardContent></Card>
+            </div>
+          )}
+        {tab === 'transfers' && (
+            <div className="grid gap-4 lg:grid-cols-[1fr_340px]">
+              <div className="space-y-3">
+                {trQ.data?.map((t: any) => <Card key={t.id}><CardContent className="p-4 flex items-center justify-between"><div><div className="font-semibold">{t.counterpartyClub}</div><div className="text-sm text-muted">{t.transferDate} · {t.direction}</div></div><Badge className={t.direction === 'in' ? 'bg-success text-white' : 'bg-danger text-white'}>{t.amount}</Badge></CardContent></Card>)}
+                {trQ.data?.length === 0 && <EmptyState title="Sin transferencias" />}
+              </div>
+              <Card><CardContent className="p-4 space-y-3">
+                <h3 className="font-semibold">Transferencia</h3>
+                <div className="space-y-1"><Label>Dirección</Label><select className="h-11 w-full rounded-sm border border-border bg-white px-2" value={trDir} onChange={(e) => setTrDir(e.target.value)}><option value="in">Compra (in)</option><option value="out">Venta (out)</option></select></div>
+                <div className="space-y-1"><Label>Club</Label><Input value={trClub} onChange={(e) => setTrClub(e.target.value)} /></div>
+                <div className="space-y-1"><Label>Monto</Label><Input value={trAmount} onChange={(e) => setTrAmount(e.target.value)} /></div>
+                {createTr.error && <div className="text-sm text-danger">{(createTr.error as any)?.data?.error?.message}</div>}
+                <Button className="w-full" disabled={createTr.isPending || !trClub || !trAmount} onClick={() => createTr.mutate()}>Registrar</Button>
               </CardContent></Card>
             </div>
           )}

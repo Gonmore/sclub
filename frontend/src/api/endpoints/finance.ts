@@ -19,4 +19,6 @@ export const financeApi = {
   paySalary: (clubId: string, payableId: string, body: any) => apiFetch(`/api/v1/clubs/${clubId}/finance/salary-payables/${payableId}/payments`, { method: 'POST', body: JSON.stringify(body) }),
   sponsorships: (clubId: string) => apiFetch<any[]>(`/api/v1/clubs/${clubId}/finance/sponsorships`),
   createSponsorship: (clubId: string, body: any) => apiFetch(`/api/v1/clubs/${clubId}/finance/sponsorships`, { method: 'POST', body: JSON.stringify(body) }),
+  transfers: (clubId: string) => apiFetch<any[]>(`/api/v1/clubs/${clubId}/finance/transfers`),
+  createTransfer: (clubId: string, body: any) => apiFetch(`/api/v1/clubs/${clubId}/finance/transfers`, { method: 'POST', body: JSON.stringify(body) }),
 };
