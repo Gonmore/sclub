@@ -12,6 +12,7 @@ import { Dialog, DialogContent, DialogHeader } from '@/components/ui/dialog';
 import { ChevronDown, ChevronRight, Pencil, ArrowUp, ArrowDown, Minus, FileText, Check } from 'lucide-react';
 import { competitionsApi } from '@/api/endpoints/competitions';
 import { historyApi } from '@/api/endpoints/history';
+import { MatchSheetModal } from '@/features/sports-history/MatchSheetModal';
 import { useCtxStore } from '@/stores/context.store';
 
 const FORMAT_LABELS: Record<string, string> = { league: 'Liga', knockout: 'Copa', league_knockout: 'Liga + Copa', groups_knockout: 'Grupos + Copa', friendly: 'Amistoso' };
@@ -203,6 +204,7 @@ export function CompetitionsPage() {
 
 function ResultRow({ clubId, match, canPrepare, onSaved, onHistory }: any) {
   const [editing, setEditing] = useState(false);
+  const [open, setOpen] = useState(false);
   const done = match.status === 'finished' && !editing;
   const [h, setH] = useState(match.homeScore ?? 0);
   const [a, setA] = useState(match.awayScore ?? 0);
@@ -222,7 +224,8 @@ function ResultRow({ clubId, match, canPrepare, onSaved, onHistory }: any) {
           : <button onClick={() => save.mutate()} disabled={save.isPending} className="text-primary shrink-0" aria-label="Check"><Check className="h-5 w-5" /></button>}
         {save.error && <span className="text-danger text-xs">{(save.error as any)?.data?.error?.message}</span>}
       </div>
-      {own && !done && <div className="flex justify-center"><Link to={`/matches/${match.id}/sheet`} className="shrink-0"><Button size="sm">Preparar</Button></Link></div>}
+      {own && !done && <div className="flex justify-center"><Button size="sm" onClick={() => setOpen(true)}>Convocar</Button></div>}
+      {open && <MatchSheetModal clubId={clubId} matchId={match.id} onClose={() => setOpen(false)} />}
     </div>
   );
 }

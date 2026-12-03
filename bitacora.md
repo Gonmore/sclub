@@ -234,3 +234,7 @@
 - **Rivales**: grid con lápiz (modal activar/desactivar/relegar/nombre/logo); agregar con unicidad.
 - **Seed**: Liga Clausura 2026 (10 equipos, 18 jornadas, md1–4 completadas, md5 en progreso).
 - **Docs**: ARCHITECTURE §13, API_REFERENCE F3, bitacora actualizados.
+
+## 2026-12-03 · F7 — match-day (Convocar/Alineación/Planilla)
+- **Backend**: `matches.clock_started_at` (mig 0013); hojilla enriquecida (positions/eventTypes/formations); `POST /matches/:mid/clock` (start/pause/reset); eventos con minuto automático si reloj corre.
+- **UI**: botón **Convocar** → modal con pestañas Convocar/Alineación/Planilla (independientes). Convocar: nº (def. 18), fecha/hora (2h antes), lugar, grid 3 col con avatar/dorsal/nombre, genera imagen "Lista de convocados". Alineación: formación + titulares. Planilla: cronómetro circular + eventos (gol/ownGoal/sub/tarjetas).

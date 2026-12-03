@@ -2,7 +2,7 @@ import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import { db } from '../../db/client.js';
-import { matches, matchCallups, matchEvents, athleteMatchStats, seasonSnapshots, seasons, athletes, rosterEntries, disciplineEventTypes, clubs } from '../../db/schema/index.js';
+import { matches, matchCallups, matchEvents, athleteMatchStats, seasonSnapshots, seasons, athletes, rosterEntries, disciplineEventTypes, disciplinePositions, disciplineFormations, disciplines, clubs } from '../../db/schema/index.js';
 import { authenticate } from '../../plugins/auth.js';
 import { clubContext, requireModule, requirePermission } from '../../plugins/tenant-context.js';
 import { AppError } from '../../lib/errors.js';
@@ -29,9 +29,12 @@ export const sportsHistoryRoutes: FastifyPluginAsync = async (app) => {
     const callups = await db.select().from(matchCallups).where(eq(matchCallups.matchId, id));
     const events = await db.select().from(matchEvents).where(and(eq(matchEvents.matchId, id), isNull(matchEvents.deletedAt)));
     const stats = await db.select().from(athleteMatchStats).where(eq(athleteMatchStats.matchId, id));
-    const [club] = await db.select().from(clubs).where(eq(clubs.id, m.clubId));
-    const disc = club ? await db.query.disciplines.findFirst({ where: eq((await import('../../db/schema/index.js')).disciplines.id, club.disciplineId) }) : null;
-    return { match: m, discipline: disc, callups, events, stats };
+const [club] = await db.select().from(clubs).where(eq(clubs.id, m.clubId));
+    const disc = club ? await db.query.disciplines.findFirst({ where: eq(disciplines.id, club.disciplineId) }) : null;
+    const positions = disc ? await db.select().from(disciplinePositions).where(eq(disciplinePositions.disciplineId, disc.id)) : [];
+    const eventTypes = disc ? await db.select().from(disciplineEventTypes).where(and(eq(disciplineEventTypes.disciplineId, disc.id), eq(disciplineEventTypes.isActive, true))) : [];
+    const formations = disc ? await db.select().from(disciplineFormations).where(eq(disciplineFormations.disciplineId, disc.id)) : [];
+    return { match: m, discipline: disc ? { ...disc, positions, eventTypes, formations } : null, callups, events, stats };
   });
 
   app.put('/:clubId/matches/:id/callups', { preHandler: [authenticate, clubContext, requireModule('history'), requirePermission('match.events.write')] }, async (req) => {
@@ -56,10 +59,15 @@ export const sportsHistoryRoutes: FastifyPluginAsync = async (app) => {
   app.post('/:clubId/matches/:id/events', { preHandler: [authenticate, clubContext, requireModule('history'), requirePermission('match.events.write')] }, async (req, reply) => {
     const ctx = req.ctx!;
     const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
-    const body = z.object({ id: z.string().uuid(), eventTypeId: z.string().uuid(), period: z.string().max(10), minute: z.number().int().min(0), addedMinute: z.number().int().min(0).optional(), teamSide: z.enum(['own', 'opponent']), athleteId: z.string().uuid().optional(), relatedAthleteId: z.string().uuid().optional(), notes: z.string().max(255).optional() }).parse(req.body);
+    const body = z.object({ id: z.string().uuid(), eventTypeId: z.string().uuid(), period: z.string().max(10), minute: z.number().int().min(0).optional(), addedMinute: z.number().int().min(0).optional(), teamSide: z.enum(['own', 'opponent']), athleteId: z.string().uuid().optional(), relatedAthleteId: z.string().uuid().optional(), notes: z.string().max(255).optional() }).parse(req.body);
     const [m] = await db.select().from(matches).where(and(eq(matches.id, id), eq(matches.clubId, ctx.clubId)));
     if (!m) throw new AppError('NOT_FOUND', 404, 'Match not found');
     if (m.status === 'finished') throw new AppError('MATCH_LOCKED', 409, 'Match locked');
+    let minute = body.minute;
+    if (minute == null) {
+      if (!m.clockStartedAt) throw new AppError('CLOCK_NOT_RUNNING', 422, 'Clock not running; minute required');
+      minute = Math.floor((Date.now() - m.clockStartedAt.getTime()) / 60000);
+    }
     const [et] = await db.select().from(disciplineEventTypes).where(eq(disciplineEventTypes.id, body.eventTypeId));
     if (!et || !et.isActive) throw new AppError('VALIDATION_ERROR', 422, 'Invalid event type');
     if (body.teamSide === 'opponent' && (body.athleteId || body.relatedAthleteId)) throw new AppError('VALIDATION_ERROR', 422, 'Opponent events cannot reference athletes');
@@ -67,7 +75,7 @@ export const sportsHistoryRoutes: FastifyPluginAsync = async (app) => {
       const callup = await db.query.matchCallups.findFirst({ where: and(eq(matchCallups.matchId, id), eq(matchCallups.athleteId, body.athleteId)) });
       if (!callup) throw new AppError('ATHLETE_NOT_CALLED_UP', 422, 'Athlete not called up');
     }
-    const [ev] = await db.insert(matchEvents).values({ id: body.id, tenantId: ctx.tenantId, matchId: id, eventTypeId: body.eventTypeId, period: body.period, minute: body.minute, addedMinute: body.addedMinute ?? null, teamSide: body.teamSide, athleteId: body.athleteId ?? null, relatedAthleteId: body.relatedAthleteId ?? null, notes: body.notes ?? null, createdBy: req.authUser!.id }).returning();
+    const [ev] = await db.insert(matchEvents).values({ id: body.id, tenantId: ctx.tenantId, matchId: id, eventTypeId: body.eventTypeId, period: body.period, minute, addedMinute: body.addedMinute ?? null, teamSide: body.teamSide, athleteId: body.athleteId ?? null, relatedAthleteId: body.relatedAthleteId ?? null, notes: body.notes ?? null, createdBy: req.authUser!.id }).returning();
     return reply.status(201).send(ev);
   });
 
@@ -86,6 +94,19 @@ export const sportsHistoryRoutes: FastifyPluginAsync = async (app) => {
     const { aid } = z.object({ aid: z.string().uuid() }).parse(req.params);
     const stats = await db.select().from(athleteMatchStats).where(and(eq(athleteMatchStats.athleteId, aid), eq(athleteMatchStats.tenantId, ctx.tenantId)));
     return stats;
+  });
+
+  app.post('/:clubId/matches/:mid/clock', { preHandler: [authenticate, clubContext, requirePermission('match.events.write')] }, async (req) => {
+    const ctx = req.ctx!;
+    const { mid } = z.object({ mid: z.string().uuid() }).parse(req.params);
+    const body = z.object({ action: z.enum(['start', 'pause', 'reset']) }).parse(req.body);
+    const [m] = await db.select().from(matches).where(and(eq(matches.id, mid), eq(matches.clubId, ctx.clubId)));
+    if (!m) throw new AppError('NOT_FOUND', 404, 'Match not found');
+    const set: any = { updatedAt: new Date() };
+    if (body.action === 'start') { set.clockStartedAt = new Date(); set.status = 'live'; }
+    if (body.action === 'reset') set.clockStartedAt = null;
+    const [u] = await db.update(matches).set(set).where(eq(matches.id, mid)).returning();
+    return u;
   });
 
   app.post('/:clubId/seasons/:sid/snapshots', { preHandler: [authenticate, clubContext, requireModule('history'), requirePermission('competition.write')] }, async (req) => {

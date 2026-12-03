@@ -124,6 +124,7 @@ export const matches = pgTable('matches', {
   formation: varchar('formation', { length: 20 }),
   notes: text('notes'),
   finishedAt: tstz('finished_at'),
+  clockStartedAt: tstz('clock_started_at'),
   ...timestamps,
 }, (t) => [
   index('matches_club_scheduled_idx').on(t.clubId, t.scheduledAt),
