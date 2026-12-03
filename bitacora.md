@@ -202,3 +202,8 @@
 - **Grouped**: excluye partidos sin `matchday`; selector `< Jornada X / N >` (N=18 para 10 equipos ida/vuelta).
 - **Manual**: input de **jornada** al agregar partido (todos o solo tu club); `defaultDay` = jornada activa.
 - **Preparar** solo en `isOwnMatch`.
+
+## 2026-11-30 · F4 — jornadas UI/estado (SClub)
+- **Seed**: md1–4 finished, md5 live, resto scheduled (fechas semanales).
+- **UI**: selector centrado `< Jornada 1/18 >` con botones primarios; fecha+estado por jornada; botones Completar/En progreso/Pendiente; partido en 1 fila `H 1 : 1 A (OK)`; **Preparar** como botón destacado solo en tu partido.
+- **Backend**: `POST /competitions/:id/matchdays/:md/status`.

@@ -223,11 +223,11 @@ export async function seedDemoData(db: any) {
     for (const round of rounds) {
       for (const [home, away] of round) {
         const sched = new Date(start.getTime() + (md - 1) * 7 * 86400_000);
-        const played = md <= 9;
+        const mstatus: 'finished' | 'live' | 'scheduled' = md <= 4 ? 'finished' : md === 5 ? 'live' : 'scheduled';
         await db.insert(schema.matches).values({
           tenantId: tenant.id, clubId: club.id, seasonId: season.id, divisionId: d1.id, competitionId: rich.id, stageId: st.id,
           matchday: md, homeTeamId: home, awayTeamId: away, isOwnMatch: teamIds[0] === home || teamIds[0] === away,
-          status: played ? 'finished' : 'scheduled', scheduledAt: sched, homeScore: played ? md % 3 : null, awayScore: played ? md % 2 : null, finishedAt: played ? sched : null,
+          status: mstatus, scheduledAt: sched, homeScore: md <= 4 ? md % 3 : null, awayScore: md <= 4 ? md % 2 : null, finishedAt: md <= 4 ? sched : null,
         });
       }
       md++;

@@ -161,6 +161,15 @@ export const competitionsRoutes: FastifyPluginAsync = async (app) => {
     return reply.status(201).send(t);
   });
 
+  app.post('/:clubId/competitions/:id/matchdays/:md/status', { preHandler: [authenticate, clubContext, requirePermission('competition.write')] }, async (req) => {
+    const ctx = req.ctx!;
+    const { id, md } = z.object({ id: z.string().uuid(), md: z.coerce.number().int() }).parse(req.params);
+    const body = z.object({ status: z.enum(['completed', 'in_progress', 'pending']) }).parse(req.body);
+    const target = body.status === 'completed' ? 'finished' : body.status === 'in_progress' ? 'live' : 'scheduled';
+    await db.update(matches).set({ status: target, updatedAt: new Date() }).where(and(eq(matches.competitionId, id), eq(matches.clubId, ctx.clubId), eq(matches.matchday, md)));
+    return { ok: true, matchday: md, status: body.status };
+  });
+
   app.get('/:clubId/competitions', { preHandler: [authenticate, clubContext, requirePermission('competition.read')] }, async (req) => {
     const ctx = req.ctx!;
     const q = z.object({ seasonId: z.string().uuid().optional(), divisionId: z.string().uuid().optional() }).parse(req.query);

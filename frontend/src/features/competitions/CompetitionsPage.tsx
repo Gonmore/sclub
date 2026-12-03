@@ -48,6 +48,16 @@ export function CompetitionsPage() {
     mutationFn: (replace: boolean) => competitionsApi.generateFixtures(clubId!, comp!.id, { stageId: detailQ.data!.stages[0].id, startDate: new Date().toISOString().slice(0, 10), replace }),
     onSuccess: () => { matchesQ.refetch(); standingsQ.refetch(); },
   });
+  const markDay = useMutation({
+    mutationFn: ({ md, status }: { md: number; status: string }) => competitionsApi.setMatchdayStatus(clubId!, comp!.id, md, status),
+    onSuccess: () => { matchesQ.refetch(); standingsQ.refetch(); },
+  });
+  const dayInfo = (d: number) => {
+    const ms = grouped.get(d) ?? [];
+    const date = ms[0]?.scheduledAt?.slice(0, 10) ?? '—';
+    const status = ms.length > 0 && ms.every((m) => m.status === 'finished') ? 'completed' : ms.some((m) => m.status === 'live') ? 'in_progress' : 'pending';
+    return { date, status };
+  };
 
   const prizes = detailQ.data?.competition?.prizes ?? [];
   const releg = detailQ.data?.competition?.relegations;
@@ -85,12 +95,21 @@ export function CompetitionsPage() {
               <>
                 <Card><CardContent className="p-4 space-y-2">
                   <h3 className="font-semibold">{comp.name} · Fixture</h3>
-                  {days.length > 0 ? <div className="flex items-center gap-2">
-                <Button size="sm" variant="outline" disabled={activeDay === days[0]} onClick={() => setDay(days[days.indexOf(activeDay) - 1])}>‹</Button>
-                <span className="text-sm font-medium">Jornada {activeDay} / {days[days.length - 1]}</span>
-                <Button size="sm" variant="outline" disabled={activeDay === days[days.length - 1]} onClick={() => setDay(days[days.indexOf(activeDay) + 1])}>›</Button>
-              </div> : <span className="text-sm text-muted">Sin jornadas</span>}
-              {(grouped.get(activeDay) ?? []).map((m) => <div key={m.id} className={m.isOwnMatch ? 'border-l-4 border-primary pl-2' : ''}><ResultRow clubId={clubId!} match={m} teams={detailQ.data?.teams ?? []} canPrepare={m.isOwnMatch} onSaved={() => { matchesQ.refetch(); standingsQ.refetch(); }} /></div>)}
+                  {days.length > 0 ? (() => { const di = dayInfo(activeDay); return (
+                <div className="flex flex-col items-center gap-2">
+                  <div className="flex items-center gap-3">
+                    <Button size="sm" disabled={activeDay === days[0]} onClick={() => setDay(days[days.indexOf(activeDay) - 1])}>‹</Button>
+                    <span className="text-sm font-medium">Jornada {activeDay} / {days[days.length - 1]} · {di.date} · <span className="capitalize">{di.status}</span></span>
+                    <Button size="sm" disabled={activeDay === days[days.length - 1]} onClick={() => setDay(days[days.indexOf(activeDay) + 1])}>›</Button>
+                  </div>
+                  <div className="flex gap-1">
+                    <Button size="sm" variant="outline" disabled={markDay.isPending} onClick={() => markDay.mutate({ md: activeDay, status: 'completed' })}>Completar</Button>
+                    <Button size="sm" variant="outline" disabled={markDay.isPending} onClick={() => markDay.mutate({ md: activeDay, status: 'in_progress' })}>En progreso</Button>
+                    <Button size="sm" variant="outline" disabled={markDay.isPending} onClick={() => markDay.mutate({ md: activeDay, status: 'pending' })}>Pendiente</Button>
+                  </div>
+                </div>
+              ); })() : <span className="text-sm text-muted">Sin jornadas</span>}
+              {(grouped.get(activeDay) ?? []).map((m) => <div key={m.id} className={m.isOwnMatch ? 'border-l-4 border-primary pl-2' : ''}><ResultRow clubId={clubId!} match={m} canPrepare={m.isOwnMatch} onSaved={() => { matchesQ.refetch(); standingsQ.refetch(); }} /></div>)}
                 {days.length === 0 && <div className="text-sm text-muted">Sin fixture.</div>}
                   <div className="flex gap-2">
                     <Button size="sm" disabled={genFx.isPending || !detailQ.data?.stages?.[0]} onClick={() => genFx.mutate(false)}>Generar fixture</Button>
@@ -177,21 +196,20 @@ function RivalsPanel({ clubId, compId, teams, comps, onChanged }: any) {
   );
 }
 
-function ResultRow({ clubId, match, teams, canPrepare, onSaved }: any) {
-  const [h, setH] = useState(match.homeScore ?? 0); const [a, setA] = useState(match.awayScore ?? 0);
-  const [hp, setHp] = useState(match.homePenalties ?? ''); const [ap, setAp] = useState(match.awayPenalties ?? '');
-  const save = useMutation({ mutationFn: () => competitionsApi.result(clubId, match.id, { homeScore: h, awayScore: a, homePenalties: hp !== '' ? Number(hp) : undefined, awayPenalties: ap !== '' ? Number(ap) : undefined }), onSuccess: onSaved });
-  const teamName = (id: string) => { const t = teams.find((x: any) => x.id === id); return t?.name ?? id.slice(0, 6); };
+function ResultRow({ clubId, match, canPrepare, onSaved }: any) {
+  const [h, setH] = useState(match.homeScore ?? 0);
+  const [a, setA] = useState(match.awayScore ?? 0);
+  const save = useMutation({ mutationFn: () => competitionsApi.result(clubId, match.id, { homeScore: h, awayScore: a }), onSuccess: onSaved });
   return (
-    <div className="flex items-center gap-1 text-xs flex-wrap">
-      <select className="h-8 rounded-sm border border-border bg-white px-1" value={match.homeTeamId} disabled>{teams.map((t: any) => <option key={t.id} value={t.id}>{teamName(t.id)}</option>)}</select>
-      <Input className="h-8 w-12" type="number" value={h} onChange={(e) => setH(Number(e.target.value))} /><span>:</span>
+    <div className="flex items-center gap-2 text-sm">
+      <span className="flex-1 truncate">{match.homeName}</span>
+      <Input className="h-8 w-12" type="number" value={h} onChange={(e) => setH(Number(e.target.value))} />
+      <span>:</span>
       <Input className="h-8 w-12" type="number" value={a} onChange={(e) => setA(Number(e.target.value))} />
-      <select className="h-8 rounded-sm border border-border bg-white px-1" value={match.awayTeamId} disabled>{teams.map((t: any) => <option key={t.id} value={t.id}>{teamName(t.id)}</option>)}</select>
-      <Input className="h-8 w-12" type="number" placeholder="pH" value={hp} onChange={(e) => setHp(e.target.value)} /><Input className="h-8 w-12" type="number" placeholder="pA" value={ap} onChange={(e) => setAp(e.target.value)} />
+      <span className="flex-1 truncate text-right">{match.awayName}</span>
       <Button size="sm" disabled={save.isPending} onClick={() => save.mutate()}>OK</Button>
-      {canPrepare && <Link to={`/matches/${match.id}/sheet`} className="text-primary underline">Preparar</Link>}
-      {save.error && <span className="text-danger">{(save.error as any)?.data?.error?.message}</span>}
+      {canPrepare && <Link to={`/matches/${match.id}/sheet`}><Button size="sm">Preparar</Button></Link>}
+      {save.error && <span className="text-danger text-xs">{(save.error as any)?.data?.error?.message}</span>}
     </div>
   );
 }
