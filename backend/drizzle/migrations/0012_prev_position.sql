@@ -1,0 +1,1 @@
+ALTER TABLE "competition_teams" ADD COLUMN IF NOT EXISTS "prev_position" smallint;

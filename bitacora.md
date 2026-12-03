@@ -220,3 +220,9 @@
 - **Partidos completados**: sin OK, con **emoji nota** (FileText) → modal historial (convocatoria/eventos/resultado).
 - **Partido propio**: borde **sólido** en todo el div; **Preparar** abajo; si completado, sin Preparar pero con nota.
 - **Modal historial**: `MatchHistory` (convocatoria, eventos, resultado).
+
+## 2026-11-30 · F4 — flechas persistentes + iconos (SClub)
+- **DB**: `competition_teams.prev_position` (mig 0012). Standings lo inicializa y `matchdays/:md/status completed` lo actualiza (snapshot previo a la jornada).
+- **Iconos**: completado propio → nota (historial); completado ajeno → editar (reactiva inputs); pendiente → OK.
+- **Default**: competencia `in_progress` seleccionada.
+- **Tabla**: flechas a la derecha del nombre, persistentes (ref + prev_position).

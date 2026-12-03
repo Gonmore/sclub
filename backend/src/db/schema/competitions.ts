@@ -82,6 +82,7 @@ export const competitionTeams = pgTable('competition_teams', {
   status: competitionTeamStatusEnum('status').notNull().default('active'),
   source: competitionTeamSourceEnum('source').notNull().default('manual'),
   carriedFromId: uuid('carried_from_id'),
+  prevPosition: smallint('prev_position'),
 }, (t) => [
   uniqueIndex('competition_teams_opponent_uq').on(t.competitionId, t.opponentId).where(sql`${t.opponentId} is not null`),
   uniqueIndex('competition_teams_own_uq').on(t.competitionId).where(sql`${t.isOwnClub}`),

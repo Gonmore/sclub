@@ -38,7 +38,7 @@ export function CompetitionsPage() {
   const activeSeason = seasons.find((s) => s.status === 'active') ?? seasons[0];
   const openSeason = expanded ?? activeSeason?.id ?? null;
   const compsBySeason = useMemo(() => { const m = new Map<string, any[]>(); for (const c of comps) { if (!m.has(c.seasonId)) m.set(c.seasonId, []); m.get(c.seasonId)!.push(c); } return m; }, [comps]);
-  const activeComp = comps.find((c) => c.seasonId === openSeason && (c.status === 'in_progress' || c.status === 'planned')) ?? comps.find((c) => c.seasonId === openSeason);
+  const activeComp = comps.find((c) => c.seasonId === openSeason && c.status === 'in_progress') ?? comps.find((c) => c.seasonId === openSeason && (c.status === 'planned')) ?? comps.find((c) => c.seasonId === openSeason);
   const comp = comps.find((c) => c.id === selected) ?? activeComp;
 
   const detailQ = useQuery({ queryKey: ['comp-detail', clubId, comp?.id], queryFn: () => competitionsApi.detail(clubId!, comp!.id), enabled: !!comp });
@@ -191,22 +191,27 @@ export function CompetitionsPage() {
 }
 
 function ResultRow({ clubId, match, canPrepare, onSaved, onHistory }: any) {
-  const done = match.status === 'finished';
+  const [editing, setEditing] = useState(false);
+  const done = match.status === 'finished' && !editing;
   const [h, setH] = useState(match.homeScore ?? 0);
   const [a, setA] = useState(match.awayScore ?? 0);
-  const save = useMutation({ mutationFn: () => competitionsApi.result(clubId, match.id, { homeScore: h, awayScore: a }), onSuccess: onSaved });
+  const save = useMutation({ mutationFn: () => competitionsApi.result(clubId, match.id, { homeScore: h, awayScore: a }), onSuccess: () => { setEditing(false); onSaved(); } });
+  const own = canPrepare;
+  const icon = done && own ? 'note' : done ? 'edit' : 'ok';
   return (
     <>
-      <div className={`flex items-center gap-2 text-sm ${canPrepare ? 'border-2 border-primary rounded-sm p-2' : ''}`}>
+      <div className={`flex items-center gap-2 text-sm ${own ? 'border-2 border-primary rounded-sm p-2' : ''}`}>
         <span className="flex-1 truncate">{match.homeName}</span>
         {done ? <span className="font-medium">{match.homeScore}</span> : <Input className="h-8 w-12" type="number" value={h} onChange={(e) => setH(Number(e.target.value))} />}
         <span>:</span>
         {done ? <span className="font-medium">{match.awayScore}</span> : <Input className="h-8 w-12" type="number" value={a} onChange={(e) => setA(Number(e.target.value))} />}
         <span className="flex-1 truncate text-right">{match.awayName}</span>
-        {done ? <button onClick={onHistory} className="text-primary shrink-0" aria-label="Historial"><FileText className="h-5 w-5" /></button> : <Button className="shrink-0" size="sm" disabled={save.isPending} onClick={() => save.mutate()}>OK</Button>}
+        {icon === 'note' ? <button onClick={onHistory} className="text-primary shrink-0" aria-label="Historial"><FileText className="h-5 w-5" /></button>
+          : icon === 'edit' ? <button onClick={() => setEditing(true)} className="text-primary shrink-0" aria-label="Editar"><Pencil className="h-5 w-5" /></button>
+          : <Button className="shrink-0" size="sm" disabled={save.isPending} onClick={() => save.mutate()}>OK</Button>}
         {save.error && <span className="text-danger text-xs">{(save.error as any)?.data?.error?.message}</span>}
       </div>
-      {canPrepare && !done && <div className="flex justify-end"><Link to={`/matches/${match.id}/sheet`} className="shrink-0"><Button size="sm">Preparar</Button></Link></div>}
+      {own && !done && <div className="flex justify-end"><Link to={`/matches/${match.id}/sheet`} className="shrink-0"><Button size="sm">Preparar</Button></Link></div>}
     </>
   );
 }

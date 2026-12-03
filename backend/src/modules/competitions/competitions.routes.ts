@@ -166,6 +166,21 @@ export const competitionsRoutes: FastifyPluginAsync = async (app) => {
     const { id, md } = z.object({ id: z.string().uuid(), md: z.coerce.number().int() }).parse(req.params);
     const body = z.object({ status: z.enum(['completed', 'in_progress', 'pending']) }).parse(req.body);
     const target = body.status === 'completed' ? 'finished' : body.status === 'in_progress' ? 'live' : 'scheduled';
+    const rows = await db.select().from(matches).where(and(eq(matches.competitionId, id), eq(matches.clubId, ctx.clubId), eq(matches.matchday, md)));
+    const teamIds = new Set(rows.flatMap((m) => [m.homeTeamId, m.awayTeamId]));
+    if (body.status === 'completed') {
+      const table = await db.select().from(competitionTeams).where(eq(competitionTeams.competitionId, id));
+      const ids = table.map((t) => t.id);
+      const ms = await db.select().from(matches).where(and(eq(matches.competitionId, id), eq(matches.status, 'finished')));
+      const [comp] = await db.select().from(competitions).where(eq(competitions.id, id));
+      const standings = computeStandings(ids, ms.map((m) => ({ homeTeamId: m.homeTeamId, awayTeamId: m.awayTeamId, homeScore: m.homeScore ?? 0, awayScore: m.awayScore ?? 0, status: m.status })), { pointsWin: comp.pointsWin, pointsDraw: comp.pointsDraw, pointsLoss: comp.pointsLoss, tiebreakers: comp.tiebreakers });
+      for (let i = 0; i < standings.length; i++) {
+        const tid = standings[i].teamId;
+        if (teamIds.has(tid)) await db.update(competitionTeams).set({ prevPosition: i + 1 }).where(eq(competitionTeams.id, tid));
+      }
+    } else if (body.status === 'in_progress') {
+      for (const tid of teamIds) await db.update(competitionTeams).set({ prevPosition: null }).where(eq(competitionTeams.id, tid));
+    }
     await db.update(matches).set({ status: target, updatedAt: new Date() }).where(and(eq(matches.competitionId, id), eq(matches.clubId, ctx.clubId), eq(matches.matchday, md)));
     return { ok: true, matchday: md, status: body.status };
   });
@@ -376,7 +391,13 @@ export const competitionsRoutes: FastifyPluginAsync = async (app) => {
     const ms = await db.select().from(matches).where(and(...where));
     const table = computeStandings(teamIds, ms.map((m) => ({ homeTeamId: m.homeTeamId, awayTeamId: m.awayTeamId, homeScore: m.homeScore ?? 0, awayScore: m.awayScore ?? 0, status: m.status })), { pointsWin: comp.pointsWin, pointsDraw: comp.pointsDraw, pointsLoss: comp.pointsLoss, tiebreakers: comp.tiebreakers });
     const names = await teamNames(ctx.clubId, id);
-    return table.map((r) => ({ ...r, name: names.get(r.teamId) ?? r.teamId }));
+    const out = table.map((r, i) => ({ ...r, name: names.get(r.teamId) ?? r.teamId, position: i + 1, prevPosition: undefined as number | undefined }));
+    for (const r of out) {
+      const [t] = await db.select().from(competitionTeams).where(eq(competitionTeams.id, r.teamId));
+      r.prevPosition = t?.prevPosition ?? undefined;
+      if (t && t.prevPosition == null) await db.update(competitionTeams).set({ prevPosition: r.position }).where(eq(competitionTeams.id, r.teamId));
+    }
+    return out;
   });
   app.get('/:clubId/competitions/:id/bracket', { preHandler: [authenticate, clubContext, requirePermission('competition.read')] }, async (req) => {
     const ctx = req.ctx!; const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
