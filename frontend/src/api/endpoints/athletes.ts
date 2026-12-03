@@ -15,4 +15,5 @@ export const athletesApi = {
     return apiFetch<{ exists: boolean; athleteId?: string; inThisClub?: boolean }>(`/api/v1/clubs/${clubId}/athletes/lookup?${qs}`);
   },
   addToRoster: (clubId: string, athleteId: string, body: any) => apiFetch(`/api/v1/clubs/${clubId}/athletes/${athleteId}/roster`, { method: 'POST', body: JSON.stringify(body) }),
+  updateRoster: (clubId: string, rid: string, body: any) => apiFetch(`/api/v1/clubs/${clubId}/roster-entries/${rid}`, { method: 'PATCH', body: JSON.stringify(body) }),
 };

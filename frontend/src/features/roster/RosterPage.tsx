@@ -44,6 +44,8 @@ export function RosterPage() {
   const [jersey, setJersey] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [editId, setEditId] = useState<string | null>(null);
+  const [editJersey, setEditJersey] = useState('');
+  const [editRid, setEditRid] = useState<string | null>(null);
 
   const q = useQuery({ queryKey: ['athletes', clubId, divisionId], queryFn: () => athletesApi.list(clubId!, { divisionId: divisionId ?? undefined }), enabled: !!clubId });
   const allQ = useQuery({ queryKey: ['athletes-all', clubId], queryFn: () => athletesApi.list(clubId!), enabled: !!clubId });
@@ -67,7 +69,7 @@ export function RosterPage() {
     onError: (e: any) => setError(e?.data?.error?.message ?? 'Error'),
   });
   const update = useMutation({
-    mutationFn: (body: any) => athletesApi.update(clubId!, editId!, body),
+    mutationFn: async (body: any) => { const r = await athletesApi.update(clubId!, editId!, body); if (editRid) await athletesApi.updateRoster(clubId!, editRid, { jerseyNumber: editJersey ? Number(editJersey) : null }); return r; },
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['athletes', clubId, divisionId] }); setEditId(null); setError(null); },
     onError: (e: any) => setError(e?.data?.error?.message ?? 'Error'),
   });
@@ -79,7 +81,7 @@ export function RosterPage() {
   const outOfRange = Boolean(birth && ((minDate && birth < minDate) || (maxDate && birth > maxDate)));
 
   function startEdit(a: any) {
-    setEditId(a.id); setFirstName(a.firstName); setLastName(a.lastName); setDoc(a.documentNumber);
+    setEditId(a.id); setEditRid(a.rosterEntry?.id ?? null); setEditJersey(a.rosterEntry?.jerseyNumber?.toString() ?? ''); setFirstName(a.firstName); setLastName(a.lastName); setDoc(a.documentNumber);
     setBirth(a.birthDate); setSex(a.sex); setEmail(a.email ?? ''); setError(null);
   }
 
@@ -107,13 +109,16 @@ export function RosterPage() {
               <Card key={a.id}><CardContent className="p-3 flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 min-w-0">
                   <AvatarName firstName={a.firstName} lastName={a.lastName} avatarUrl={a.avatarUrl} size={32} />
-                  <div className="min-w-0"><div className="font-semibold truncate">{a.firstName} {a.lastName}</div><div className="text-xs text-muted truncate">CI {a.documentNumber}{a.email ? ` · ${a.email}` : ''}</div></div>
+<div className="min-w-0">
+                  <div className="font-semibold truncate">{a.firstName} {a.lastName}</div>
+                  <div className="text-xs text-muted truncate">CI {a.documentNumber}{a.email ? ` · ${a.email}` : ''}</div>
+                  {a.googleSub && <Badge className="mt-0.5 px-1.5 py-0 text-[10px] bg-success text-white">Registrado</Badge>}
                 </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <Badge>#{a.rosterEntry?.jerseyNumber ?? '-'}</Badge>
-                  {a.googleSub && <Badge className="bg-success text-white">Registrado</Badge>}
-                  <button className="text-primary hover:opacity-80" aria-label="Editar" onClick={() => startEdit(a)}><Pencil className="h-5 w-5" /></button>
-                </div>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <Badge>#{a.rosterEntry?.jerseyNumber ?? '-'}</Badge>
+                <button className="text-primary hover:opacity-80" aria-label="Editar" onClick={() => startEdit(a)}><Pencil className="h-5 w-5" /></button>
+              </div>
               </CardContent></Card>
             ))}
           {division && (allQ.data ?? []).some((a: any) => a.rosterEntry?.divisionId !== divisionId && (!division.birthYearFrom || Number(a.birthDate.slice(0, 4)) >= division.birthYearFrom) && (!division.birthYearTo || Number(a.birthDate.slice(0, 4)) <= division.birthYearTo) && (division.branch === 'mixed' || division.branch === a.sex)) && (
@@ -138,7 +143,8 @@ export function RosterPage() {
 
             {step === 1 && (
               <div className="space-y-3">
-                <div className="space-y-1"><Label>Documento</Label><Input value={doc} onChange={(e) => setDoc(e.target.value)} /></div>
+<div className="space-y-1"><Label>Documento</Label><Input value={doc} onChange={(e) => setDoc(e.target.value)} /></div>
+            <div className="space-y-1"><Label>Dorsal</Label><Input value={editJersey} onChange={(e) => setEditJersey(e.target.value)} /></div>
                 <div className="space-y-1"><Label>Email (cuenta Google)</Label><Input value={email} onChange={(e) => setEmail(e.target.value)} placeholder="athlete@gmail.com" /></div>
                 <div className="space-y-1"><Label>Nombre</Label><Input value={firstName} onChange={(e) => setFirstName(e.target.value)} /></div>
                 <div className="space-y-1"><Label>Apellido</Label><Input value={lastName} onChange={(e) => setLastName(e.target.value)} /></div>
