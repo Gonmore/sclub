@@ -45,9 +45,20 @@ export function CompetitionsPage() {
   const matchesQ = useQuery({ queryKey: ['matches', clubId, comp?.id], queryFn: () => competitionsApi.matches(clubId!, comp!.id), enabled: !!comp });
   const standingsQ = useQuery({ queryKey: ['standings', clubId, comp?.id], queryFn: () => competitionsApi.standings(clubId!, comp!.id), enabled: !!comp });
 
-  const grouped = useMemo(() => { const m = new Map<number, any[]>(); for (const x of matchesQ.data ?? []) { if (x.matchday == null) continue; const k = x.matchday; if (!m.has(k)) m.set(k, []); m.get(k)!.push(x); } return m; }, [matchesQ.data]);
+  const grouped = useMemo(() => {
+    const m = new Map<number, any[]>();
+    for (const x of matchesQ.data ?? []) { if (x.matchday == null) continue; const k = x.matchday; if (!m.has(k)) m.set(k, []); m.get(k)!.push(x); }
+    for (const [, arr] of m) arr.sort((a, b) => (a.scheduledAt ?? '').localeCompare(b.scheduledAt ?? '') || a.id.localeCompare(b.id));
+    return m;
+  }, [matchesQ.data]);
   const days = [...grouped.keys()].sort((a, b) => a - b);
-  const activeDay = day !== null && grouped.has(day) ? day : days[0];
+  const dayStatus = (d: number) => {
+    const ms = grouped.get(d) ?? [];
+    return ms.length > 0 && ms.every((m) => m.status === 'finished') ? 'completed' : ms.some((m) => m.status === 'live') ? 'in_progress' : 'pending';
+  };
+  const lastCompleted = days.filter((d) => dayStatus(d) === 'completed').pop();
+  const defaultDay = lastCompleted != null && grouped.has(lastCompleted + 1) ? lastCompleted + 1 : days[0];
+  const activeDay = day !== null && grouped.has(day) ? day : defaultDay;
 
   const genFx = useMutation({ mutationFn: (replace: boolean) => competitionsApi.generateFixtures(clubId!, comp!.id, { stageId: detailQ.data!.stages[0].id, startDate: new Date().toISOString().slice(0, 10), replace }), onSuccess: () => { matchesQ.refetch(); standingsQ.refetch(); } });
   const markDay = useMutation({ mutationFn: ({ md, status }: { md: number; status: string }) => competitionsApi.setMatchdayStatus(clubId!, comp!.id, md, status), onSuccess: () => { matchesQ.refetch(); standingsQ.refetch(); } });
