@@ -111,6 +111,7 @@ export function RosterPage() {
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
                   <Badge>#{a.rosterEntry?.jerseyNumber ?? '-'}</Badge>
+                  {a.googleSub && <Badge className="bg-success text-white">Registrado</Badge>}
                   <button className="text-primary hover:opacity-80" aria-label="Editar" onClick={() => startEdit(a)}><Pencil className="h-5 w-5" /></button>
                 </div>
               </CardContent></Card>

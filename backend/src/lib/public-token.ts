@@ -9,6 +9,9 @@ export type PublicTokenPayload = {
   tenantId?: string;
   clubId?: string;
   scanAt?: string;
+  name?: string;
+  picture?: string;
+  googleSub?: string;
 };
 
 export async function signPublicToken(payload: PublicTokenPayload): Promise<string> {

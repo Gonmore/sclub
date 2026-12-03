@@ -60,7 +60,8 @@ export async function handleAthleteRegisterCallback(code: string, state: string,
     if (!profile.emailVerified) return { ok: false as const, code: 'EMAIL_NOT_VERIFIED' };
     const tenantId = row.payload?.tenantId as string; const clubId = row.payload?.clubId as string;
     const existing = await db.query.athletes.findFirst({ where: and(eq(athletes.email, profile.email), eq(athletes.tenantId, tenantId)) });
-    const token = await signPublicToken({ scope: 'athlete_register', athleteId: existing?.id, tenantId, clubId });
+    if (existing) await db.update(athletes).set({ googleSub: profile.sub, avatarUrl: profile.picture ?? existing.avatarUrl, updatedAt: new Date() }).where(eq(athletes.id, existing.id));
+    const token = await signPublicToken({ scope: 'athlete_register', athleteId: existing?.id, tenantId, clubId, name: profile.name, picture: profile.picture, googleSub: profile.sub });
     return { ok: true as const, token, athleteId: existing?.id ?? null, email: profile.email, name: profile.name, picture: profile.picture, purpose: 'athlete_register' as const };
   } catch { return { ok: false as const, code: 'STATE_INVALID' }; }
 }
@@ -88,10 +89,10 @@ export const publicRoutes: FastifyPluginAsync = async (app) => {
     if (!payload.tenantId || !payload.clubId) throw new AppError('PUBLIC_TOKEN_INVALID', 401, 'Invalid token');
     const body = z.object({ firstName: z.string().min(1), lastName: z.string().min(1), documentType: z.string().min(1), documentNumber: z.string().min(1), birthDate: z.string(), sex: z.enum(['male', 'female']), phone: z.string().optional() }).parse(req.body);
     if (payload.athleteId) {
-      const [u] = await db.update(athletes).set({ ...body, updatedAt: new Date() }).where(and(eq(athletes.id, payload.athleteId), eq(athletes.tenantId, payload.tenantId))).returning();
+      const [u] = await db.update(athletes).set({ ...body, googleSub: payload.googleSub ?? undefined, avatarUrl: payload.picture ?? undefined, updatedAt: new Date() }).where(and(eq(athletes.id, payload.athleteId), eq(athletes.tenantId, payload.tenantId))).returning();
       return reply.send({ ok: true, athleteId: u.id });
     }
-    const [a] = await db.insert(athletes).values({ tenantId: payload.tenantId, ...body, status: 'active' }).returning();
+    const [a] = await db.insert(athletes).values({ tenantId: payload.tenantId, ...body, googleSub: payload.googleSub ?? null, avatarUrl: payload.picture ?? null, status: 'active' }).returning();
     return reply.status(201).send({ ok: true, athleteId: a.id });
   });
 
