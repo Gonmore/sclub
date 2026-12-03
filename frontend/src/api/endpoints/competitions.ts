@@ -10,6 +10,7 @@ export const competitionsApi = {
   activateSeason: (clubId: string, id: string) => apiFetch(`/api/v1/clubs/${clubId}/seasons/${id}/activate`, { method: 'POST' }),
   opponents: (clubId: string) => apiFetch<any[]>(`/api/v1/clubs/${clubId}/opponents`),
   createOpponent: (clubId: string, body: any) => apiFetch(`/api/v1/clubs/${clubId}/opponents`, { method: 'POST', body: JSON.stringify(body) }),
+  updateOpponent: (clubId: string, id: string, body: any) => apiFetch(`/api/v1/clubs/${clubId}/opponents/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
   addRival: (clubId: string, compId: string, opponentId: string) => apiFetch(`/api/v1/clubs/${clubId}/competitions/${compId}/rivals`, { method: 'POST', body: JSON.stringify({ opponentId }) }),
   copyRivals: (clubId: string, compId: string, fromCompetitionId: string) => apiFetch(`/api/v1/clubs/${clubId}/competitions/${compId}/rivals/copy`, { method: 'POST', body: JSON.stringify({ fromCompetitionId }) }),
   relegate: (clubId: string, compId: string, teamId: string) => apiFetch(`/api/v1/clubs/${clubId}/competitions/${compId}/rivals/${teamId}/relegate`, { method: 'POST' }),

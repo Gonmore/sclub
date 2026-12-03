@@ -207,3 +207,10 @@
 - **Seed**: md1–4 finished, md5 live, resto scheduled (fechas semanales).
 - **UI**: selector centrado `< Jornada 1/18 >` con botones primarios; fecha+estado por jornada; botones Completar/En progreso/Pendiente; partido en 1 fila `H 1 : 1 A (OK)`; **Preparar** como botón destacado solo en tu partido.
 - **Backend**: `POST /competitions/:id/matchdays/:md/status`.
+
+## 2026-11-30 · F4 — UI avanzada móvil (SClub)
+- **Selector**: centrado, `< Jornada 2/18 >` con fecha debajo, botones primarios.
+- **Agregar partido**: modal (equipos, jornada existente/nueva, fecha/hora opcional).
+- **Tabla**: flechas ↑/↓/– por posición (verde/roja) + premios/descensos.
+- **Rivales**: grid con lápiz → modal (activar/desactivar/relegar/nombre/logo); "Agregar rival" con unicidad.
+- **Partido**: 1 fila `H h : a A (OK)`; Preparar botón destacado solo propio.
