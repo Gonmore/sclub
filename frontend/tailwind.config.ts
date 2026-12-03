@@ -4,10 +4,10 @@ export default {
   content: ['./index.html', './src/**/*.{ts,tsx}'],
   theme: {
     extend: {
-      colors: {
-        primary: { DEFAULT: '#059669', hover: '#047857', foreground: '#FFFFFF' },
-        secondary: { DEFAULT: '#0F172A', foreground: '#FFFFFF' },
-        accent: { DEFAULT: '#F59E0B', foreground: '#0F172A' },
+colors: {
+        primary: { DEFAULT: 'rgb(var(--c-primary) / <alpha-value>)', hover: 'rgb(var(--c-primary-dark) / <alpha-value>)', foreground: '#FFFFFF' },
+        secondary: { DEFAULT: 'rgb(var(--c-secondary) / <alpha-value>)', foreground: '#FFFFFF' },
+        accent: { DEFAULT: 'rgb(var(--c-accent) / <alpha-value>)', foreground: '#0F172A' },
         background: '#F8FAFC',
         surface: '#FFFFFF',
         border: '#E2E8F0',

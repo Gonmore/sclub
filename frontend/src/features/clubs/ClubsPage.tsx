@@ -97,8 +97,8 @@ export function ClubsPage() {
 function ColorFields({ primary, setPrimary, secondary, setSecondary }: any) {
   return (
     <div className="grid grid-cols-2 gap-2">
-      <div className="space-y-1"><Label>Color primario</Label><input type="color" className="h-11 w-full rounded-sm border border-border" value={primary} onChange={(e) => setPrimary(e.target.value)} /></div>
-      <div className="space-y-1"><Label>Color secundario</Label><input type="color" className="h-11 w-full rounded-sm border border-border" value={secondary} onChange={(e) => setSecondary(e.target.value)} /></div>
+<div className="space-y-1"><Label>Color oscuro</Label><input type="color" className="h-11 w-full rounded-sm border border-border" value={primary} onChange={(e) => setPrimary(e.target.value)} /></div>
+        <div className="space-y-1"><Label>Color claro</Label><input type="color" className="h-11 w-full rounded-sm border border-border" value={secondary} onChange={(e) => setSecondary(e.target.value)} /></div>
     </div>
   );
 }

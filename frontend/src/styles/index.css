@@ -4,6 +4,10 @@
 
 :root {
   color-scheme: light;
+  --c-primary: 5 150 105;
+  --c-primary-dark: 4 120 87;
+  --c-secondary: 15 23 42;
+  --c-accent: 245 158 11;
   --primary: #059669;
   --secondary: #0F172A;
   --accent: #F59E0B;

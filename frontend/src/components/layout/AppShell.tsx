@@ -5,8 +5,10 @@ import { Button } from '@/components/ui/button';
 import { useAuthStore } from '@/stores/auth.store';
 import { authApi } from '@/api/endpoints/auth';
 import { ContextBar } from '@/components/layout/ContextBar';
+import { useClubTheme } from '@/hooks/useClubTheme';
 
 export function AppShell() {
+  useClubTheme();
   const user = useAuthStore((s) => s.user);
   const clear = useAuthStore((s) => s.clear);
   const nav = useNavigate();
