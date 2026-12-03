@@ -233,6 +233,19 @@ export async function seedDemoData(db: any) {
       md++;
     }
   }
+  // Auto-corrección: si la liga rica tiene matchday por partido (>18), reagrupar 5 por jornada
+  if (rich) {
+    const rm = await db.select().from(schema.matches).where(eq(schema.matches.competitionId, rich.id));
+    const maxMd = rm.reduce((a: number, m: any) => Math.max(a, m.matchday ?? 0), 0);
+    if (rm.length > 0 && maxMd > 18) {
+      const ordered = [...rm].sort((a, b) => (a.scheduledAt?.getTime() ?? 0) - (b.scheduledAt?.getTime() ?? 0) || a.id.localeCompare(b.id));
+      for (let i = 0; i < ordered.length; i++) {
+        const md = Math.floor(i / 5) + 1;
+        if (ordered[i].matchday !== md) await db.update(schema.matches).set({ matchday: md, updatedAt: new Date() }).where(eq(schema.matches.id, ordered[i].id));
+      }
+      console.log('Reagrupadas jornadas de Liga Clausura 2026 (5 por jornada)');
+    }
+  }
   console.log('Demo data seeded (tenant demo / club demo-fc)');
 }
 
