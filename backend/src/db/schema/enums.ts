@@ -2,7 +2,7 @@
 
 export const tenantStatusEnum = pgEnum('tenant_status', ['active', 'suspended', 'archived']);
 export const tenantRoleEnum = pgEnum('tenant_role', ['owner', 'admin', 'member']);
-export const oauthPurposeEnum = pgEnum('oauth_purpose', ['staff_login', 'attendance_checkin', 'absence_request']);
+export const oauthPurposeEnum = pgEnum('oauth_purpose', ['staff_login', 'attendance_checkin', 'absence_request', 'athlete_register']);
 export const auditActorTypeEnum = pgEnum('audit_actor_type', ['user', 'athlete', 'system']);
 export const filePurposeEnum = pgEnum('file_purpose', ['club_logo', 'opponent_logo', 'athlete_photo', 'staff_photo',
   'absence_attachment', 'medical_document', 'finance_attachment', 'sponsorship_contract', 'other']);

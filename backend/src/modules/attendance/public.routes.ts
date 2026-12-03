@@ -51,7 +51,49 @@ export async function handleAbsenceCallback(code: string, state: string, _meta: 
   }
 }
 
+export async function handleAthleteRegisterCallback(code: string, state: string, _meta: Meta) {
+  const row = await db.query.oauthStates.findFirst({ where: eq(oauthStates.id, state) });
+  if (!row || row.purpose !== 'athlete_register' || row.consumedAt || row.expiresAt.getTime() < Date.now()) return { ok: false as const, code: 'STATE_INVALID' };
+  await db.update(oauthStates).set({ consumedAt: new Date() }).where(eq(oauthStates.id, row.id));
+  try {
+    const profile = await exchangeGoogleCode(code, row.codeVerifier);
+    if (!profile.emailVerified) return { ok: false as const, code: 'EMAIL_NOT_VERIFIED' };
+    const tenantId = row.payload?.tenantId as string; const clubId = row.payload?.clubId as string;
+    const existing = await db.query.athletes.findFirst({ where: and(eq(athletes.email, profile.email), eq(athletes.tenantId, tenantId)) });
+    const token = await signPublicToken({ scope: 'absence_request', athleteId: existing?.id, tenantId, clubId });
+    return { ok: true as const, token, athleteId: existing?.id ?? null, email: profile.email, name: profile.name, picture: profile.picture, purpose: 'athlete_register' as const };
+  } catch { return { ok: false as const, code: 'STATE_INVALID' }; }
+}
+
 export const publicRoutes: FastifyPluginAsync = async (app) => {
+  app.get('/athlete/register', async (req, reply) => {
+    const { c } = z.object({ c: z.string() }).parse(req.query);
+    const [tenantSlug, clubSlug] = c.split('.');
+    const tenant = await db.query.tenants.findFirst({ where: eq(tenants.slug, tenantSlug ?? '') });
+    const club = tenant ? await db.query.clubs.findFirst({ where: and(eq(clubs.slug, clubSlug ?? ''), eq(clubs.tenantId, tenant!.id)) }) : null;
+    if (!club) throw new AppError('NOT_FOUND', 404, 'Club not found');
+    const { newId, randomToken } = await import('../../lib/crypto.js');
+    const stateId = newId(); const nonce = randomToken(24); const codeVerifier = randomToken(48);
+    await db.insert(oauthStates).values({ id: stateId, purpose: 'athlete_register', nonce, codeVerifier, payload: { tenantId: tenant!.id, clubId: club.id }, expiresAt: new Date(Date.now() + env.OAUTH_STATE_TTL_MINUTES * 60_000) });
+    const { buildGoogleAuthUrl } = await import('../../lib/google-oauth.js');
+    return reply.redirect(buildGoogleAuthUrl(stateId, codeVerifier, nonce));
+  });
+
+  app.post('/athlete/register/complete', async (req, reply) => {
+    const auth = req.headers.authorization;
+    if (!auth?.startsWith('Bearer ')) throw new AppError('UNAUTHENTICATED', 401, 'Token required');
+    let payload;
+    try { payload = await verifyPublicToken(auth.slice(7)); } catch { throw new AppError('PUBLIC_TOKEN_INVALID', 401, 'Invalid token'); }
+    if (!payload.tenantId || !payload.clubId) throw new AppError('PUBLIC_TOKEN_INVALID', 401, 'Invalid token');
+    const body = z.object({ firstName: z.string().min(1), lastName: z.string().min(1), documentType: z.string().min(1), documentNumber: z.string().min(1), birthDate: z.string(), sex: z.enum(['male', 'female']), phone: z.string().optional() }).parse(req.body);
+    if (payload.athleteId) {
+      const [u] = await db.update(athletes).set({ ...body, updatedAt: new Date() }).where(and(eq(athletes.id, payload.athleteId), eq(athletes.tenantId, payload.tenantId))).returning();
+      return reply.send({ ok: true, athleteId: u.id });
+    }
+    const [a] = await db.insert(athletes).values({ tenantId: payload.tenantId, ...body, status: 'active' }).returning();
+    return reply.status(201).send({ ok: true, athleteId: a.id });
+  });
+
   app.get('/attendance/checkin', async (req, reply) => {
     const { newId } = await import('../../lib/crypto.js');
     const { randomToken } = await import('../../lib/crypto.js');

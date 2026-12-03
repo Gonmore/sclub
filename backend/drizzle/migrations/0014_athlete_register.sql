@@ -1,0 +1,1 @@
+ALTER TYPE "public"."oauth_purpose" ADD VALUE IF NOT EXISTS 'athlete_register';

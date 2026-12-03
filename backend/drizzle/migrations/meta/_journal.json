@@ -99,6 +99,13 @@
                         "when":  1795827180013,
                         "tag":  "0013_match_clock",
                         "breakpoints":  true
+                    },
+                    {
+                        "idx":  14,
+                        "version":  "7",
+                        "when":  1795827180014,
+                        "tag":  "0014_athlete_register",
+                        "breakpoints":  true
                     }
                 ]
 }

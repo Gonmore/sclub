@@ -243,3 +243,9 @@
 - **Backend**: `GET /finance/transfers`.
 - **UI**: pestaña **Transferencias** (lista + registrar compra/venta).
 - **Verificación**: typecheck/build verdes.
+
+## 2026-12-03 · Registro público de atletas
+- **Enlace fijo** por club: `${WEB_ORIGIN}/a/register?c=<tenantSlug>.<clubSlug>` (copiable desde Clubes).
+- **Flujo**: Google (purpose `athlete_register`, mig 0014) → si el email ya existe en athletes, enlaza; si no, crea con datos Google + formulario (doc, nacimiento, sexo).
+- **Backend**: `GET /public/athlete/register`, `handleAthleteRegisterCallback`, `POST /public/athlete/register/complete`.
+- **Frontend**: `AthleteRegisterStart`, `AthleteRegisterForm`, link en ClubsPage.

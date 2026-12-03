@@ -2,7 +2,7 @@
 import { env } from '../../config/env.js';
 import { db } from '../../db/client.js';
 import { oauthStates, refreshTokens, users, staffMembers, tenantMemberships } from '../../db/schema/index.js';
-import { handleCheckinCallback, handleAbsenceCallback } from '../attendance/public.routes.js';
+import { handleCheckinCallback, handleAbsenceCallback, handleAthleteRegisterCallback } from '../attendance/public.routes.js';
 import { audit } from '../../lib/audit.js';
 import { AppError } from '../../lib/errors.js';
 import { hashPassword, newId, randomToken, sha256Hex, verifyPassword } from '../../lib/crypto.js';
@@ -99,6 +99,7 @@ export async function handleGoogleCallback(code: string, state: string, meta: Re
   if (pre && !pre.consumedAt && pre.expiresAt.getTime() >= Date.now()) {
     if (pre.purpose === 'attendance_checkin') return handleCheckinCallback(code, state, meta);
     if (pre.purpose === 'absence_request') return handleAbsenceCallback(code, state, meta);
+    if (pre.purpose === 'athlete_register') return handleAthleteRegisterCallback(code, state, meta);
   }
   const row = await db.query.oauthStates.findFirst({ where: eq(oauthStates.id, state) });
   if (!row || row.purpose !== 'staff_login' || row.consumedAt || row.expiresAt.getTime() < Date.now()) {

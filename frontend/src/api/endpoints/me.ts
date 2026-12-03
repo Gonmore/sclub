@@ -14,6 +14,7 @@ export type MeContextClub = {
 export type MeContextTenant = {
   id: string;
   name: string;
+  slug: string;
   role: string;
   status: string;
   clubs: MeContextClub[];

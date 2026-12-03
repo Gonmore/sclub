@@ -27,6 +27,7 @@ export function ClubsPage() {
   const [editId, setEditId] = useState<string | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const tenantId = ctx.tenantId ?? me.data?.tenants[0]?.id ?? null;
+  const tenant = me.data?.tenants.find((t) => t.id === tenantId);
 
   const clubsQ = useQuery({ queryKey: ['clubs', tenantId], queryFn: () => clubsApi.list(tenantId!), enabled: !!tenantId });
   const discQ = useQuery({ queryKey: ['disciplines'], queryFn: () => disciplinesApi.list() });
@@ -61,6 +62,11 @@ export function ClubsPage() {
           </div>
 
           <div className="space-y-4">
+            {tenant && club && <Card><CardContent className="p-4 space-y-2">
+              <h3 className="font-semibold">Registro de atletas</h3>
+              <div className="text-xs text-muted break-all">{`${window.location.origin}/a/register?c=${tenant.slug}.${club.slug}`}</div>
+              <Button size="sm" variant="outline" onClick={() => navigator.clipboard?.writeText(`${window.location.origin}/a/register?c=${tenant.slug}.${club.slug}`)}>Copiar enlace</Button>
+            </CardContent></Card>}
             <Card><CardContent className="p-4 space-y-2">
               <h3 className="font-semibold">Clubes de la licencia</h3>
               <div className="text-sm text-muted">{quota ? `${quota.used}/${quota.limit} clubes` : '...'}</div>

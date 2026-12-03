@@ -20,6 +20,8 @@ import { CheckinResultPage } from '@/features/attendance/public/CheckinResultPag
 import { JustifyStartPage } from '@/features/attendance/public/JustifyStartPage';
 import { JustifyFormPage } from '@/features/attendance/public/JustifyFormPage';
 import { FinancePage } from '@/features/finance/FinancePage';
+import { AthleteRegisterStart } from '@/features/attendance/public/AthleteRegisterStart';
+import { AthleteRegisterForm } from '@/features/attendance/public/AthleteRegisterForm';
 import { MatchSheetPage } from '@/features/sports-history/MatchSheetPage';
 import { MedicalPage } from '@/features/medical/MedicalPage';
 
@@ -28,6 +30,8 @@ export const router = createBrowserRouter([
   { path: '/auth/callback', element: <AuthCallbackPage /> },
   { path: '/change-password', element: <ChangePasswordPage /> },
   { path: '/a/checkin', element: <CheckinPage /> },
+  { path: '/a/register', element: <AthleteRegisterStart /> },
+  { path: '/a/register/form', element: <AthleteRegisterForm /> },
   { path: '/a/result', element: <CheckinResultPage /> },
   { path: '/a/justify', element: <JustifyStartPage /> },
   { path: '/a/justify/form', element: <JustifyFormPage /> },
