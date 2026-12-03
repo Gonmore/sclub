@@ -23,7 +23,7 @@ Implementado: `/auth/google/start` crea `oauth_state` (purpose `staff_login`, no
 ### 5.2 Login local + refresh rotativo
 Implementado: `/auth/login` (argon2id), `/auth/refresh` rotación con detección de reutilización por familia, `/auth/logout`, `/auth/password`, `/me`.
 ### 5.3 Atleta: check-in QR estático + ubicación
-Pendiente Fase 5. QR estático (endpoint único `/public/attendance/checkin` sin token) → Google OAuth → `LocationPrompt` → `POST /public/attendance/locate` con `{lat,lng,accuracy}` → geofence haversine contra la sede de las sesiones `open` elegibles → marca `present`/`late` en A/B/C que correspondan. Ver PLAN §8 F5.
+Implementado F5. QR estático (endpoint único `/public/attendance/checkin` sin token) → Google OAuth → `LocationPrompt` → `POST /public/attendance/locate` con `{lat,lng,accuracy}` → geofence haversine contra la sede de las sesiones `open` elegibles → marca `present`/`late` en A/B/C que correspondan. Ver PLAN §8 F5.
 ### 5.4 Atleta: justificación (public token)
 Implementado F5. `GET /public/absence/start?c=<tenantSlug>.<clubSlug>` → `oauth_state{absence_request}` → Google → callback resuelve `athletes.email` en el tenant → emite **public token** (scope `absence_request`, `athleteId`, `clubId`) en el fragmento `#token=` → `POST /public/absence/requests`.
 
@@ -34,14 +34,14 @@ Implementado F5. `GET /public/absence/start?c=<tenantSlug>.<clubSlug>` → `oaut
 - El staff/admin registra el email del atleta en `Plantilla` (campo email); ese es el vínculo. Cambiar el email requiere re-verificar en el próximo check-in.
 
 ## 6. Almacenamiento de archivos
-Pendiente Fase 2 (MinIO presign/confirm/download, dos clientes S3).
+Implementado F2. MinIO presign/confirm/download, dos clientes S3 (interno/firma), claves por tenant/purpose.
 
 ## 7. Jobs programados
-Pendiente Fases 5-7. `JOBS_ENABLED` presente en env.
+Implementado F5–F7. `JOBS_ENABLED`. generateSessions, autoClose, generateFeeCharges/SalaryPayables/SponsorshipInstallments, purgeOauthStates (advisory locks, idempotentes).
 
 ## 8. Migraciones y despliegue
 - Drizzle Kit SQL versionado en `backend/drizzle/migrations`.
-- `0000_extensions` (citext, pgcrypto, btree_gist), `0001_core` (tablas F1).
+- `0000_extensions` (citext, pgcrypto, btree_gist), `0001_core` (F1), `0002`–`0012` (clubes, plantillas, competencias, inventario, asistencia, finanzas, históricos, config competencias, prev_position).
 - `db/migrate.ts` usa advisory lock `sclub:migrations`.
 - `deploy.sh` lee `deploy.env`, build/push, pull remoto, corre `backend-migrate` antes de `up -d`, seed opcional por `RUN_SEED_ON_DEPLOY`.
 - Compose prod usa red externa `red-interna` y profile `tools`.
@@ -74,3 +74,10 @@ Pendiente Fases 5-7. `JOBS_ENABLED` presente en env.
 - **Todas las vistas** deben verse bien a **360 px** (móvil) y 1280 px (escritorio). Base `grid grid-cols-1 lg:grid-cols-[...]`; filas `flex-col sm:flex-row` o una línea con `truncate`; acciones `w-full sm:w-auto`; targets táctiles ≥ 44 px; sin scroll horizontal; `pb` seguro.
 - **Todos los modales** usan `components/ui/dialog.tsx`: `w-[92vw] max-w-md max-h-[85vh] overflow-y-auto`, cabecera fija, cuerpo con scroll, acciones `flex-col sm:flex-row`. No crear modales ad-hoc.
 - **Verificación por fase**: revisar cada vista nueva a 360 px y 1280 px antes de cerrar.
+
+## 13. Refinamientos de competencias (FIFA-like) — 2026-12-02/03
+- **Config de competencia**: `team_count`, `group_count`, `prizes[{position,sporting,economic}]`, `relegations{directTo,indirectTo}`, `qualifiers`, `bracket_pairs`.
+- **Rivales**: `competition_teams.status(active/relegated/promoted)`, `source(manual/copied/promoted)`, `carried_from_id`, `prev_position` (flechas persistentes).
+- **Jornadas**: `matchday` por ronda (1–18 para 10 equipos ida/vuelta, 5 partidos/jornada); `POST /competitions/:id/matchdays/:md/status` (completed/in_progress/pending) actualiza `prev_position` al completar.
+- **UI**: selector `< Jornada X / N >` centrado con fecha/estado; partido 1 fila `H h : a A (OK)`; completado propio → nota (historial), ajeno → editar; propio borde sólido + Preparar abajo; tabla con flechas a la derecha del nombre; rivales grid con lápiz (modal activar/desactivar/relegar/nombre/logo).
+- **Seed demo**: `Liga Clausura 2026` (10 equipos, 18 jornadas, md1–4 completadas, md5 en progreso, resto pendiente).

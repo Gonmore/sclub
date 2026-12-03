@@ -57,8 +57,8 @@
 - `GET/POST /clubs/:clubId/athletes`, `GET/PATCH /clubs/:clubId/athletes/:id`, `GET /athletes/lookup`, `POST /athletes/:id/roster`, `PATCH /roster-entries/:rid`, `GET/POST /athletes/:id/guardians`
 - `GET/POST/PATCH /clubs/:clubId/seasons[/:id]`, `POST /seasons/:id/activate|close`
 - `GET/POST /clubs/:clubId/opponents`
-- `GET/POST/PATCH /clubs/:clubId/competitions[/:id]`, `POST /competitions/:id/fixtures/generate` (`replace`), `POST /competitions/:id/rivals[/copy|:teamId/relegate|promote]`
-- `GET /clubs/:clubId/competitions/:id` (detalle con stages/teams, config premios/descensos)
+- `GET/POST/PATCH /clubs/:clubId/competitions[/:id]`, `POST /competitions/:id/fixtures/generate` (`replace`), `POST /competitions/:id/rivals[/copy|:teamId/relegate|promote]`, `POST /competitions/:id/matchdays/:md/status` (completed/in_progress/pending)
+- `GET /clubs/:clubId/competitions/:id` (detalle con stages/teams, config premios/descensos, `prev_position`)
 - `GET /clubs/:clubId/matches`, `POST /competitions/:id/matches`, `PATCH /matches/:mid`, `POST /matches/:mid/result|status`
 - `GET /competitions/:id/standings`, `GET /competitions/:id/bracket`
 ### Fase 4 — Inventario y Reportes Base · Estado: Implementado (Fase 4 cerrada 2026-11-30; 38 tests)

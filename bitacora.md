@@ -226,3 +226,11 @@
 - **Iconos**: completado propio → nota (historial); completado ajeno → editar (reactiva inputs); pendiente → OK.
 - **Default**: competencia `in_progress` seleccionada.
 - **Tabla**: flechas a la derecha del nombre, persistentes (ref + prev_position).
+
+## 2026-12-03 · F4 — cierre UI avanzada (SClub)
+- **Tabla**: flechas a la derecha del nombre, persistentes (`prev_position`), snapshot al completar jornada.
+- **Partidos**: completado propio → nota (historial), ajeno → editar; pendiente → OK; propio borde sólido + Preparar abajo.
+- **Selector**: `< Jornada X / N >` centrado, fecha/estado; modal "Agregar partido" (jornada existente/nueva, fecha/hora).
+- **Rivales**: grid con lápiz (modal activar/desactivar/relegar/nombre/logo); agregar con unicidad.
+- **Seed**: Liga Clausura 2026 (10 equipos, 18 jornadas, md1–4 completadas, md5 en progreso).
+- **Docs**: ARCHITECTURE §13, API_REFERENCE F3, bitacora actualizados.
