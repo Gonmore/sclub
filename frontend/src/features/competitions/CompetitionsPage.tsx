@@ -9,7 +9,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogHeader } from '@/components/ui/dialog';
-import { ChevronDown, ChevronRight, Pencil, ArrowUp, ArrowDown, Minus, FileText } from 'lucide-react';
+import { ChevronDown, ChevronRight, Pencil, ArrowUp, ArrowDown, Minus, FileText, Check } from 'lucide-react';
 import { competitionsApi } from '@/api/endpoints/competitions';
 import { historyApi } from '@/api/endpoints/history';
 import { useCtxStore } from '@/stores/context.store';
@@ -210,8 +210,8 @@ function ResultRow({ clubId, match, canPrepare, onSaved, onHistory }: any) {
   const own = canPrepare;
   const icon = done && own ? 'note' : done ? 'edit' : 'ok';
   return (
-    <>
-      <div className={`flex items-center gap-2 text-sm ${own ? 'border-2 border-primary rounded-sm p-2' : ''}`}>
+    <div className={`flex flex-col gap-1 text-sm ${own ? 'border-2 border-primary rounded-sm p-2' : ''}`}>
+      <div className="flex items-center gap-2 w-full">
         <span className="flex-1 truncate">{match.homeName}</span>
         {done ? <span className="font-medium">{match.homeScore}</span> : <Input className="h-8 w-12" type="number" value={h} onChange={(e) => setH(Number(e.target.value))} />}
         <span>:</span>
@@ -219,11 +219,11 @@ function ResultRow({ clubId, match, canPrepare, onSaved, onHistory }: any) {
         <span className="flex-1 truncate text-right">{match.awayName}</span>
         {icon === 'note' ? <button onClick={onHistory} className="text-primary shrink-0" aria-label="Historial"><FileText className="h-5 w-5" /></button>
           : icon === 'edit' ? <button onClick={() => setEditing(true)} className="text-primary shrink-0" aria-label="Editar"><Pencil className="h-5 w-5" /></button>
-          : <Button className="shrink-0" size="sm" disabled={save.isPending} onClick={() => save.mutate()}>OK</Button>}
+          : <button onClick={() => save.mutate()} disabled={save.isPending} className="text-primary shrink-0" aria-label="Check"><Check className="h-5 w-5" /></button>}
         {save.error && <span className="text-danger text-xs">{(save.error as any)?.data?.error?.message}</span>}
       </div>
-      {own && !done && <div className="flex justify-end"><Link to={`/matches/${match.id}/sheet`} className="shrink-0"><Button size="sm">Preparar</Button></Link></div>}
-    </>
+      {own && !done && <div className="flex justify-center"><Link to={`/matches/${match.id}/sheet`} className="shrink-0"><Button size="sm">Preparar</Button></Link></div>}
+    </div>
   );
 }
 
