@@ -4,7 +4,7 @@ import { env } from '../config/env.js';
 const secret = new TextEncoder().encode(env.PUBLIC_TOKEN_SECRET);
 
 export type PublicTokenPayload = {
-  scope: 'attendance_locate' | 'absence_request';
+  scope: 'attendance_locate' | 'absence_request' | 'athlete_register';
   athleteId?: string;
   tenantId?: string;
   clubId?: string;

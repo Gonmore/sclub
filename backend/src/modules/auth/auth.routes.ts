@@ -68,8 +68,10 @@ const result = await svc.handleGoogleCallback(q.code, q.state, { ip: req.ip, use
       return reply.redirect(`${env.WEB_ORIGIN}/auth/callback?status=error&code=${encodeURIComponent(result.code)}`);
     }
     if ('token' in result && result.token) {
+      const linked = (result as any).athleteId ? '1' : '0';
       const path = (result as any).purpose === 'absence_request' ? '/a/justify/form' : (result as any).purpose === 'athlete_register' ? '/a/register/form' : '/a/checkin';
-      return reply.redirect(`${env.WEB_ORIGIN}${path}#token=${encodeURIComponent(result.token)}`);
+      const q = path === '/a/register/form' ? `#token=${encodeURIComponent(result.token)}&linked=${linked}` : `#token=${encodeURIComponent(result.token)}`;
+      return reply.redirect(`${env.WEB_ORIGIN}${path}${q}`);
     }
     reply.setCookie(env.REFRESH_COOKIE_NAME, (result as any).refreshToken, cookieOpts((result as any).refreshExpiresAt));
     return reply.redirect(`${env.WEB_ORIGIN}/auth/callback?status=ok&returnTo=${encodeURIComponent((result as any).returnTo || '/')}`);

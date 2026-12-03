@@ -9,7 +9,8 @@ import { Label } from '@/components/ui/label';
 export function AthleteRegisterForm() {
   const loc = useLocation();
   const token = new URLSearchParams(loc.hash.slice(1)).get('token') ?? '';
-  const [done, setDone] = useState(false);
+  const linked = new URLSearchParams(loc.hash.slice(1)).get('linked') === '1';
+  const [done, setDone] = useState(linked);
   const [error, setError] = useState<string | null>(null);
   const [f, setF] = useState({ firstName: '', lastName: '', documentType: 'CI', documentNumber: '', birthDate: '', sex: 'male', phone: '' });
   const set = (k: string, v: string) => setF((p) => ({ ...p, [k]: v }));

@@ -60,7 +60,7 @@ export async function handleAthleteRegisterCallback(code: string, state: string,
     if (!profile.emailVerified) return { ok: false as const, code: 'EMAIL_NOT_VERIFIED' };
     const tenantId = row.payload?.tenantId as string; const clubId = row.payload?.clubId as string;
     const existing = await db.query.athletes.findFirst({ where: and(eq(athletes.email, profile.email), eq(athletes.tenantId, tenantId)) });
-    const token = await signPublicToken({ scope: 'absence_request', athleteId: existing?.id, tenantId, clubId });
+    const token = await signPublicToken({ scope: 'athlete_register', athleteId: existing?.id, tenantId, clubId });
     return { ok: true as const, token, athleteId: existing?.id ?? null, email: profile.email, name: profile.name, picture: profile.picture, purpose: 'athlete_register' as const };
   } catch { return { ok: false as const, code: 'STATE_INVALID' }; }
 }
@@ -84,6 +84,7 @@ export const publicRoutes: FastifyPluginAsync = async (app) => {
     if (!auth?.startsWith('Bearer ')) throw new AppError('UNAUTHENTICATED', 401, 'Token required');
     let payload;
     try { payload = await verifyPublicToken(auth.slice(7)); } catch { throw new AppError('PUBLIC_TOKEN_INVALID', 401, 'Invalid token'); }
+    if (payload.scope !== 'athlete_register' && payload.scope !== 'absence_request') throw new AppError('PUBLIC_TOKEN_INVALID', 401, 'Invalid token');
     if (!payload.tenantId || !payload.clubId) throw new AppError('PUBLIC_TOKEN_INVALID', 401, 'Invalid token');
     const body = z.object({ firstName: z.string().min(1), lastName: z.string().min(1), documentType: z.string().min(1), documentNumber: z.string().min(1), birthDate: z.string(), sex: z.enum(['male', 'female']), phone: z.string().optional() }).parse(req.body);
     if (payload.athleteId) {
