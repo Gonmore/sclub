@@ -85,11 +85,11 @@ export function CompetitionsPage() {
               <>
                 <Card><CardContent className="p-4 space-y-2">
                   <h3 className="font-semibold">{comp.name} · Fixture</h3>
-                  {days.length > 0 && <div className="flex items-center gap-2">
+                  {days.length > 0 ? <div className="flex items-center gap-2">
                 <Button size="sm" variant="outline" disabled={activeDay === days[0]} onClick={() => setDay(days[days.indexOf(activeDay) - 1])}>‹</Button>
                 <span className="text-sm font-medium">Jornada {activeDay} / {days[days.length - 1]}</span>
                 <Button size="sm" variant="outline" disabled={activeDay === days[days.length - 1]} onClick={() => setDay(days[days.indexOf(activeDay) + 1])}>›</Button>
-              </div>}
+              </div> : <span className="text-sm text-muted">Sin jornadas</span>}
               {(grouped.get(activeDay) ?? []).map((m) => <div key={m.id} className={m.isOwnMatch ? 'border-l-4 border-primary pl-2' : ''}><ResultRow clubId={clubId!} match={m} teams={detailQ.data?.teams ?? []} canPrepare={m.isOwnMatch} onSaved={() => { matchesQ.refetch(); standingsQ.refetch(); }} /></div>)}
                 {days.length === 0 && <div className="text-sm text-muted">Sin fixture.</div>}
                   <div className="flex gap-2">
