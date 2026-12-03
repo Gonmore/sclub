@@ -85,8 +85,12 @@ export function CompetitionsPage() {
               <>
                 <Card><CardContent className="p-4 space-y-2">
                   <h3 className="font-semibold">{comp.name} · Fixture</h3>
-                  {days.length > 0 && <div className="flex flex-wrap gap-1">{days.map((d) => <Button key={d} size="sm" variant={activeDay === d ? 'default' : 'outline'} onClick={() => setDay(d)}>J{d}</Button>)}</div>}
-                {(grouped.get(activeDay) ?? []).map((m) => <div key={m.id} className={m.isOwnMatch ? 'border-l-4 border-primary pl-2' : ''}><ResultRow clubId={clubId!} match={m} teams={detailQ.data?.teams ?? []} onSaved={() => { matchesQ.refetch(); standingsQ.refetch(); }} /></div>)}
+                  {days.length > 0 && <div className="flex items-center gap-2">
+                <Button size="sm" variant="outline" disabled={activeDay === days[0]} onClick={() => setDay(days[days.indexOf(activeDay) - 1])}>‹</Button>
+                <span className="text-sm font-medium">Jornada {activeDay} / {days[days.length - 1]}</span>
+                <Button size="sm" variant="outline" disabled={activeDay === days[days.length - 1]} onClick={() => setDay(days[days.indexOf(activeDay) + 1])}>›</Button>
+              </div>}
+              {(grouped.get(activeDay) ?? []).map((m) => <div key={m.id} className={m.isOwnMatch ? 'border-l-4 border-primary pl-2' : ''}><ResultRow clubId={clubId!} match={m} teams={detailQ.data?.teams ?? []} canPrepare={m.isOwnMatch} onSaved={() => { matchesQ.refetch(); standingsQ.refetch(); }} /></div>)}
                 {days.length === 0 && <div className="text-sm text-muted">Sin fixture.</div>}
                   <div className="flex gap-2">
                     <Button size="sm" disabled={genFx.isPending || !detailQ.data?.stages?.[0]} onClick={() => genFx.mutate(false)}>Generar fixture</Button>
@@ -173,7 +177,7 @@ function RivalsPanel({ clubId, compId, teams, comps, onChanged }: any) {
   );
 }
 
-function ResultRow({ clubId, match, teams, onSaved }: any) {
+function ResultRow({ clubId, match, teams, canPrepare, onSaved }: any) {
   const [h, setH] = useState(match.homeScore ?? 0); const [a, setA] = useState(match.awayScore ?? 0);
   const [hp, setHp] = useState(match.homePenalties ?? ''); const [ap, setAp] = useState(match.awayPenalties ?? '');
   const save = useMutation({ mutationFn: () => competitionsApi.result(clubId, match.id, { homeScore: h, awayScore: a, homePenalties: hp !== '' ? Number(hp) : undefined, awayPenalties: ap !== '' ? Number(ap) : undefined }), onSuccess: onSaved });
@@ -186,7 +190,7 @@ function ResultRow({ clubId, match, teams, onSaved }: any) {
       <select className="h-8 rounded-sm border border-border bg-white px-1" value={match.awayTeamId} disabled>{teams.map((t: any) => <option key={t.id} value={t.id}>{teamName(t.id)}</option>)}</select>
       <Input className="h-8 w-12" type="number" placeholder="pH" value={hp} onChange={(e) => setHp(e.target.value)} /><Input className="h-8 w-12" type="number" placeholder="pA" value={ap} onChange={(e) => setAp(e.target.value)} />
       <Button size="sm" disabled={save.isPending} onClick={() => save.mutate()}>OK</Button>
-      <Link to={`/matches/${match.id}/sheet`} className="text-primary underline">Preparar</Link>
+      {canPrepare && <Link to={`/matches/${match.id}/sheet`} className="text-primary underline">Preparar</Link>}
       {save.error && <span className="text-danger">{(save.error as any)?.data?.error?.message}</span>}
     </div>
   );

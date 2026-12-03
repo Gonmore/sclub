@@ -193,3 +193,7 @@
 - **Seed**: `Liga Clausura 2026` activa (10 equipos, 18 jornadas ida/vuelta = 90 partidos, 9 jornadas jugadas → tabla avanzada). `Liga 2026` pasada.
 - **UI fixture**: mensaje de error de genFx, **Reemplazar** si hay scheduled, **Agregar partido manual** (selects equipo + fecha/hora).
 - **Verificación**: seed OK (90 partidos, 9 finished); typecheck/build verdes.
+
+## 2026-11-30 · F4 — jornadas correctas (SClub)
+- **Seed**: matchday por ronda (1–18); 10 equipos → 5 partidos/jornada, 90 total, 9 jornadas jugadas.
+- **UI**: selector `< J10 / 18 >` (anterior/siguiente); **Preparar** solo en el partido propio (isOwnMatch).

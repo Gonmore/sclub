@@ -229,8 +229,8 @@ export async function seedDemoData(db: any) {
           matchday: md, homeTeamId: home, awayTeamId: away, isOwnMatch: teamIds[0] === home || teamIds[0] === away,
           status: played ? 'finished' : 'scheduled', scheduledAt: sched, homeScore: played ? md % 3 : null, awayScore: played ? md % 2 : null, finishedAt: played ? sched : null,
         });
-        md++;
       }
+      md++;
     }
   }
   console.log('Demo data seeded (tenant demo / club demo-fc)');
