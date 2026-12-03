@@ -5,6 +5,8 @@ export type MeContextClub = {
   name: string;
   slug: string;
   logoUrl: string | null;
+  primaryColor?: string | null;
+  secondaryColor?: string | null;
   discipline: string;
   modules: string[];
   isClubAdmin: boolean;

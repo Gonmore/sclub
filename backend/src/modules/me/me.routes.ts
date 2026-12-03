@@ -50,7 +50,7 @@ export const meRoutes: FastifyPluginAsync = async (app) => {
           }
         }
         clubOut.push({
-          id: c.id, name: c.name, slug: c.slug, logoUrl: null, discipline: c.disciplineId,
+          id: c.id, name: c.name, slug: c.slug, logoUrl: null, primaryColor: c.primaryColor, secondaryColor: c.secondaryColor, discipline: c.disciplineId,
           modules: mods.map((x) => x.module), isClubAdmin,
           clubPerms: [...clubPerms],
           divisions: divs.map((d) => ({ id: d.id, name: d.name, branch: d.branch, kind: d.kind, birthYearFrom: d.birthYearFrom, birthYearTo: d.birthYearTo, perms: (divPerms.find((x) => x.divisionId === d.id)?.perms ?? []) })),
