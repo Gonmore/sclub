@@ -40,7 +40,7 @@ export function CompetitionsPage() {
   const detailQ = useQuery({ queryKey: ['comp-detail', clubId, comp?.id], queryFn: () => competitionsApi.detail(clubId!, comp!.id), enabled: !!comp });
   const matchesQ = useQuery({ queryKey: ['matches', clubId, comp?.id], queryFn: () => competitionsApi.matches(clubId!, comp!.id), enabled: !!comp });
   const standingsQ = useQuery({ queryKey: ['standings', clubId, comp?.id], queryFn: () => competitionsApi.standings(clubId!, comp!.id), enabled: !!comp });
-  const grouped = useMemo(() => { const m = new Map<number, any[]>(); for (const x of matchesQ.data ?? []) { const k = x.matchday ?? 0; if (!m.has(k)) m.set(k, []); m.get(k)!.push(x); } return m; }, [matchesQ.data]);
+  const grouped = useMemo(() => { const m = new Map<number, any[]>(); for (const x of matchesQ.data ?? []) { if (x.matchday == null) continue; const k = x.matchday; if (!m.has(k)) m.set(k, []); m.get(k)!.push(x); } return m; }, [matchesQ.data]);
   const days = [...grouped.keys()].sort((a, b) => a - b);
   const activeDay = day !== null && grouped.has(day) ? day : days[0];
 
@@ -97,7 +97,7 @@ export function CompetitionsPage() {
                     {genFx.error && (genFx.error as any)?.data?.error?.code === 'FIXTURES_ALREADY_EXIST' && <Button size="sm" variant="danger" onClick={() => genFx.mutate(true)}>Reemplazar</Button>}
                   </div>
                   {genFx.error && <div className="text-xs text-danger">{(genFx.error as any)?.data?.error?.message}</div>}
-                  {detailQ.data?.stages?.[0] && <ManualMatchForm clubId={clubId!} compId={comp.id} stageId={detailQ.data.stages[0].id} teams={detailQ.data.teams} onSaved={() => { matchesQ.refetch(); standingsQ.refetch(); }} />}
+                  {detailQ.data?.stages?.[0] && <ManualMatchForm clubId={clubId!} compId={comp.id} stageId={detailQ.data.stages[0].id} teams={detailQ.data.teams} defaultDay={activeDay} onSaved={() => { matchesQ.refetch(); standingsQ.refetch(); }} />}
                 </CardContent></Card>
                 <Card><CardContent className="p-4">
                   <h3 className="font-semibold mb-2">Tabla</h3>
@@ -196,12 +196,13 @@ function ResultRow({ clubId, match, teams, canPrepare, onSaved }: any) {
   );
 }
 
-function ManualMatchForm({ clubId, compId, stageId, teams, onSaved }: any) {
+function ManualMatchForm({ clubId, compId, stageId, teams, onSaved, defaultDay }: any) {
   const [home, setHome] = useState(teams[0]?.id ?? '');
   const [away, setAway] = useState(teams[1]?.id ?? '');
   const [dt, setDt] = useState('');
+  const [md, setMd] = useState(String(defaultDay ?? ''));
   const create = useMutation({
-    mutationFn: () => competitionsApi.createMatch(clubId, compId, { stageId, homeTeamId: home, awayTeamId: away, scheduledAt: dt ? new Date(dt).toISOString() : undefined }),
+    mutationFn: () => competitionsApi.createMatch(clubId, compId, { stageId, homeTeamId: home, awayTeamId: away, matchday: md ? Number(md) : undefined, scheduledAt: dt ? new Date(dt).toISOString() : undefined }),
     onSuccess: onSaved,
   });
   return (
@@ -211,6 +212,7 @@ function ManualMatchForm({ clubId, compId, stageId, teams, onSaved }: any) {
         <select className="h-8 rounded-sm border border-border bg-white px-1" value={home} onChange={(e) => setHome(e.target.value)}>{teams.map((t: any) => <option key={t.id} value={t.id}>{t.name}</option>)}</select>
         <span>vs</span>
         <select className="h-8 rounded-sm border border-border bg-white px-1" value={away} onChange={(e) => setAway(e.target.value)}>{teams.map((t: any) => <option key={t.id} value={t.id}>{t.name}</option>)}</select>
+        <Input className="h-8 w-16" type="number" placeholder="J" value={md} onChange={(e) => setMd(e.target.value)} />
         <Input className="h-8" type="datetime-local" value={dt} onChange={(e) => setDt(e.target.value)} />
         <Button size="sm" disabled={create.isPending || !home || !away} onClick={() => create.mutate()}>Agregar</Button>
       </div>

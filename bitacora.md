@@ -197,3 +197,8 @@
 ## 2026-11-30 · F4 — jornadas correctas (SClub)
 - **Seed**: matchday por ronda (1–18); 10 equipos → 5 partidos/jornada, 90 total, 9 jornadas jugadas.
 - **UI**: selector `< J10 / 18 >` (anterior/siguiente); **Preparar** solo en el partido propio (isOwnMatch).
+
+## 2026-11-30 · F4 — jornadas y manual (SClub)
+- **Grouped**: excluye partidos sin `matchday`; selector `< Jornada X / N >` (N=18 para 10 equipos ida/vuelta).
+- **Manual**: input de **jornada** al agregar partido (todos o solo tu club); `defaultDay` = jornada activa.
+- **Preparar** solo en `isOwnMatch`.
