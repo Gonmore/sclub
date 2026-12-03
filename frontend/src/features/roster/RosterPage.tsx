@@ -46,6 +46,8 @@ export function RosterPage() {
   const [editId, setEditId] = useState<string | null>(null);
 
   const q = useQuery({ queryKey: ['athletes', clubId, divisionId], queryFn: () => athletesApi.list(clubId!, { divisionId: divisionId ?? undefined }), enabled: !!clubId });
+  const allQ = useQuery({ queryKey: ['athletes-all', clubId], queryFn: () => athletesApi.list(clubId!), enabled: !!clubId });
+  const addExisting = useMutation({ mutationFn: (athleteId: string) => athletesApi.addToRoster(clubId!, athleteId, { divisionId: divisionId!, joinedOn: new Date().toISOString().slice(0, 10) }), onSuccess: () => { q.refetch(); allQ.refetch(); } });
   const lookup = useMutation({
     mutationFn: () => athletesApi.lookup(clubId!, { documentNumber: doc, documentType: 'CI' }),
     onSuccess: (r) => {
@@ -113,6 +115,17 @@ export function RosterPage() {
                 </div>
               </CardContent></Card>
             ))}
+          {division && (allQ.data ?? []).some((a: any) => a.rosterEntry?.divisionId !== divisionId && (!division.birthYearFrom || Number(a.birthDate.slice(0, 4)) >= division.birthYearFrom) && (!division.birthYearTo || Number(a.birthDate.slice(0, 4)) <= division.birthYearTo) && (division.branch === 'mixed' || division.branch === a.sex)) && (
+            <Card><CardContent className="p-4 space-y-2">
+              <h3 className="font-semibold">Elegibles por edad (otras divisiones)</h3>
+              {(allQ.data ?? []).filter((a: any) => a.rosterEntry?.divisionId !== divisionId && (!division.birthYearFrom || Number(a.birthDate.slice(0, 4)) >= division.birthYearFrom) && (!division.birthYearTo || Number(a.birthDate.slice(0, 4)) <= division.birthYearTo) && (division.branch === 'mixed' || division.branch === a.sex)).map((a: any) => (
+                <div key={a.id} className="flex items-center justify-between gap-2 text-sm border-b border-border py-1">
+                  <span className="truncate">{a.firstName} {a.lastName} · {a.birthDate}</span>
+                  <Button size="sm" variant="outline" disabled={addExisting.isPending} onClick={() => addExisting.mutate(a.id)}>Agregar</Button>
+                </div>
+              ))}
+            </CardContent></Card>
+          )}
           </div>
 
           <Card><CardContent className="p-4 space-y-3">
