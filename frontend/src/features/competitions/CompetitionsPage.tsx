@@ -9,8 +9,9 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogHeader } from '@/components/ui/dialog';
-import { ChevronDown, ChevronRight, Pencil, ArrowUp, ArrowDown, Minus } from 'lucide-react';
+import { ChevronDown, ChevronRight, Pencil, ArrowUp, ArrowDown, Minus, FileText } from 'lucide-react';
 import { competitionsApi } from '@/api/endpoints/competitions';
+import { historyApi } from '@/api/endpoints/history';
 import { useCtxStore } from '@/stores/context.store';
 
 const FORMAT_LABELS: Record<string, string> = { league: 'Liga', knockout: 'Copa', league_knockout: 'Liga + Copa', groups_knockout: 'Grupos + Copa', friendly: 'Amistoso' };
@@ -26,6 +27,7 @@ export function CompetitionsPage() {
   const [day, setDay] = useState<number | null>(null);
   const [matchForm, setMatchForm] = useState(false);
   const [rivalEdit, setRivalEdit] = useState<any>(null);
+  const [historyId, setHistoryId] = useState<string | null>(null);
 
   const seasonsQ = useQuery({ queryKey: ['seasons', clubId], queryFn: () => competitionsApi.seasons(clubId!), enabled: !!clubId });
   const compsQ = useQuery({ queryKey: ['competitions', clubId], queryFn: () => competitionsApi.list(clubId!), enabled: !!clubId });
@@ -112,7 +114,7 @@ export function CompetitionsPage() {
                     </> : <span className="text-sm text-muted">Sin jornadas</span>}
                   </div>
                   <h3 className="font-semibold">Partidos</h3>
-                  {(grouped.get(activeDay) ?? []).map((m) => <ResultRow key={m.id} clubId={clubId!} match={m} canPrepare={m.isOwnMatch} onSaved={() => { matchesQ.refetch(); standingsQ.refetch(); }} />)}
+                  {(grouped.get(activeDay) ?? []).map((m) => <ResultRow key={m.id} clubId={clubId!} match={m} canPrepare={m.isOwnMatch} onHistory={() => setHistoryId(m.id)} onSaved={() => { matchesQ.refetch(); standingsQ.refetch(); }} />)}
                   <div className="flex gap-2">
                     <Button size="sm" disabled={genFx.isPending || !detailQ.data?.stages?.[0]} onClick={() => genFx.mutate(false)}>Generar fixture</Button>
                     {genFx.error && (genFx.error as any)?.data?.error?.code === 'FIXTURES_ALREADY_EXIST' && <Button size="sm" variant="danger" onClick={() => genFx.mutate(true)}>Reemplazar</Button>}
@@ -127,8 +129,8 @@ export function CompetitionsPage() {
                     const pos = i + 1; const old = prevPos.current[r.teamId]; const prize = prizes.find((p) => p.position === pos); const rel = releg && pos >= releg.directTo;
                     return <div key={r.teamId} className="text-sm flex items-center justify-between gap-2 border-b border-border py-1">
                       <div className="flex items-center gap-1 min-w-0">
-                        {old == null || old === pos ? <Minus className="h-4 w-4 text-muted shrink-0" /> : pos < old ? <ArrowUp className="h-4 w-4 text-success shrink-0" /> : <ArrowDown className="h-4 w-4 text-danger shrink-0" />}
                         <span className="truncate">{pos}. {r.name}</span>
+                        {old == null || old === pos ? <Minus className="h-4 w-4 text-muted shrink-0" /> : pos < old ? <ArrowUp className="h-4 w-4 text-success shrink-0" /> : <ArrowDown className="h-4 w-4 text-danger shrink-0" />}
                         {prize && <Badge className="bg-accent text-slate-900">Premio</Badge>}{rel && <Badge className="bg-danger text-white">Descenso</Badge>}
                       </div>
                       <span className="shrink-0">PJ {r.played} · DG {r.gd} · Pts {r.points}</span>
@@ -177,25 +179,35 @@ export function CompetitionsPage() {
           {rivalEdit && <RivalForm clubId={clubId!} team={rivalEdit} onSaved={() => { setRivalEdit(null); detailQ.refetch(); }} />}
         </DialogContent>
       </Dialog>
+
+      <Dialog open={!!historyId} onOpenChange={(o) => { if (!o) setHistoryId(null); }}>
+        <DialogContent>
+          <DialogHeader title="Historial del partido" />
+          {historyId && <MatchHistory clubId={clubId!} matchId={historyId} />}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
 
-function ResultRow({ clubId, match, canPrepare, onSaved }: any) {
+function ResultRow({ clubId, match, canPrepare, onSaved, onHistory }: any) {
+  const done = match.status === 'finished';
   const [h, setH] = useState(match.homeScore ?? 0);
   const [a, setA] = useState(match.awayScore ?? 0);
   const save = useMutation({ mutationFn: () => competitionsApi.result(clubId, match.id, { homeScore: h, awayScore: a }), onSuccess: onSaved });
   return (
-    <div className="flex items-center gap-2 text-sm">
-      <span className="flex-1 truncate">{match.homeName}</span>
-      <Input className="h-8 w-12" type="number" value={h} onChange={(e) => setH(Number(e.target.value))} />
-      <span>:</span>
-      <Input className="h-8 w-12" type="number" value={a} onChange={(e) => setA(Number(e.target.value))} />
-      <span className="flex-1 truncate text-right">{match.awayName}</span>
-      <Button size="sm" disabled={save.isPending} onClick={() => save.mutate()}>OK</Button>
-      {canPrepare && <Link to={`/matches/${match.id}/sheet`} className="shrink-0"><Button size="sm">Preparar</Button></Link>}
-      {save.error && <span className="text-danger text-xs">{(save.error as any)?.data?.error?.message}</span>}
-    </div>
+    <>
+      <div className={`flex items-center gap-2 text-sm ${canPrepare ? 'border-2 border-primary rounded-sm p-2' : ''}`}>
+        <span className="flex-1 truncate">{match.homeName}</span>
+        {done ? <span className="font-medium">{match.homeScore}</span> : <Input className="h-8 w-12" type="number" value={h} onChange={(e) => setH(Number(e.target.value))} />}
+        <span>:</span>
+        {done ? <span className="font-medium">{match.awayScore}</span> : <Input className="h-8 w-12" type="number" value={a} onChange={(e) => setA(Number(e.target.value))} />}
+        <span className="flex-1 truncate text-right">{match.awayName}</span>
+        {done ? <button onClick={onHistory} className="text-primary shrink-0" aria-label="Historial"><FileText className="h-5 w-5" /></button> : <Button className="shrink-0" size="sm" disabled={save.isPending} onClick={() => save.mutate()}>OK</Button>}
+        {save.error && <span className="text-danger text-xs">{(save.error as any)?.data?.error?.message}</span>}
+      </div>
+      {canPrepare && !done && <div className="flex justify-end"><Link to={`/matches/${match.id}/sheet`} className="shrink-0"><Button size="sm">Preparar</Button></Link></div>}
+    </>
   );
 }
 
@@ -261,6 +273,24 @@ function RivalForm({ clubId, team, onSaved }: any) {
       <div className="flex flex-col sm:flex-row gap-2">
         <Button className="flex-1" disabled={save.isPending} onClick={() => save.mutate()}>Guardar</Button>
         {team.status !== 'relegated' && <Button variant="danger" disabled={relegate.isPending} onClick={() => relegate.mutate()}>Relegar</Button>}
+      </div>
+    </div>
+  );
+}
+
+function MatchHistory({ clubId, matchId }: { clubId: string; matchId: string }) {
+  const q = useQuery({ queryKey: ['sheet', clubId, matchId], queryFn: () => historyApi.sheet(clubId, matchId) });
+  if (!q.data) return <div className="text-sm text-muted">Cargando...</div>;
+  return (
+    <div className="space-y-3 text-sm">
+      <div className="font-medium">{q.data.match?.homeName ?? ''} {q.data.match?.homeScore ?? '-'} : {q.data.match?.awayScore ?? '-'} {q.data.match?.awayName ?? ''}</div>
+      <div>
+        <div className="font-semibold mb-1">Convocatoria</div>
+        {q.data.callups?.length ? q.data.callups.map((c: any) => <div key={c.id} className="border-b border-border py-1">#{c.jerseyNumber ?? '-'} {c.athleteId?.slice(0, 8)} {c.isStarter ? '(titular)' : ''}</div>) : <div className="text-muted">Sin convocados.</div>}
+      </div>
+      <div>
+        <div className="font-semibold mb-1">Eventos</div>
+        {q.data.events?.length ? q.data.events.map((e: any) => <div key={e.id} className="border-b border-border py-1">{e.minute}' {e.period} · {e.teamSide}</div>) : <div className="text-muted">Sin eventos.</div>}
       </div>
     </div>
   );

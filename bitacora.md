@@ -214,3 +214,9 @@
 - **Tabla**: flechas ↑/↓/– por posición (verde/roja) + premios/descensos.
 - **Rivales**: grid con lápiz → modal (activar/desactivar/relegar/nombre/logo); "Agregar rival" con unicidad.
 - **Partido**: 1 fila `H h : a A (OK)`; Preparar botón destacado solo propio.
+
+## 2026-11-30 · F4 — ajustes tabla/partidos (SClub)
+- **Tabla**: flechas a la **derecha del nombre**; se mantienen hasta el próximo fetch (ref).
+- **Partidos completados**: sin OK, con **emoji nota** (FileText) → modal historial (convocatoria/eventos/resultado).
+- **Partido propio**: borde **sólido** en todo el div; **Preparar** abajo; si completado, sin Preparar pero con nota.
+- **Modal historial**: `MatchHistory` (convocatoria, eventos, resultado).
