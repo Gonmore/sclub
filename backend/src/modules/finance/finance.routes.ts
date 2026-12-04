@@ -1,8 +1,8 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
-import { and, eq, isNull, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { db } from '../../db/client.js';
-import { financeCategories, financeTransactions, feePlans, athleteFinanceExceptions, feeCharges, feePayments, salaryContracts, salaryPayables, salaryPayments, sponsorships, sponsorshipInstallments, playerTransfers, rosterEntries, divisions, clubs, tenants } from '../../db/schema/index.js';
+import { financeCategories, financeTransactions, feePlans, athleteFinanceExceptions, feeCharges, feePayments, salaryContracts, salaryPayables, salaryPayments, sponsorships, sponsorshipInstallments, playerTransfers, rosterEntries, divisions, clubs, tenants, athletes } from '../../db/schema/index.js';
 import { authenticate } from '../../plugins/auth.js';
 import { clubContext, requireModule, requirePermission } from '../../plugins/tenant-context.js';
 import { AppError } from '../../lib/errors.js';
@@ -20,16 +20,32 @@ export async function generateFeeCharges(clubId: string, period: string, divisio
     const where = [eq(rosterEntries.clubId, clubId), eq(rosterEntries.isBillingPrimary, true), isNull(rosterEntries.leftOn)];
     if (divisionIds?.length) where.push(sql`${rosterEntries.divisionId} = any(${divisionIds})`);
     const entries = await tx.select().from(rosterEntries).where(and(...where));
+    const divCache = new Map<string, any>();
+    const autoPlanCache = new Map<string, string>();
+    const club = (await tx.query.clubs.findFirst({ where: eq(clubs.id, clubId) }))!;
+    const currency = (await tx.query.tenants.findFirst({ where: eq(tenants.id, club.tenantId) }))!.currency;
     let created = 0; let waived = 0; let skippedExisting = 0; const withoutPlan: string[] = [];
     for (const e of entries) {
       const dd = dueDate(period, 1);
       const plans = await tx.select().from(feePlans).where(and(eq(feePlans.divisionId, e.divisionId), eq(feePlans.isActive, true)));
-      const plan = plans.find((p) => p.validFrom <= dd && (!p.validTo || p.validTo >= dd));
-      if (!plan) { withoutPlan.push(e.athleteId); continue; }
-      const due = dueDate(period, plan.dueDay);
+      let plan = plans.find((p) => p.validFrom <= dd && (!p.validTo || p.validTo >= dd));
+      let dueDay = plan?.dueDay ?? 1;
+      let base: string = plan?.amount ?? '0';
+      let planId = plan?.id;
+      if (!plan) {
+        let div = divCache.get(e.divisionId);
+        if (!div) { [div] = await tx.select().from(divisions).where(eq(divisions.id, e.divisionId)); divCache.set(e.divisionId, div); }
+        if (!div?.isPaid || div.monthlyFee == null || Number(div.monthlyFee) <= 0) { withoutPlan.push(e.athleteId); continue; }
+        base = div.monthlyFee;
+        if (!autoPlanCache.has(e.divisionId)) {
+          const [np] = await tx.insert(feePlans).values({ tenantId: club.tenantId, clubId, divisionId: e.divisionId, name: 'Mensualidad', amount: div.monthlyFee, currency, dueDay, validFrom: dd }).returning({ id: feePlans.id });
+          autoPlanCache.set(e.divisionId, np.id);
+        }
+        planId = autoPlanCache.get(e.divisionId);
+      }
+      const due = dueDate(period, dueDay);
       const [exc] = await tx.select().from(athleteFinanceExceptions).where(and(eq(athleteFinanceExceptions.athleteId, e.athleteId), eq(athleteFinanceExceptions.clubId, clubId)));
       let discount = '0'; let status: 'pending' | 'waived' = 'pending'; let waivedReason: string | null = null; let exceptionId: string | null = null;
-      const base = plan.amount;
       if (exc && exc.validFrom <= due && (!exc.validTo || exc.validTo >= due)) {
         exceptionId = exc.id;
         if (exc.type === 'scholarship') {
@@ -47,9 +63,9 @@ export async function generateFeeCharges(clubId: string, period: string, divisio
         }
       }
       const ins = await tx.insert(feeCharges).values({
-        tenantId: (await tx.query.clubs.findFirst({ where: eq(clubs.id, clubId) }))!.tenantId,
-        clubId, divisionId: e.divisionId, athleteId: e.athleteId, feePlanId: plan.id, exceptionId,
-        period, baseAmount: base, discountAmount: discount, dueDate: due, status, waivedReason,
+        tenantId: club.tenantId,
+        clubId, divisionId: e.divisionId, athleteId: e.athleteId, feePlanId: planId!, exceptionId,
+        period, baseAmount: base!, discountAmount: discount, dueDate: due, status, waivedReason,
       }).onConflictDoNothing().returning({ id: feeCharges.id });
       if (ins.length) { created++; if (status === 'waived') waived++; } else skippedExisting++;
     }
@@ -111,14 +127,21 @@ export const financeRoutes: FastifyPluginAsync = async (app) => {
   });
 
   app.get('/:clubId/finance/fee-charges', { preHandler: [authenticate, clubContext, requireModule('finance'), requirePermission('finance.read')] }, async (req) => {
-    const q = z.object({ period: z.string().optional(), status: z.string().optional() }).parse(req.query);
-    const where = [eq(feeCharges.clubId, req.ctx!.clubId)];
+    const ctx = req.ctx!;
+    const q = z.object({ period: z.string().optional(), status: z.string().optional(), divisionId: z.string().uuid().optional() }).parse(req.query);
+    const where = [eq(feeCharges.clubId, ctx.clubId)];
     if (q.period) where.push(eq(feeCharges.period, q.period));
     if (q.status) where.push(eq(feeCharges.status, q.status as any));
+    if (q.divisionId) where.push(eq(feeCharges.divisionId, q.divisionId));
     const rows = await db.select().from(feeCharges).where(and(...where));
-    const summary = { pending: 0, paid: 0, waived: 0 };
-    for (const r of rows) summary[r.status as 'pending'] = (summary as any)[r.status] + 1;
-    return { data: rows, summary };
+    const athleteIds = [...new Set(rows.map((r) => r.athleteId))];
+    const athleteRows = athleteIds.length ? await db.select({ id: athletes.id, firstName: athletes.firstName, lastName: athletes.lastName, documentNumber: athletes.documentNumber }).from(athletes).where(inArray(athletes.id, athleteIds)) : [];
+    const athleteMap = new Map(athleteRows.map((a) => [a.id, `${a.firstName} ${a.lastName}`]));
+    const divs = await db.select({ id: divisions.id, name: divisions.name }).from(divisions).where(eq(divisions.clubId, ctx.clubId));
+    const divMap = new Map(divs.map((d) => [d.id, d.name]));
+    const summary = { pending: 0, paid: 0, waived: 0, partial: 0 };
+    for (const r of rows) (summary as any)[r.status] = ((summary as any)[r.status] ?? 0) + 1;
+    return { data: rows.map((r) => ({ ...r, athleteName: athleteMap.get(r.athleteId) ?? null, divisionName: divMap.get(r.divisionId) ?? null })), summary };
   });
 
   app.post('/:clubId/finance/fee-charges/:id/payments', { preHandler: [authenticate, clubContext, requireModule('finance'), requirePermission('finance.write')] }, async (req, reply) => {
@@ -207,6 +230,12 @@ export const financeRoutes: FastifyPluginAsync = async (app) => {
 
   app.get('/:clubId/finance/salary-payables', { preHandler: [authenticate, clubContext, requireModule('finance'), requirePermission('finance.read')] }, async (req) => {
     return db.select().from(salaryPayables).where(eq(salaryPayables.tenantId, req.ctx!.tenantId));
+  });
+
+  app.post('/:clubId/finance/salary-payables/generate', { preHandler: [authenticate, clubContext, requireModule('finance'), requirePermission('finance.write')] }, async (req) => {
+    const body = z.object({ period: z.string() }).parse(req.body);
+    const { generateSalaryPayables } = await import('../../jobs/finance.jobs.js');
+    return generateSalaryPayables(body.period);
   });
 
   app.post('/:clubId/finance/salary-payables/:pid/payments', { preHandler: [authenticate, clubContext, requireModule('finance'), requirePermission('finance.write')] }, async (req, reply) => {

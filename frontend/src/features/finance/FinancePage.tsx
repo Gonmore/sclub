@@ -46,7 +46,7 @@ export function FinancePage() {
   const createTr = useMutation({ mutationFn: () => financeApi.createTransfer(clubId!, { athleteId: trAthlete, direction: trDir, counterpartyClub: trClub, amount: trAmount, transferDate: new Date().toISOString().slice(0, 10) }), onSuccess: () => { setTrAthlete(''); setTrClub(''); setTrAmount(''); trQ.refetch(); dashQ.refetch(); } });
 
   const dashQ = useQuery({ queryKey: ['fin-dash', clubId], queryFn: () => financeApi.dashboard(clubId!), enabled: !!clubId });
-  const chargesQ = useQuery({ queryKey: ['fin-charges', clubId, period], queryFn: () => financeApi.charges(clubId!, period), enabled: !!clubId });
+  const chargesQ = useQuery({ queryKey: ['fin-charges', clubId, period, divisionId], queryFn: () => financeApi.charges(clubId!, period, divisionId ?? undefined), enabled: !!clubId });
   const plansQ = useQuery({ queryKey: ['fin-plans', clubId], queryFn: () => financeApi.feePlans(clubId!), enabled: !!clubId });
   const excQ = useQuery({ queryKey: ['fin-exc', clubId], queryFn: () => financeApi.exceptions(clubId!), enabled: !!clubId });
   const salQ = useQuery({ queryKey: ['fin-sal', clubId], queryFn: () => financeApi.salaryPayables(clubId!), enabled: !!clubId });
@@ -54,6 +54,7 @@ export function FinancePage() {
   const spQ = useQuery({ queryKey: ['fin-sp', clubId], queryFn: () => financeApi.sponsorships(clubId!), enabled: !!clubId });
 
   const gen = useMutation({ mutationFn: () => financeApi.generateCharges(clubId!, period), onSuccess: () => { chargesQ.refetch(); dashQ.refetch(); } });
+  const genSal = useMutation({ mutationFn: () => financeApi.generateSalary(clubId!, period), onSuccess: () => { salQ.refetch(); dashQ.refetch(); } });
   const pay = useMutation({ mutationFn: ({ id, amount }: any) => financeApi.pay(clubId!, id, { amount, method: 'cash', paidAt: new Date().toISOString() }), onSuccess: () => { chargesQ.refetch(); dashQ.refetch(); txQ.refetch(); } });
   const createPlan = useMutation({ mutationFn: () => financeApi.createFeePlan(clubId!, { divisionId, name: planName, amount: planAmount, dueDay: 5, validFrom: '2020-01-01' }), onSuccess: () => { setPlanName(''); plansQ.refetch(); } });
   const createExc = useMutation({ mutationFn: () => financeApi.createException(clubId!, { athleteId: '', type: excType, scholarshipPercent: excType === 'scholarship' ? excValue : undefined, reason: 'excepción', validFrom: '2020-01-01' }), onSuccess: () => excQ.refetch() });
@@ -85,7 +86,7 @@ export function FinancePage() {
               <div className="space-y-3">
                 {chargesQ.data?.data.map((c) => (
                   <Card key={c.id}><CardContent className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                    <div><div className="font-semibold">{c.period} · {c.athleteId.slice(0, 8)}</div><div className="text-sm text-muted">Vence {c.dueDate} · {c.amountDue} Bs</div></div>
+                    <div><div className="font-semibold">{c.athleteName ?? c.athleteId.slice(0, 8)}{c.divisionName ? <span className="text-muted font-normal"> · {c.divisionName}</span> : null}</div><div className="text-sm text-muted">Vence {c.dueDate} · {c.amountDue} {c.discountAmount && Number(c.discountAmount) > 0 ? `(desc. ${c.discountAmount})` : ''}</div></div>
                     <div className="flex items-center gap-2"><Badge>{c.status}</Badge>
                       {(c.status === 'pending' || c.status === 'partial') && <Button size="sm" onClick={() => setPayTarget({ id: c.id, kind: 'charge' })}>Pagar</Button>}
                     </div>
@@ -139,16 +140,25 @@ export function FinancePage() {
           )}
 
           {tab === 'salaries' && (
-            <div className="space-y-3">
-              {salQ.data?.map((p) => (
-                <Card key={p.id}><CardContent className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                  <div><div className="font-semibold">{p.period}</div><div className="text-sm text-muted">{p.amountDue} · vence {p.dueDate}</div></div>
-                  <div className="flex items-center gap-2"><Badge>{p.status}</Badge>
-                    {(p.status === 'pending' || p.status === 'partial') && <Button size="sm" onClick={() => setPayTarget({ id: p.id, kind: 'salary' })}>Pagar</Button>}
-                  </div>
-                </CardContent></Card>
-              ))}
-              {salQ.data?.length === 0 && <EmptyState title="Sin sueldos" description="Genera payables con el job o crea contratos." />}
+            <div className="grid gap-4 lg:grid-cols-[1fr_340px]">
+              <div className="space-y-3">
+                {salQ.data?.map((p) => (
+                  <Card key={p.id}><CardContent className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div><div className="font-semibold">{p.period}</div><div className="text-sm text-muted">{p.amountDue} · vence {p.dueDate}</div></div>
+                    <div className="flex items-center gap-2"><Badge>{p.status}</Badge>
+                      {(p.status === 'pending' || p.status === 'partial') && <Button size="sm" onClick={() => setPayTarget({ id: p.id, kind: 'salary' })}>Pagar</Button>}
+                    </div>
+                  </CardContent></Card>
+                ))}
+                {salQ.data?.length === 0 && <EmptyState title="Sin sueldos" description="Genera payables del periodo." />}
+              </div>
+              <Card><CardContent className="p-4 space-y-3">
+                <h3 className="font-semibold">Generar sueldos del mes</h3>
+                <div className="space-y-1"><Label>Periodo</Label><Input value={period} onChange={(e) => setPeriod(e.target.value)} /></div>
+                {genSal.data && <div className="text-sm text-muted">Creados {genSal.data.created}</div>}
+                <Button className="w-full" disabled={genSal.isPending} onClick={() => genSal.mutate()}>Generar payables</Button>
+                <div className="text-xs text-muted">Los contratos de sueldo se crean por atleta/staff con su día de pago.</div>
+              </CardContent></Card>
             </div>
           )}
 

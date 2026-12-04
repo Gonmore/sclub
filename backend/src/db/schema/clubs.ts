@@ -91,6 +91,8 @@ export const divisions = pgTable('divisions', {
   categoryCode: varchar('category_code', { length: 20 }),
   birthYearFrom: smallint('birth_year_from'),
   birthYearTo: smallint('birth_year_to'),
+  isPaid: boolean('is_paid').notNull().default(false),
+  monthlyFee: numeric('monthly_fee', { precision: 14, scale: 2 }),
   sortOrder: smallint('sort_order').notNull().default(0),
   isActive: boolean('is_active').notNull().default(true),
   ...timestamps,

@@ -85,6 +85,8 @@ const divisionSchema = z.object({
   categoryCode: z.string().max(20).optional(),
   birthYearFrom: z.number().int().optional(),
   birthYearTo: z.number().int().optional(),
+  isPaid: z.boolean().optional(),
+  monthlyFee: z.string().optional(),
   sortOrder: z.number().int().optional(),
 });
 

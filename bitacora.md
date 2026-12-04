@@ -280,3 +280,11 @@
 - **Ajuste**: el panel permite elegir/cambiar la **categoría** del ítem (PATCH `categoryId`+`kind` antes del ajuste).
 - **Archivos**: `backend/src/modules/inventory/inventory.routes.ts`, `frontend/src/api/endpoints/inventory.ts`, `frontend/src/features/inventory/InventoryPage.tsx`.
 - **Verificación**: backend+frontend typecheck/build verdes.
+
+## 2026-12-04 · Finanzas — mensualidades por división (base) + cobros/sueldos
+- **Base (divisiones)**: mig `0015_division_fee` añade `divisions.is_paid` + `monthly_fee`; `divisionSchema` y `/me/context` los exponen; `DivisionsPage` muestra "División de paga" + mensualidad solo para tipos inferiores (school/youth).
+- **Finanzas**: `generateFeeCharges` usa la mensualidad de la división como fallback (auto-crea fee plan) cuando no hay plan; `GET fee-charges` enriquece con `athleteName`/`divisionName` y filtra por `divisionId`; nuevo `POST salary-payables/generate`.
+- **Frontend finanzas**: Cobros muestra nombre de atleta + división (respeta división del contexto) y descuento; Sueldos permite generar payables del mes.
+- **Archivos**: mig 0015, `clubs.ts` schema, `clubs.routes.ts`, `me.routes.ts`, `finance.routes.ts`, `finance.ts`, `me.ts`, `clubs.ts`(api), `DivisionsPage.tsx`, `FinancePage.tsx`.
+- **Pendiente**: contrato de sueldo UI (API lista), recordatorios, reporte "Divisiones inferiores".
+- **Verificación**: mig 0015 aplicada; backend+frontend typecheck/build verdes.

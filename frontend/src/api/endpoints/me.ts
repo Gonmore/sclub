@@ -11,7 +11,7 @@ export type MeContextClub = {
   modules: string[];
   isClubAdmin: boolean;
   clubPerms: string[];
-  divisions: { id: string; name: string; branch: string; kind: string; birthYearFrom?: number | null; birthYearTo?: number | null; perms: string[] }[];
+  divisions: { id: string; name: string; branch: string; kind: string; birthYearFrom?: number | null; birthYearTo?: number | null; isPaid?: boolean; monthlyFee?: string | null; perms: string[] }[];
 };
 export type MeContextTenant = {
   id: string;

@@ -15,8 +15,9 @@ import { useCtxStore } from '@/stores/context.store';
 const KIND_LABELS: Record<string, string> = { school: 'Escolar', youth: 'Inferior', reserve: 'Reserva', senior: 'Mayor' };
 const BRANCH_LABELS: Record<string, string> = { male: 'Masculino', female: 'Femenino', mixed: 'Mixto' };
 
-type FormState = { id?: string; branch: string; name: string; kind: string; birthYearFrom: string; birthYearTo: string; categoryCode: string; sortOrder: string };
-const emptyForm: FormState = { branch: 'male', name: '', kind: 'youth', birthYearFrom: '', birthYearTo: '', categoryCode: '', sortOrder: '' };
+type FormState = { id?: string; branch: string; name: string; kind: string; birthYearFrom: string; birthYearTo: string; categoryCode: string; sortOrder: string; isPaid: boolean; monthlyFee: string };
+const emptyForm: FormState = { branch: 'male', name: '', kind: 'youth', birthYearFrom: '', birthYearTo: '', categoryCode: '', sortOrder: '', isPaid: false, monthlyFee: '' };
+const INFERIOR_KINDS = ['school', 'youth'];
 
 export function DivisionsPage() {
   const qc = useQueryClient();
@@ -37,6 +38,8 @@ export function DivisionsPage() {
         birthYearTo: f.birthYearTo ? Number(f.birthYearTo) : undefined,
         categoryCode: f.categoryCode.trim() || undefined,
         sortOrder: f.sortOrder ? Number(f.sortOrder) : undefined,
+        isPaid: INFERIOR_KINDS.includes(f.kind) ? f.isPaid : false,
+        monthlyFee: INFERIOR_KINDS.includes(f.kind) && f.isPaid && f.monthlyFee ? f.monthlyFee : undefined,
       };
       if (f.id) return clubsApi.updateDivision(clubId!, f.id, body);
       return clubsApi.createDivision(clubId!, body);
@@ -53,7 +56,7 @@ export function DivisionsPage() {
 
   function openCreate() { setForm(emptyForm); setError(null); setOpen(true); }
   function openEdit(d: Division) {
-    setForm({ id: d.id, branch: d.branch, name: d.name, kind: d.kind, birthYearFrom: d.birthYearFrom?.toString() ?? '', birthYearTo: d.birthYearTo?.toString() ?? '', categoryCode: d.categoryCode ?? '', sortOrder: d.sortOrder?.toString() ?? '' });
+    setForm({ id: d.id, branch: d.branch, name: d.name, kind: d.kind, birthYearFrom: d.birthYearFrom?.toString() ?? '', birthYearTo: d.birthYearTo?.toString() ?? '', categoryCode: d.categoryCode ?? '', sortOrder: d.sortOrder?.toString() ?? '', isPaid: d.isPaid ?? false, monthlyFee: d.monthlyFee ?? '' });
     setError(null); setOpen(true);
   }
 
@@ -116,6 +119,16 @@ export function DivisionsPage() {
               <div className="space-y-1"><Label>Código categoría</Label><Input value={form.categoryCode} onChange={(e) => setForm({ ...form, categoryCode: e.target.value })} placeholder="SUB-15" /></div>
               <div className="space-y-1"><Label>Orden</Label><Input type="number" value={form.sortOrder} onChange={(e) => setForm({ ...form, sortOrder: e.target.value })} /></div>
             </div>
+            {INFERIOR_KINDS.includes(form.kind) && (
+              <div className="rounded-sm border border-border p-2 space-y-2 bg-slate-50">
+                <label className="flex items-center gap-2 text-sm">
+                  <input type="checkbox" checked={form.isPaid} onChange={(e) => setForm({ ...form, isPaid: e.target.checked })} />
+                  División de paga (mensualidad)
+                </label>
+                {form.isPaid && <div className="space-y-1"><Label>Mensualidad</Label><Input type="number" value={form.monthlyFee} onChange={(e) => setForm({ ...form, monthlyFee: e.target.value })} placeholder="0.00" /></div>}
+                <div className="text-xs text-muted">Los jugadores de esta división aparecerán en Finanzas como clientes que pagan mes a mes.</div>
+              </div>
+            )}
             <div className="flex flex-col sm:flex-row gap-2">
               <Button className="flex-1" disabled={save.isPending || !form.name.trim()} onClick={() => save.mutate(form)}>
                 {save.isPending ? 'Guardando...' : 'Guardar'}
