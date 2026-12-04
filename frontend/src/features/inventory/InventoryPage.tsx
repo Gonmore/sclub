@@ -77,7 +77,7 @@ export function InventoryPage() {
             {loansQ.data && loansQ.data.length > 0 && (
               <Card><CardContent className="p-4 space-y-2">
                 <h3 className="font-semibold">Préstamos</h3>
-                {loansQ.data.filter((l: any) => l.status === 'open' || l.status === 'partially_returned').map((l: any) => <LoanRow key={l.id} clubId={clubId} loan={l} onDone={() => { loansQ.refetch(); itemsQ.refetch(); movQ.refetch(); }} />)}
+                {loansQ.data.filter((l: any) => l.status === 'open' || l.status === 'partially_returned').map((l: any) => <LoanRow key={l.id} clubId={clubId} loan={l} items={itemsQ.data ?? []} onDone={() => { loansQ.refetch(); itemsQ.refetch(); movQ.refetch(); }} />)}
               </CardContent></Card>
             )}
 
@@ -208,16 +208,51 @@ function RecipientPicker({ clubId, type, value, onChange }: { clubId: string; ty
   );
 }
 
-function LoanRow({ clubId, loan, onDone }: { clubId: string; loan: any; onDone: () => void }) {
-  const [r, setR] = useState('1');
-  const [l, setL] = useState('0');
-  const mut = useMutation({ mutationFn: () => inventoryApi.returnLoan(clubId, loan.id, { quantityReturned: Number(r), quantityLost: Number(l) }), onSuccess: onDone });
+function dueStatus(dueOn?: string | null): { label: string; cls: string } {
+  if (!dueOn) return { label: 'Sin fecha', cls: 'border-border text-muted' };
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const due = new Date(dueOn + 'T00:00:00');
+  const diffDays = Math.round((due.getTime() - today.getTime()) / 86400000);
+  if (diffDays < 0) return { label: `Venció ${dueOn}`, cls: 'border-danger text-danger' };
+  if (diffDays === 0) return { label: `Vence hoy`, cls: 'border-warning text-warning' };
+  return { label: `Vence ${dueOn}`, cls: 'border-success text-success' };
+}
+
+function LoanRow({ clubId, loan, items, onDone }: { clubId: string; loan: any; items: any[]; onDone: () => void }) {
+  const [open, setOpen] = useState(false);
+  const itemName = items.find((i) => i.id === loan.itemId)?.name ?? loan.itemId.slice(0, 6);
+  const pending = loan.quantity - (loan.quantityReturned ?? 0) - (loan.quantityLost ?? 0);
+  const due = dueStatus(loan.dueOn);
   return (
-    <div className="flex items-center gap-2 text-sm">
-      <span className="flex-1">Ítem {loan.itemId.slice(0, 6)} · {loan.quantity} · vence {loan.dueOn ?? '-'}</span>
-      <Input className="h-8 w-14" type="number" value={r} onChange={(e) => setR(e.target.value)} />
-      <Input className="h-8 w-14" type="number" value={l} onChange={(e) => setL(e.target.value)} />
-      <Button size="sm" disabled={mut.isPending} onClick={() => mut.mutate()}>Devolver</Button>
+    <div className="flex items-center gap-2 text-sm border-b border-border py-1.5">
+      <span className="flex-1 min-w-0 truncate">{itemName} · {loan.quantity} <span className="text-muted">(pend. {pending})</span></span>
+      <span className={`shrink-0 rounded-full border px-2 py-0.5 text-xs ${due.cls}`}>{due.label}</span>
+      <Button size="sm" variant="outline" onClick={() => setOpen(true)}>Devolver</Button>
+      <Dialog open={open} onOpenChange={(o) => { if (!o) setOpen(false); }}>
+        <DialogContent>
+          <DialogHeader title="Devolver préstamo" />
+          <ReturnPanel clubId={clubId} loan={loan} pending={pending} onDone={() => { setOpen(false); onDone(); }} />
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+
+function ReturnPanel({ clubId, loan, pending, onDone }: { clubId: string; loan: any; pending: number; onDone: () => void }) {
+  const [r, setR] = useState(String(pending));
+  const [l, setL] = useState('0');
+  const [note, setNote] = useState('');
+  const mut = useMutation({ mutationFn: () => inventoryApi.returnLoan(clubId, loan.id, { quantityReturned: Number(r), quantityLost: Number(l), note: note || undefined }), onSuccess: onDone });
+  return (
+    <div className="space-y-3">
+      <div className="text-sm text-muted">Pendiente por devolver: <span className="font-medium text-foreground">{pending}</span></div>
+      <div className="flex gap-2 items-end">
+        <div className="space-y-1"><Label>Devolver</Label><Input className="h-9 w-24" type="number" value={r} onChange={(e) => setR(e.target.value)} /></div>
+        <div className="space-y-1"><Label>Perdido</Label><Input className="h-9 w-24" type="number" value={l} onChange={(e) => setL(e.target.value)} /></div>
+      </div>
+      <div className="space-y-1"><Label>Nota</Label><Input className="h-9" value={note} onChange={(e) => setNote(e.target.value)} /></div>
+      {mut.error && <div className="text-sm text-danger">{(mut.error as any)?.data?.error?.message ?? 'Error'}</div>}
+      <div className="flex gap-2"><Button size="sm" disabled={mut.isPending} onClick={() => mut.mutate()}>Confirmar</Button><Button size="sm" variant="ghost" onClick={onDone}>Cancelar</Button></div>
     </div>
   );
 }
