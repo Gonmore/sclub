@@ -6,9 +6,15 @@ import { useAuthStore } from '@/stores/auth.store';
 import { authApi } from '@/api/endpoints/auth';
 import { ContextBar } from '@/components/layout/ContextBar';
 import { useClubTheme } from '@/hooks/useClubTheme';
+import { useMeContext } from '@/hooks/usePermissions';
+import { useCtxStore } from '@/stores/context.store';
 
 export function AppShell() {
   useClubTheme();
+  const me = useMeContext();
+  const tenantId = useCtxStore((s) => s.tenantId);
+  const clubId = useCtxStore((s) => s.clubId);
+  const club = me.data?.tenants.find((t) => t.id === tenantId)?.clubs.find((c) => c.id === clubId);
   const user = useAuthStore((s) => s.user);
   const clear = useAuthStore((s) => s.clear);
   const nav = useNavigate();
@@ -38,7 +44,7 @@ export function AppShell() {
     <div className="min-h-screen bg-background text-text lg:grid lg:grid-cols-[260px_1fr]">
       <aside className={`fixed inset-y-0 left-0 z-40 w-64 bg-secondary text-secondary-foreground transform transition-transform lg:static lg:translate-x-0 ${open ? 'translate-x-0' : '-translate-x-full'}`}>
         <div className="h-16 flex items-center px-5 border-b border-white/10">
-          <Link to="/" className="font-display text-2xl tracking-wide">SClub</Link>
+          <Link to="/" className="flex items-center gap-2">{club?.logoUrl ? <img src={club.logoUrl} alt="" className="h-8 w-8 rounded object-cover" /> : <span className="font-display text-2xl tracking-wide">SClub</span>}</Link>
         </div>
         <nav className="p-3 space-y-1">
           {navItems.map((item) => (
@@ -61,7 +67,7 @@ export function AppShell() {
           <div className="h-16 flex items-center justify-between px-4 lg:px-6">
             <div className="flex items-center gap-3">
               <Button variant="ghost" size="icon" className="lg:hidden" onClick={() => setOpen(true)}><Menu className="h-5 w-5" /></Button>
-              <span className="font-display text-xl text-secondary lg:hidden">SClub</span>
+              {club?.logoUrl ? <img src={club.logoUrl} alt="" className="h-8 w-8 rounded object-cover" /> : <span className="font-display text-xl text-secondary lg:hidden">SClub</span>}
             </div>
             <div className="text-sm text-muted truncate">{user?.email}</div>
           </div>
