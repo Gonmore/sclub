@@ -303,3 +303,12 @@
 - **Backend**: `salary-roster` incluye avatar; `salary-payables?contractId`; `POST salary-contracts/:cid/pay`.
 - **Archivos**: `finance.routes.ts`, `finance.ts`(api), `FinancePage.tsx`.
 - **Verificación**: backend+frontend typecheck/build verdes.
+
+## 2026-12-04 · R1 — Reportes reales (historia + finanzas)
+- **history.reports.ts**: `kind` = goleadores/asistencias/minutos/tarjetas (desde `athlete_match_stats`), partidos dirigidos (staff G/E/P/GF/GC/%), lesiones (tipo/zona/casos/días de baja) y disponibilidad (total/disponibles/lesionados por división). Filtros season/division/from/to.
+- **finance.reports.ts**: aplica `from/to`, une `finance_categories`, agrupa por categoría (`groupBy=category`) o lista de movimientos con categoría; summary income/expense/net.
+- **Dashboard**: `receivablesPending`/`payablesPending` ahora reales desde `fee_charges`/`salary_payables` pendientes.
+- **Frontend ReportsPage**: selector de reporte (history), agrupar (finance), filtros desde/hasta; CSV respeta filtros.
+- **Archivos**: `history.reports.ts`, `finance.reports.ts`, `reports.routes.ts`, `finance.routes.ts`(dashboard), `reports.ts`(api), `ReportsPage.tsx`.
+- **Pendiente**: Fase H1 (historia deportiva API/UI) y H2 (historia clínica UI + auditoría).
+- **Verificación**: backend+frontend typecheck/build verdes.

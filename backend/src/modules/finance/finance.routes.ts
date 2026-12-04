@@ -239,7 +239,8 @@ export const financeRoutes: FastifyPluginAsync = async (app) => {
   });
 
   app.get('/:clubId/finance/dashboard', { preHandler: [authenticate, clubContext, requireModule('finance'), requirePermission('finance.read')] }, async (req) => {
-    const rows = await db.select().from(financeTransactions).where(and(eq(financeTransactions.clubId, req.ctx!.clubId), isNull(financeTransactions.voidedAt)));
+    const ctx = req.ctx!;
+    const rows = await db.select().from(financeTransactions).where(and(eq(financeTransactions.clubId, ctx.clubId), isNull(financeTransactions.voidedAt)));
     let income = 0; let expense = 0;
     const byCategory: Record<string, number> = {};
     for (const r of rows) {
@@ -247,7 +248,11 @@ export const financeRoutes: FastifyPluginAsync = async (app) => {
       if (r.direction === 'income') income += cents; else expense += cents;
       byCategory[r.categoryId] = (byCategory[r.categoryId] ?? 0) + (r.direction === 'income' ? cents : -cents);
     }
-    return { income: fromCents(income), expense: fromCents(expense), net: fromCents(income - expense), byCategory, receivablesPending: '0.00', payablesPending: '0.00', exceptions: { becado: 0, sueldo: 0, mixto: 0 } };
+    const receivables = await db.select().from(feeCharges).where(and(eq(feeCharges.clubId, ctx.clubId), sql`${feeCharges.status} in ('pending','partial')`));
+    const payables = await db.select().from(salaryPayables).where(and(eq(salaryPayables.tenantId, ctx.tenantId), sql`${salaryPayables.status} in ('pending','partial')`));
+    const receivablesPending = receivables.reduce((s, c) => s + (toCents(c.amountDue ?? 0) - toCents(c.amountPaid ?? 0)), 0);
+    const payablesPending = payables.reduce((s, p) => s + (toCents(p.amountDue) - toCents(p.amountPaid)), 0);
+    return { income: fromCents(income), expense: fromCents(expense), net: fromCents(income - expense), byCategory, receivablesPending: fromCents(receivablesPending), payablesPending: fromCents(payablesPending), exceptions: { becado: 0, sueldo: 0, mixto: 0 } };
   });
 
   app.get('/:clubId/finance/transfers', { preHandler: [authenticate, clubContext, requireModule('finance'), requirePermission('finance.read')] }, async (req) => {

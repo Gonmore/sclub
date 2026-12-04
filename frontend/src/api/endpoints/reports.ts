@@ -7,13 +7,23 @@ export const reportsApi = {
     Object.entries(params).forEach(([k, v]) => { if (v) qs.set(k, v); });
     return apiFetch<{ headers: string[]; rows: any[][] }>(`/api/v1/clubs/${clubId}/reports/base/${tab}?${qs}`);
   },
-  csvUrl: (clubId: string, tab: string) => `${import.meta.env.VITE_API_BASE_URL}/api/v1/clubs/${clubId}/reports/base/${tab}?format=csv`,
+  csvUrl: (clubId: string, tab: string, params: Record<string, string | undefined> = {}) => {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => { if (v) qs.set(k, v); });
+    qs.set('format', 'csv');
+    return `${import.meta.env.VITE_API_BASE_URL}/api/v1/clubs/${clubId}/reports/base/${tab}?${qs}`;
+  },
   attendance: (clubId: string, params: Record<string, string | undefined> = {}) => {
     const qs = new URLSearchParams();
     Object.entries(params).forEach(([k, v]) => { if (v) qs.set(k, v); });
     return apiFetch<{ headers: string[]; rows: any[][] }>(`/api/v1/clubs/${clubId}/reports/attendance?${qs}`);
   },
-  attendanceCsvUrl: (clubId: string) => `${import.meta.env.VITE_API_BASE_URL}/api/v1/clubs/${clubId}/reports/attendance?format=csv`,
+  attendanceCsvUrl: (clubId: string, params: Record<string, string | undefined> = {}) => {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => { if (v) qs.set(k, v); });
+    qs.set('format', 'csv');
+    return `${import.meta.env.VITE_API_BASE_URL}/api/v1/clubs/${clubId}/reports/attendance?${qs}`;
+  },
   finance: (clubId: string, params: Record<string, string | undefined> = {}) => {
     const qs = new URLSearchParams();
     Object.entries(params).forEach(([k, v]) => { if (v) qs.set(k, v); });
@@ -24,6 +34,16 @@ export const reportsApi = {
     Object.entries(params).forEach(([k, v]) => { if (v) qs.set(k, v); });
     return apiFetch<{ headers: string[]; rows: any[][] }>(`/api/v1/clubs/${clubId}/reports/history?${qs}`);
   },
-  financeCsvUrl: (clubId: string) => `${import.meta.env.VITE_API_BASE_URL}/api/v1/clubs/${clubId}/reports/finance?format=csv`,
-  historyCsvUrl: (clubId: string) => `${import.meta.env.VITE_API_BASE_URL}/api/v1/clubs/${clubId}/reports/history?format=csv`,
+  financeCsvUrl: (clubId: string, params: Record<string, string | undefined> = {}) => {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => { if (v) qs.set(k, v); });
+    qs.set('format', 'csv');
+    return `${import.meta.env.VITE_API_BASE_URL}/api/v1/clubs/${clubId}/reports/finance?${qs}`;
+  },
+  historyCsvUrl: (clubId: string, params: Record<string, string | undefined> = {}) => {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => { if (v) qs.set(k, v); });
+    qs.set('format', 'csv');
+    return `${import.meta.env.VITE_API_BASE_URL}/api/v1/clubs/${clubId}/reports/history?${qs}`;
+  },
 };

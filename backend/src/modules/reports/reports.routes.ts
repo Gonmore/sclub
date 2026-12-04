@@ -51,7 +51,7 @@ export const reportsRoutes: FastifyPluginAsync = async (app) => {
 
   app.get('/:clubId/reports/finance', { preHandler: [authenticate, clubContext, requirePermission('reports.read')] }, async (req, reply) => {
     const ctx = req.ctx!;
-    const q = z.object({ from: z.string().optional(), to: z.string().optional(), format: z.string().optional() }).parse(req.query);
+    const q = z.object({ from: z.string().optional(), to: z.string().optional(), groupBy: z.string().optional(), format: z.string().optional() }).parse(req.query);
     const data = await financeReport(ctx, q);
     if (q.format === 'csv') return sendCsv(reply, data.headers, data.rows);
     return data;
@@ -59,7 +59,7 @@ export const reportsRoutes: FastifyPluginAsync = async (app) => {
 
   app.get('/:clubId/reports/history', { preHandler: [authenticate, clubContext, requirePermission('reports.read')] }, async (req, reply) => {
     const ctx = req.ctx!;
-    const q = z.object({ seasonId: z.string().uuid().optional(), format: z.string().optional() }).parse(req.query);
+    const q = z.object({ kind: z.string().optional(), seasonId: z.string().uuid().optional(), divisionId: z.string().uuid().optional(), from: z.string().optional(), to: z.string().optional(), format: z.string().optional() }).parse(req.query);
     const data = await historyReport(ctx, q);
     if (q.format === 'csv') return sendCsv(reply, data.headers, data.rows);
     return data;

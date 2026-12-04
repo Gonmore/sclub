@@ -77,8 +77,8 @@
 - `GET /clubs/:clubId/finance/categories`, `GET/POST /finance/fee-plans`, `GET/POST /finance/exceptions`
 - `POST /finance/fee-charges/generate`, `GET /finance/fee-charges`, `POST /finance/fee-charges/:id/payments`
 - `GET /finance/transactions`, `GET /finance/dashboard`, `POST /finance/transfers`, `GET /finance/sponsorships`
-- `GET /clubs/:clubId/reports/finance` (CSV)
+- `GET /clubs/:clubId/reports/finance?from&to&groupBy=category&format=csv`
 ### Fase 7 — Históricos (deportiva + clínica) · Estado: Implementado (Fase 7 cerrada 2026-12-01; tests 3; build front OK)
 - `GET /clubs/:clubId/matches/:id/sheet`, `PUT .../callups`, `POST .../events`, `DELETE .../events/:eid`, `GET /athletes/:aid/history`, `POST /seasons/:sid/snapshots`
 - `GET/PUT /clubs/:clubId/athletes/:aid/medical/profile`, `.../conditions`, `.../injuries`, `.../documents`, `.../anthropometrics`, `.../summary`
-- `GET /clubs/:clubId/reports/history` (CSV)
+- `GET /clubs/:clubId/reports/history?kind=scorers|assists|minutes|cards|staff|injuries|availability&seasonId&divisionId&from&to&format=csv`

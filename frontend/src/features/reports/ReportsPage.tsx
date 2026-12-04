@@ -4,15 +4,45 @@ import { PageHeader } from '@/components/common/PageHeader';
 import { EmptyState } from '@/components/common/states';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { reportsApi } from '@/api/endpoints/reports';
 import { useCtxStore } from '@/stores/context.store';
+
+const HISTORY_KINDS = [
+  { k: 'scorers', label: 'Goleadores' },
+  { k: 'assists', label: 'Asistencias' },
+  { k: 'minutes', label: 'Minutos' },
+  { k: 'cards', label: 'Tarjetas' },
+  { k: 'staff', label: 'Partidos dirigidos' },
+  { k: 'injuries', label: 'Lesiones' },
+  { k: 'availability', label: 'Disponibilidad' },
+];
 
 export function ReportsPage() {
   const clubId = useCtxStore((s) => s.clubId);
   const divisionId = useCtxStore((s) => s.divisionId);
   const tabsQ = useQuery({ queryKey: ['report-tabs', clubId], queryFn: () => reportsApi.tabs(clubId!), enabled: !!clubId });
   const [tab, setTab] = useState('base');
-  const dataQ = useQuery({ queryKey: ['report', clubId, tab, divisionId], queryFn: () => tab === 'attendance' ? reportsApi.attendance(clubId!, { divisionId: divisionId ?? undefined }) : tab === 'finance' ? reportsApi.finance(clubId!) : tab === 'history' ? reportsApi.history(clubId!) : reportsApi.base(clubId!, tab, { divisionId: divisionId ?? undefined }), enabled: !!clubId });
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const [kind, setKind] = useState('scorers');
+  const [groupBy, setGroupBy] = useState('');
+
+  const params: Record<string, string | undefined> = { divisionId: divisionId ?? undefined, from: from || undefined, to: to || undefined };
+  const dataQ = useQuery({
+    queryKey: ['report', clubId, tab, divisionId, from, to, kind, groupBy],
+    queryFn: () => tab === 'attendance' ? reportsApi.attendance(clubId!, params)
+      : tab === 'finance' ? reportsApi.finance(clubId!, { from: from || undefined, to: to || undefined, groupBy: groupBy || undefined })
+      : tab === 'history' ? reportsApi.history(clubId!, { kind, divisionId: divisionId ?? undefined, from: from || undefined, to: to || undefined })
+      : reportsApi.base(clubId!, tab, params),
+    enabled: !!clubId,
+  });
+
+  const csvUrl = tab === 'attendance' ? reportsApi.attendanceCsvUrl(clubId!, params)
+    : tab === 'finance' ? reportsApi.financeCsvUrl(clubId!, { from: from || undefined, to: to || undefined, groupBy: groupBy || undefined })
+    : tab === 'history' ? reportsApi.historyCsvUrl(clubId!, { kind, divisionId: divisionId ?? undefined, from: from || undefined, to: to || undefined })
+    : reportsApi.csvUrl(clubId!, tab, params);
 
   return (
     <div>
@@ -24,8 +54,26 @@ export function ReportsPage() {
             {(tabsQ.data ?? []).map((t) => (
               <Button key={t.key} size="sm" variant={tab === t.key ? 'default' : 'outline'} onClick={() => setTab(t.key)}>{t.label}</Button>
             ))}
-            <a href={tab === 'attendance' ? reportsApi.attendanceCsvUrl(clubId) : tab === 'finance' ? reportsApi.financeCsvUrl(clubId) : tab === 'history' ? reportsApi.historyCsvUrl(clubId) : reportsApi.csvUrl(clubId, tab)} className="ml-auto"><Button size="sm" variant="outline">Exportar CSV</Button></a>
+            <a href={csvUrl} className="ml-auto"><Button size="sm" variant="outline">Exportar CSV</Button></a>
           </div>
+
+          {(tab === 'history' || tab === 'finance' || tab === 'attendance') && (
+            <Card><CardContent className="p-3 flex flex-wrap items-end gap-2">
+              {tab === 'history' && <div className="space-y-1"><Label>Reporte</Label>
+                <select className="h-10 rounded-sm border border-border bg-white px-2" value={kind} onChange={(e) => setKind(e.target.value)}>
+                  {HISTORY_KINDS.map((h) => <option key={h.k} value={h.k}>{h.label}</option>)}
+                </select>
+              </div>}
+              {tab === 'finance' && <div className="space-y-1"><Label>Agrupar</Label>
+                <select className="h-10 rounded-sm border border-border bg-white px-2" value={groupBy} onChange={(e) => setGroupBy(e.target.value)}>
+                  <option value="">Movimientos</option><option value="category">Por categoría</option>
+                </select>
+              </div>}
+              <div className="space-y-1"><Label>Desde</Label><Input className="w-40" type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></div>
+              <div className="space-y-1"><Label>Hasta</Label><Input className="w-40" type="date" value={to} onChange={(e) => setTo(e.target.value)} /></div>
+            </CardContent></Card>
+          )}
+
           <Card><CardContent className="p-4 overflow-auto">
             {dataQ.data && (
               <table className="w-full text-sm">
