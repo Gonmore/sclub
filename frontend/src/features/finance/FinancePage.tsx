@@ -118,7 +118,7 @@ export function FinancePage() {
                   {duesQ.data?.map((a) => (
                     <Card key={a.athleteId}><CardContent className="p-3 flex items-center justify-between gap-2">
                       <div className="min-w-0"><div className="font-medium truncate">{a.athleteName}</div><div className="text-xs text-muted truncate">CI {a.documentNumber} · {a.monthsOwed} meses adeudados · {a.amountOwed}</div></div>
-                      {a.monthsOwed > 0 && <button className="text-primary hover:opacity-80" aria-label="Cobrar" onClick={() => setDuesPay({ athleteId: a.athleteId, athleteName: a.athleteName, monthsOwed: a.monthsOwed })}><HandCoins className="h-6 w-6" /></button>}
+                      <button className="text-primary hover:opacity-80" aria-label="Cobrar" onClick={() => setDuesPay({ athleteId: a.athleteId, athleteName: a.athleteName, monthsOwed: a.monthsOwed })}><HandCoins className="h-6 w-6" /></button>
                     </CardContent></Card>
                   ))}
                   {duesQ.data?.length === 0 && <EmptyState title="Sin jugadores" />}
@@ -348,7 +348,7 @@ function PayForm({ clubId, target, onDone }: { clubId: string; target: { id: str
 }
 
 function DuesPayForm({ clubId, data, onDone }: { clubId: string; data: { athleteId: string; athleteName: string; monthsOwed: number }; onDone: () => void }) {
-  const [months, setMonths] = useState(String(data.monthsOwed));
+  const [months, setMonths] = useState(String(Math.max(1, data.monthsOwed)));
   const [method, setMethod] = useState('cash');
   const [file, setFile] = useState<File | null>(null);
   const mut = useMutation({
@@ -402,6 +402,7 @@ function SalaryEditForm({ clubId, data, divisionId, onDone }: { clubId: string; 
 
 function SalaryPayForm({ clubId, data, onDone }: { clubId: string; data: { contractId: string; athleteName: string; amount: string | null }; onDone: () => void }) {
   const year = new Date().getFullYear();
+  const MONTH_ABBR = ['ENE', 'FEB', 'MAR', 'ABR', 'MAY', 'JUN', 'JUL', 'AGO', 'SEP', 'OCT', 'NOV', 'DIC'];
   const months = Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, '0')}`);
   const payablesQ = useQuery({ queryKey: ['fin-sal-payables', clubId, data.contractId], queryFn: () => financeApi.salaryPayables(clubId, data.contractId) });
   const [selected, setSelected] = useState<string[]>([]);
@@ -437,7 +438,7 @@ function SalaryPayForm({ clubId, data, onDone }: { clubId: string; data: { contr
           return (
             <button key={m} disabled={isPaid} onClick={() => toggle(m)}
               className={'h-9 rounded-sm border text-xs ' + (isPaid ? 'bg-success/20 text-success border-success cursor-not-allowed' : sel ? 'bg-primary text-primary-foreground border-primary' : 'bg-white text-foreground border-border hover:border-primary')}>
-              {m.slice(5)}
+              {MONTH_ABBR[Number(m.slice(5)) - 1]}
             </button>
           );
         })}
