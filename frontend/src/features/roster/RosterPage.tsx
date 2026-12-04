@@ -46,6 +46,12 @@ export function RosterPage() {
   const [editId, setEditId] = useState<string | null>(null);
   const [editJersey, setEditJersey] = useState('');
   const [editRid, setEditRid] = useState<string | null>(null);
+  const [jerseyOpen, setJerseyOpen] = useState(false);
+  const [jerseyRid, setJerseyRid] = useState<string | null>(null);
+  const [jerseyAthleteId, setJerseyAthleteId] = useState<string | null>(null);
+  const [jerseyValue, setJerseyValue] = useState('');
+  const [wizardOpen, setWizardOpen] = useState(false);
+  const [search, setSearch] = useState('');
 
   const q = useQuery({ queryKey: ['athletes', clubId, divisionId], queryFn: () => athletesApi.list(clubId!, { divisionId: divisionId ?? undefined }), enabled: !!clubId });
   const allQ = useQuery({ queryKey: ['athletes-all', clubId], queryFn: () => athletesApi.list(clubId!), enabled: !!clubId });
@@ -56,7 +62,7 @@ export function RosterPage() {
       if (outOfRange) { setError('Fuera del rango de la categoría'); return; }
       if (r.exists && r.athleteId && !r.inThisClub && divisionId) {
         athletesApi.addToRoster(clubId!, r.athleteId, { divisionId, joinedOn: new Date().toISOString().slice(0, 10) })
-          .then(() => { qc.invalidateQueries({ queryKey: ['athletes', clubId, divisionId] }); setDoc(''); })
+          .then(() => { qc.invalidateQueries({ queryKey: ['athletes', clubId, divisionId] }); setDoc(''); setWizardOpen(false); setStep(1); })
           .catch((e: any) => setError(e?.data?.error?.message ?? 'Error'));
       } else if (r.exists) setError(r.inThisClub ? 'Ya está en este club' : 'Atleta existente');
       else { setError(null); setStep(isMinor ? 2 : 3); }
@@ -71,6 +77,14 @@ export function RosterPage() {
   const update = useMutation({
     mutationFn: async (body: any) => { const r = await athletesApi.update(clubId!, editId!, body); if (editRid) await athletesApi.updateRoster(clubId!, editRid, { jerseyNumber: editJersey ? Number(editJersey) : null }); return r; },
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['athletes', clubId, divisionId] }); setEditId(null); setError(null); },
+    onError: (e: any) => setError(e?.data?.error?.message ?? 'Error'),
+  });
+
+  const setJerseyMutation = useMutation({
+    mutationFn: async ({ rid, jersey }: { rid: string; jersey: number | null }) => {
+      await athletesApi.updateRoster(clubId!, rid, { jerseyNumber: jersey });
+    },
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['athletes', clubId, divisionId] }); setJerseyOpen(false); setError(null); },
     onError: (e: any) => setError(e?.data?.error?.message ?? 'Error'),
   });
 
@@ -104,8 +118,22 @@ export function RosterPage() {
           <div className="space-y-3">
             {q.isLoading && <div className="text-muted">Cargando...</div>}
             {q.error && <ErrorState message={(q.error as any)?.message} onRetry={() => q.refetch()} />}
+            <Input placeholder="Buscar por nombre, CI o dorsal..." value={search} onChange={(e) => setSearch(e.target.value)} />
+            {(q.data ?? []).filter((a) => {
+              const t = search.trim().toLowerCase();
+              if (!t) return true;
+              return `${a.firstName} ${a.lastName}`.toLowerCase().includes(t)
+                || a.documentNumber?.toLowerCase().includes(t)
+                || a.rosterEntry?.jerseyNumber?.toString().includes(t);
+            }).length === 0 && search.trim() && <EmptyState title="Sin resultados" description="No hay atletas que coincidan con la búsqueda." />}
             {q.data?.length === 0 && <EmptyState title="Sin atletas" description="Agrega el primer atleta." />}
-            {q.data?.map((a) => (
+            {(q.data ?? []).filter((a) => {
+              const t = search.trim().toLowerCase();
+              if (!t) return true;
+              return `${a.firstName} ${a.lastName}`.toLowerCase().includes(t)
+                || a.documentNumber?.toLowerCase().includes(t)
+                || a.rosterEntry?.jerseyNumber?.toString().includes(t);
+            }).map((a) => (
               <Card key={a.id}><CardContent className="p-3 flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 min-w-0">
                   <AvatarName firstName={a.firstName} lastName={a.lastName} avatarUrl={a.avatarUrl} size={32} />
@@ -116,15 +144,21 @@ export function RosterPage() {
                 </div>
               </div>
               <div className="flex items-center gap-2 shrink-0">
-                <Badge>#{a.rosterEntry?.jerseyNumber ?? '-'}</Badge>
+                {a.rosterEntry?.id ? (
+                  <button aria-label="Cambiar dorsal" className="text-primary hover:opacity-80" onClick={() => { setJerseyRid(a.rosterEntry.id); setJerseyAthleteId(a.id); setJerseyValue(a.rosterEntry.jerseyNumber?.toString() ?? ''); setJerseyOpen(true); setError(null); }}>
+                    <Badge>#{a.rosterEntry?.jerseyNumber ?? '-'}</Badge>
+                  </button>
+                ) : (
+                  <Badge>#{a.rosterEntry?.jerseyNumber ?? '-'}</Badge>
+                )}
                 <button className="text-primary hover:opacity-80" aria-label="Editar" onClick={() => startEdit(a)}><Pencil className="h-5 w-5" /></button>
               </div>
               </CardContent></Card>
             ))}
-          {division && (allQ.data ?? []).some((a: any) => a.rosterEntry?.divisionId !== divisionId && (!division.birthYearFrom || Number(a.birthDate.slice(0, 4)) >= division.birthYearFrom) && (!division.birthYearTo || Number(a.birthDate.slice(0, 4)) <= division.birthYearTo) && (division.branch === 'mixed' || division.branch === a.sex)) && (
+          {division && (allQ.data ?? []).some((a: any) => a.rosterEntry?.divisionId !== divisionId && !a.rosterEntry?.id && (!division.birthYearFrom || Number(a.birthDate.slice(0, 4)) >= division.birthYearFrom) && (!division.birthYearTo || Number(a.birthDate.slice(0, 4)) <= division.birthYearTo) && (division.branch === 'mixed' || division.branch === a.sex)) && (
             <Card><CardContent className="p-4 space-y-2">
               <h3 className="font-semibold">Elegibles por edad (otras divisiones)</h3>
-              {(allQ.data ?? []).filter((a: any) => a.rosterEntry?.divisionId !== divisionId && (!division.birthYearFrom || Number(a.birthDate.slice(0, 4)) >= division.birthYearFrom) && (!division.birthYearTo || Number(a.birthDate.slice(0, 4)) <= division.birthYearTo) && (division.branch === 'mixed' || division.branch === a.sex)).map((a: any) => (
+              {(allQ.data ?? []).filter((a: any) => a.rosterEntry?.divisionId !== divisionId && !a.rosterEntry?.id && (!division.birthYearFrom || Number(a.birthDate.slice(0, 4)) >= division.birthYearFrom) && (!division.birthYearTo || Number(a.birthDate.slice(0, 4)) <= division.birthYearTo) && (division.branch === 'mixed' || division.branch === a.sex)).map((a: any) => (
                 <div key={a.id} className="flex items-center justify-between gap-2 text-sm border-b border-border py-1">
                   <span className="truncate">{a.firstName} {a.lastName} · {a.birthDate}</span>
                   <Button size="sm" variant="outline" disabled={addExisting.isPending} onClick={() => addExisting.mutate(a.id)}>Agregar</Button>
@@ -135,64 +169,105 @@ export function RosterPage() {
           </div>
 
           <Card><CardContent className="p-4 space-y-3">
-            <div className="flex gap-2 text-sm">
-              {[1, 2, 3].map((s) => <span key={s} className={step === s ? 'font-bold text-primary' : 'text-muted'}>Paso {s}</span>)}
-              <span className="ml-auto text-xs text-muted">{division?.name}{minDate || maxDate ? ` · ${division?.birthYearFrom ?? '?'}-${division?.birthYearTo ?? currentYear}` : ''}</span>
+            <Button className="w-full" onClick={() => { setWizardOpen(true); setError(null); }}>Agregar jugador a la plantilla</Button>
+            <div className="text-xs text-muted">{division?.name}{minDate || maxDate ? ` · ${division?.birthYearFrom ?? '?'}-${division?.birthYearTo ?? currentYear}` : ''}</div>
+          </CardContent></Card>
+        </div>
+      )}
+
+      <Dialog open={wizardOpen} onOpenChange={(o) => { if (!o) setWizardOpen(false); }}>
+        <DialogContent>
+          <DialogHeader title="Agregar jugador a la plantilla" />
+          <div className="flex gap-2 text-sm mb-2">
+            {[1, 2, 3].map((s) => <span key={s} className={step === s ? 'font-bold text-primary' : 'text-muted'}>Paso {s}</span>)}
+          </div>
+          {error && <div className="text-sm text-danger mb-2">{error}</div>}
+
+          {step === 1 && (
+            <div className="space-y-3">
+              <div className="space-y-1"><Label>Documento</Label><Input value={doc} onChange={(e) => setDoc(e.target.value)} /></div>
+              <div className="space-y-1"><Label>Email (cuenta Google)</Label><Input value={email} onChange={(e) => setEmail(e.target.value)} placeholder="athlete@gmail.com" /></div>
+              <div className="space-y-1"><Label>Nombre</Label><Input value={firstName} onChange={(e) => setFirstName(e.target.value)} /></div>
+              <div className="space-y-1"><Label>Apellido</Label><Input value={lastName} onChange={(e) => setLastName(e.target.value)} /></div>
+              <div className="space-y-1"><Label>Nacimiento</Label><Input type="date" min={minDate} max={maxDate} value={birth} onChange={(e) => setBirth(e.target.value)} />
+                {(minDate || maxDate) && <div className="text-xs text-muted">Rango: {minDate ?? '...'} a {maxDate}{birth ? ` · edad ${ageOn(birth)}` : ''}</div>}
+                {outOfRange && <div className="text-xs text-danger">El atleta no pertenece a esta categoría.</div>}
+              </div>
+              <div className="space-y-1"><Label>Sexo</Label>
+                <select className="h-11 w-full rounded-sm border border-border bg-white px-2" value={sex} onChange={(e) => setSex(e.target.value)}>
+                  <option value="male">Masculino</option><option value="female">Femenino</option>
+                </select>
+              </div>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <Button className="flex-1" disabled={!doc || outOfRange} onClick={() => lookup.mutate()}>Buscar por documento</Button>
+                <Button variant="ghost" onClick={() => setWizardOpen(false)}>Cerrar</Button>
+              </div>
             </div>
-            {error && <div className="text-sm text-danger">{error}</div>}
+          )}
 
-            {step === 1 && (
-              <div className="space-y-3">
-<div className="space-y-1"><Label>Documento</Label><Input value={doc} onChange={(e) => setDoc(e.target.value)} /></div>
-            <div className="space-y-1"><Label>Dorsal</Label><Input value={editJersey} onChange={(e) => setEditJersey(e.target.value)} /></div>
-                <div className="space-y-1"><Label>Email (cuenta Google)</Label><Input value={email} onChange={(e) => setEmail(e.target.value)} placeholder="athlete@gmail.com" /></div>
-                <div className="space-y-1"><Label>Nombre</Label><Input value={firstName} onChange={(e) => setFirstName(e.target.value)} /></div>
-                <div className="space-y-1"><Label>Apellido</Label><Input value={lastName} onChange={(e) => setLastName(e.target.value)} /></div>
-                <div className="space-y-1"><Label>Nacimiento</Label><Input type="date" min={minDate} max={maxDate} value={birth} onChange={(e) => setBirth(e.target.value)} />
-                  {(minDate || maxDate) && <div className="text-xs text-muted">Rango: {minDate ?? '...'} a {maxDate}{birth ? ` · edad ${ageOn(birth)}` : ''}</div>}
-                  {outOfRange && <div className="text-xs text-danger">El atleta no pertenece a esta categoría.</div>}
-                </div>
-                <div className="space-y-1"><Label>Sexo</Label>
-                  <select className="h-11 w-full rounded-sm border border-border bg-white px-2" value={sex} onChange={(e) => setSex(e.target.value)}>
-                    <option value="male">Masculino</option><option value="female">Femenino</option>
-                  </select>
-                </div>
-                <Button className="w-full" disabled={!doc || outOfRange} onClick={() => lookup.mutate()}>Buscar por documento</Button>
+          {step === 2 && isMinor && (
+            <div className="space-y-3">
+              <div className="text-sm text-muted">El atleta es menor de 18 → tutor obligatorio.</div>
+              <div className="space-y-1"><Label>Nombre del tutor</Label><Input value={guardian} onChange={(e) => setGuardian(e.target.value)} /></div>
+              <div className="space-y-1"><Label>Teléfono</Label><Input value={guardianPhone} onChange={(e) => setGuardianPhone(e.target.value)} /></div>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <Button className="flex-1" disabled={!guardian || !guardianPhone} onClick={() => setStep(3)}>Continuar</Button>
+                <Button variant="ghost" onClick={() => setStep(1)}>Atrás</Button>
               </div>
-            )}
+            </div>
+          )}
 
-            {step === 2 && isMinor && (
-              <div className="space-y-3">
-                <div className="text-sm text-muted">El atleta es menor de 18 → tutor obligatorio.</div>
-                <div className="space-y-1"><Label>Nombre del tutor</Label><Input value={guardian} onChange={(e) => setGuardian(e.target.value)} /></div>
-                <div className="space-y-1"><Label>Teléfono</Label><Input value={guardianPhone} onChange={(e) => setGuardianPhone(e.target.value)} /></div>
-                <div className="flex flex-col sm:flex-row gap-2">
-                  <Button className="flex-1" disabled={!guardian || !guardianPhone} onClick={() => setStep(3)}>Continuar</Button>
-                  <Button variant="ghost" onClick={() => setStep(1)}>Atrás</Button>
-                </div>
-              </div>
-            )}
-
-            {step === 3 && (
-              <div className="space-y-3">
-                <div className="space-y-1"><Label>Dorsal</Label><Input value={jersey} onChange={(e) => setJersey(e.target.value)} /></div>
-                <Button className="w-full" disabled={create.isPending || outOfRange}
+          {step === 3 && (
+            <div className="space-y-3">
+              <div className="space-y-1"><Label>Dorsal</Label><Input value={jersey} onChange={(e) => setJersey(e.target.value)} /></div>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <Button className="flex-1" disabled={create.isPending || outOfRange}
                   onClick={() => create.mutate({
                     firstName, lastName, documentType: 'CI', documentNumber: doc, birthDate: birth, sex, email: email || undefined,
                     guardians: isMinor && guardian ? [{ fullName: guardian, relationship: 'tutor', phone: guardianPhone, isPrimary: true }] : [],
                     roster: { divisionId, joinedOn: new Date().toISOString().slice(0, 10), jerseyNumber: jersey ? Number(jersey) : undefined },
-                  })}>
+                  }, { onSuccess: () => setWizardOpen(false) })}>
                   {create.isPending ? 'Guardando...' : 'Inscribir atleta'}
                 </Button>
-                <div className="flex flex-col sm:flex-row gap-2">
-                  <Button variant="ghost" className="flex-1" onClick={() => setStep(isMinor ? 2 : 1)}>Atrás</Button>
-                  <Button variant="ghost" onClick={() => lookup.mutate()}>Volver a buscar</Button>
-                </div>
+                <Button variant="ghost" onClick={() => setStep(isMinor ? 2 : 1)}>Atrás</Button>
               </div>
-            )}
-          </CardContent></Card>
-        </div>
-      )}
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={jerseyOpen} onOpenChange={(o) => { if (!o) setJerseyOpen(false); }}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader title={`Elegir dorsal`} />
+          <div className="grid grid-cols-10 gap-1.5 max-h-[60vh] overflow-y-auto">
+            {Array.from({ length: 99 }, (_, i) => i + 1).map((n) => {
+              const used = (q.data ?? []).some((a: any) => a.rosterEntry?.id && a.rosterEntry.id !== jerseyRid && a.rosterEntry.jerseyNumber === n);
+              const selected = jerseyValue === String(n);
+              return (
+                <button
+                  key={n}
+                  disabled={used || setJerseyMutation.isPending}
+                  onClick={() => setJerseyValue(String(n))}
+                  className={
+                    'h-8 w-8 rounded-full text-xs flex items-center justify-center border ' +
+                    (used ? 'bg-muted text-muted cursor-not-allowed border-border opacity-50'
+                      : selected ? 'bg-primary text-primary-foreground border-primary'
+                      : 'bg-white text-foreground border-border hover:border-primary')
+                  }
+                >{n}</button>
+              );
+            })}
+          </div>
+          {error && <div className="text-sm text-danger mt-2">{error}</div>}
+          <div className="flex flex-col sm:flex-row gap-2 mt-3">
+            <Button className="flex-1" disabled={!jerseyValue || setJerseyMutation.isPending}
+              onClick={() => jerseyRid && setJerseyMutation.mutate({ rid: jerseyRid, jersey: Number(jerseyValue) })}>
+              {setJerseyMutation.isPending ? 'Guardando...' : 'Guardar dorsal'}
+            </Button>
+            <Button variant="ghost" onClick={() => setJerseyOpen(false)}>Cancelar</Button>
+          </div>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={!!editId} onOpenChange={(o) => { if (!o) setEditId(null); }}>
         <DialogContent>

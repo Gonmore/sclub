@@ -249,3 +249,11 @@
 - **Flujo**: Google (purpose `athlete_register`, mig 0014) → si el email ya existe en athletes, enlaza; si no, crea con datos Google + formulario (doc, nacimiento, sexo).
 - **Backend**: `GET /public/athlete/register`, `handleAthleteRegisterCallback`, `POST /public/athlete/register/complete`.
 - **Frontend**: `AthleteRegisterStart`, `AthleteRegisterForm`, link en ClubsPage.
+
+## 2026-12-04 · Plantilla — modal de dorsal, elegibles, alta en modal y buscador
+- **Dorsal editable**: badge `#n` clicable abre modal con círculos 1–99 (grid 10 col, scroll); dorsales usados por otros atletas de la división salen deshabilitados/atenuados; guarda vía `PATCH /roster-entries/:rid` (`setJerseyMutation`).
+- **Elegibles por edad**: filtro `!a.rosterEntry?.id` → un jugador ya inscrito en esta división desaparece de la lista y ya no muestra "Agregar".
+- **Alta 3 pasos → modal**: inputs + "Buscar por documento" movidos a modal abierto con "Agregar jugador a la plantilla"; panel derecho solo con ese botón + resumen de categoría; modal cierra al crear/inscribir.
+- **Buscador**: `Input` sobre el listado filtra por nombre, CI o dorsal.
+- **Archivos**: `frontend/src/features/roster/RosterPage.tsx`.
+- **Verificación**: frontend typecheck + build verdes.
