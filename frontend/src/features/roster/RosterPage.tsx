@@ -145,7 +145,10 @@ export function RosterPage() {
 <div className="min-w-0">
                   <div className="font-semibold truncate">{a.firstName} {a.lastName}</div>
                   <div className="text-xs text-muted truncate">CI {a.documentNumber}{a.email ? ` · ${a.email}` : ''}</div>
-                  {a.googleSub && <Badge className="mt-0.5 px-1.5 py-0 text-[10px] bg-success text-white">Registrado</Badge>}
+                  <div className="mt-0.5 flex items-center gap-1">
+                    <Badge className="px-1.5 py-0 text-[10px] bg-muted text-foreground">{a.age ?? ageOn(a.birthDate)} años</Badge>
+                    {a.googleSub && <Badge className="px-1.5 py-0 text-[10px] bg-success text-white">Registrado</Badge>}
+                  </div>
                 </div>
               </div>
               <div className="flex items-center gap-2 shrink-0">
