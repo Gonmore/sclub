@@ -147,7 +147,7 @@ export const financeRoutes: FastifyPluginAsync = async (app) => {
   app.post('/:clubId/finance/fee-charges/:id/payments', { preHandler: [authenticate, clubContext, requireModule('finance'), requirePermission('finance.write')] }, async (req, reply) => {
     const ctx = req.ctx!;
     const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
-    const body = z.object({ amount: z.string(), method: z.enum(['cash', 'bank_transfer', 'qr', 'card', 'other']), paidAt: z.string(), reference: z.string().optional(), receiptNumber: z.string().optional() }).parse(req.body);
+    const body = z.object({ amount: z.string(), method: z.enum(['cash', 'bank_transfer', 'qr', 'card', 'check', 'other']), paidAt: z.string(), reference: z.string().optional(), receiptNumber: z.string().optional(), attachmentFileId: z.string().uuid().optional() }).parse(req.body);
     const result = await db.transaction(async (tx) => {
       const [charge] = await tx.select().from(feeCharges).where(and(eq(feeCharges.id, id), eq(feeCharges.clubId, ctx.clubId))).for('update');
       if (!charge) throw new AppError('NOT_FOUND', 404, 'Charge not found');
@@ -156,12 +156,84 @@ export const financeRoutes: FastifyPluginAsync = async (app) => {
       const payCents = toCents(body.amount);
       if (payCents <= 0) throw new AppError('VALIDATION_ERROR', 422, 'Amount must be > 0');
       if (payCents > pendingCents) throw new AppError('OVERPAYMENT', 409, 'Overpayment', { pending: fromCents(pendingCents) });
-      const [payment] = await tx.insert(feePayments).values({ tenantId: ctx.tenantId, chargeId: id, amount: body.amount, method: body.method, paidAt: new Date(body.paidAt), reference: body.reference ?? null, receiptNumber: body.receiptNumber ?? null, receivedBy: req.authUser!.id }).returning();
+      const [payment] = await tx.insert(feePayments).values({ tenantId: ctx.tenantId, chargeId: id, amount: body.amount, method: body.method, paidAt: new Date(body.paidAt), reference: body.reference ?? null, receiptNumber: body.receiptNumber ?? null, receivedBy: req.authUser!.id, attachmentFileId: body.attachmentFileId ?? null }).returning();
       const newPaid = fromCents(toCents(charge.amountPaid ?? 0) + payCents);
       const status = toCents(newPaid) >= toCents(charge.amountDue ?? 0) ? 'paid' : 'partial';
       const [updated] = await tx.update(feeCharges).set({ amountPaid: newPaid, status, updatedAt: new Date() }).where(eq(feeCharges.id, id)).returning();
       await ledgerRecord({ tenantId: ctx.tenantId, clubId: ctx.clubId, divisionId: charge.divisionId, direction: 'income', categoryCode: 'fees', amount: body.amount, currency: (await tx.query.tenants.findFirst({ where: eq(tenants.id, ctx.tenantId) }))!.currency, occurredOn: body.paidAt.slice(0, 10), description: `Pago cuota ${charge.period}`, sourceType: 'fee_payment', sourceId: payment.id, createdBy: req.authUser!.id }, tx);
       return { payment, charge: updated };
+    });
+    return reply.status(201).send(result);
+  });
+
+  // Dues summary per division for a period
+  app.get('/:clubId/finance/dues/summary', { preHandler: [authenticate, clubContext, requireModule('finance'), requirePermission('finance.read')] }, async (req) => {
+    const ctx = req.ctx!;
+    const q = z.object({ period: z.string() }).parse(req.query);
+    const divs = await db.select().from(divisions).where(and(eq(divisions.clubId, ctx.clubId), eq(divisions.isPaid, true)));
+    const out: any[] = [];
+    for (const d of divs) {
+      const entries = await db.select().from(rosterEntries).where(and(eq(rosterEntries.clubId, ctx.clubId), eq(rosterEntries.divisionId, d.id), eq(rosterEntries.isBillingPrimary, true), isNull(rosterEntries.leftOn)));
+      const charges = await db.select().from(feeCharges).where(and(eq(feeCharges.clubId, ctx.clubId), eq(feeCharges.divisionId, d.id), eq(feeCharges.period, q.period)));
+      const total = entries.length;
+      const paid = charges.filter((c) => c.status === 'paid').length;
+      const waived = charges.filter((c) => c.status === 'waived').length;
+      const withDebt = charges.filter((c) => c.status === 'pending' || c.status === 'partial').length;
+      const expected = charges.reduce((s, c) => s + toCents(c.amountDue ?? 0), 0);
+      const collected = charges.reduce((s, c) => s + toCents(c.amountPaid ?? 0), 0);
+      out.push({ divisionId: d.id, divisionName: d.name, monthlyFee: d.monthlyFee, totalPlayers: total, paid, waived, withDebt, expected: fromCents(expected), collected: fromCents(collected) });
+    }
+    return out;
+  });
+
+  // Per-athlete dues list for a division, ordered by months owed desc
+  app.get('/:clubId/finance/dues', { preHandler: [authenticate, clubContext, requireModule('finance'), requirePermission('finance.read')] }, async (req) => {
+    const ctx = req.ctx!;
+    const q = z.object({ divisionId: z.string().uuid(), period: z.string().optional() }).parse(req.query);
+    const entries = await db.select().from(rosterEntries).where(and(eq(rosterEntries.clubId, ctx.clubId), eq(rosterEntries.divisionId, q.divisionId), eq(rosterEntries.isBillingPrimary, true), isNull(rosterEntries.leftOn)));
+    const athleteIds = entries.map((e) => e.athleteId);
+    if (!athleteIds.length) return [];
+    const charges = await db.select().from(feeCharges).where(and(eq(feeCharges.clubId, ctx.clubId), eq(feeCharges.divisionId, q.divisionId), inArray(feeCharges.athleteId, athleteIds)));
+    const athleteRows = await db.select({ id: athletes.id, firstName: athletes.firstName, lastName: athletes.lastName, documentNumber: athletes.documentNumber }).from(athletes).where(inArray(athletes.id, athleteIds));
+    const nameMap = new Map(athleteRows.map((a) => [a.id, `${a.firstName} ${a.lastName}`]));
+    const docMap = new Map(athleteRows.map((a) => [a.id, a.documentNumber]));
+    const byAthlete = new Map<string, any[]>();
+    for (const c of charges) {
+      if (q.period && c.period > q.period) continue;
+      if (!byAthlete.has(c.athleteId)) byAthlete.set(c.athleteId, []);
+      byAthlete.get(c.athleteId)!.push(c);
+    }
+    const out = athleteIds.map((aid) => {
+      const list = (byAthlete.get(aid) ?? []).sort((a, b) => a.period.localeCompare(b.period));
+      const owed = list.filter((c) => c.status === 'pending' || c.status === 'partial');
+      const monthsOwed = owed.length;
+      const amountOwed = owed.reduce((s, c) => s + (toCents(c.amountDue ?? 0) - toCents(c.amountPaid ?? 0)), 0);
+      return { athleteId: aid, athleteName: nameMap.get(aid) ?? aid, documentNumber: docMap.get(aid) ?? null, monthsOwed, amountOwed: fromCents(amountOwed), charges: list.map((c) => ({ id: c.id, period: c.period, amountDue: c.amountDue, amountPaid: c.amountPaid, dueDate: c.dueDate, status: c.status })) };
+    }).sort((a, b) => b.monthsOwed - a.monthsOwed || a.athleteName.localeCompare(b.athleteName));
+    return out;
+  });
+
+  // Pay multiple months for one athlete (oldest first)
+  app.post('/:clubId/finance/dues/:athleteId/pay', { preHandler: [authenticate, clubContext, requireModule('finance'), requirePermission('finance.write')] }, async (req, reply) => {
+    const ctx = req.ctx!;
+    const { athleteId } = z.object({ athleteId: z.string().uuid() }).parse(req.params);
+    const body = z.object({ months: z.number().int().min(1), method: z.enum(['cash', 'bank_transfer', 'qr', 'card', 'check', 'other']), paidAt: z.string(), reference: z.string().optional(), attachmentFileId: z.string().uuid().optional() }).parse(req.body);
+    const result = await db.transaction(async (tx) => {
+      const owed = await tx.select().from(feeCharges).where(and(eq(feeCharges.clubId, ctx.clubId), eq(feeCharges.athleteId, athleteId), sql`${feeCharges.status} in ('pending','partial')`)).orderBy(feeCharges.period);
+      const target = owed.slice(0, body.months);
+      if (!target.length) throw new AppError('NO_DUES', 409, 'No pending dues');
+      const currency = (await tx.query.tenants.findFirst({ where: eq(tenants.id, ctx.tenantId) }))!.currency;
+      const payments: any[] = [];
+      for (const c of target) {
+        const due = toCents(c.amountDue ?? 0) - toCents(c.amountPaid ?? 0);
+        if (due <= 0) continue;
+        const amount = fromCents(due);
+        const [payment] = await tx.insert(feePayments).values({ tenantId: ctx.tenantId, chargeId: c.id, amount, method: body.method, paidAt: new Date(body.paidAt), reference: body.reference ?? null, receivedBy: req.authUser!.id, attachmentFileId: body.attachmentFileId ?? null }).returning();
+        await tx.update(feeCharges).set({ amountPaid: fromCents(toCents(c.amountPaid ?? 0) + due), status: 'paid', updatedAt: new Date() }).where(eq(feeCharges.id, c.id));
+        await ledgerRecord({ tenantId: ctx.tenantId, clubId: ctx.clubId, divisionId: c.divisionId, direction: 'income', categoryCode: 'fees', amount, currency, occurredOn: body.paidAt.slice(0, 10), description: `Pago cuota ${c.period}`, sourceType: 'fee_payment', sourceId: payment.id, createdBy: req.authUser!.id }, tx);
+        payments.push(payment);
+      }
+      return { paid: payments.length };
     });
     return reply.status(201).send(result);
   });
@@ -228,6 +300,39 @@ export const financeRoutes: FastifyPluginAsync = async (app) => {
     return reply.status(201).send(c);
   });
 
+  app.patch('/:clubId/finance/salary-contracts/:cid', { preHandler: [authenticate, clubContext, requireModule('finance'), requirePermission('finance.write')] }, async (req) => {
+    const ctx = req.ctx!;
+    const { cid } = z.object({ cid: z.string().uuid() }).parse(req.params);
+    const body = z.object({ amount: z.string().optional(), payDay: z.number().int().min(1).max(28).optional(), status: z.enum(['active', 'suspended', 'ended']).optional(), validTo: z.string().nullable().optional(), notes: z.string().nullable().optional() }).parse(req.body);
+    const [u] = await db.update(salaryContracts).set({ ...body, updatedAt: new Date() }).where(and(eq(salaryContracts.id, cid), eq(salaryContracts.clubId, ctx.clubId))).returning();
+    if (!u) throw new AppError('NOT_FOUND', 404, 'Contract not found');
+    return u;
+  });
+
+  app.delete('/:clubId/finance/salary-contracts/:cid', { preHandler: [authenticate, clubContext, requireModule('finance'), requirePermission('finance.write')] }, async (req) => {
+    const ctx = req.ctx!;
+    const { cid } = z.object({ cid: z.string().uuid() }).parse(req.params);
+    const [u] = await db.update(salaryContracts).set({ status: 'ended', updatedAt: new Date() }).where(and(eq(salaryContracts.id, cid), eq(salaryContracts.clubId, ctx.clubId))).returning();
+    if (!u) throw new AppError('NOT_FOUND', 404, 'Contract not found');
+    return { ok: true };
+  });
+
+  // Salary roster for a division: all athletes + whether they have an active contract
+  app.get('/:clubId/finance/salary-roster', { preHandler: [authenticate, clubContext, requireModule('finance'), requirePermission('finance.read')] }, async (req) => {
+    const ctx = req.ctx!;
+    const q = z.object({ divisionId: z.string().uuid() }).parse(req.query);
+    const entries = await db.select().from(rosterEntries).where(and(eq(rosterEntries.clubId, ctx.clubId), eq(rosterEntries.divisionId, q.divisionId), isNull(rosterEntries.leftOn)));
+    const athleteIds = [...new Set(entries.map((e) => e.athleteId))];
+    if (!athleteIds.length) return [];
+    const athleteRows = await db.select({ id: athletes.id, firstName: athletes.firstName, lastName: athletes.lastName, documentNumber: athletes.documentNumber }).from(athletes).where(inArray(athletes.id, athleteIds));
+    const contracts = await db.select().from(salaryContracts).where(and(eq(salaryContracts.clubId, ctx.clubId), eq(salaryContracts.status, 'active'), inArray(salaryContracts.athleteId, athleteIds)));
+    const contractMap = new Map(contracts.map((c) => [c.athleteId, c]));
+    return athleteRows.map((a) => {
+      const c = contractMap.get(a.id);
+      return { athleteId: a.id, athleteName: `${a.firstName} ${a.lastName}`, documentNumber: a.documentNumber, hasSalary: !!c, contractId: c?.id ?? null, amount: c?.amount ?? null, payDay: c?.payDay ?? null };
+    });
+  });
+
   app.get('/:clubId/finance/salary-payables', { preHandler: [authenticate, clubContext, requireModule('finance'), requirePermission('finance.read')] }, async (req) => {
     return db.select().from(salaryPayables).where(eq(salaryPayables.tenantId, req.ctx!.tenantId));
   });
@@ -241,7 +346,7 @@ export const financeRoutes: FastifyPluginAsync = async (app) => {
   app.post('/:clubId/finance/salary-payables/:pid/payments', { preHandler: [authenticate, clubContext, requireModule('finance'), requirePermission('finance.write')] }, async (req, reply) => {
     const ctx = req.ctx!;
     const { pid } = z.object({ pid: z.string().uuid() }).parse(req.params);
-    const body = z.object({ amount: z.string(), method: z.enum(['cash', 'bank_transfer', 'qr', 'card', 'other']), paidAt: z.string() }).parse(req.body);
+    const body = z.object({ amount: z.string(), method: z.enum(['cash', 'bank_transfer', 'qr', 'card', 'check', 'other']), paidAt: z.string(), reference: z.string().optional(), attachmentFileId: z.string().uuid().optional() }).parse(req.body);
     const result = await db.transaction(async (tx) => {
       const [p] = await tx.select().from(salaryPayables).where(and(eq(salaryPayables.id, pid), eq(salaryPayables.tenantId, ctx.tenantId))).for('update');
       if (!p) throw new AppError('NOT_FOUND', 404, 'Payable not found');
@@ -250,7 +355,7 @@ export const financeRoutes: FastifyPluginAsync = async (app) => {
       const pay = toCents(body.amount);
       if (pay <= 0) throw new AppError('VALIDATION_ERROR', 422, 'Amount must be > 0');
       if (pay > pending) throw new AppError('OVERPAYMENT', 409, 'Overpayment', { pending: fromCents(pending) });
-      const [payRow] = await tx.insert(salaryPayments).values({ tenantId: ctx.tenantId, payableId: pid, amount: body.amount, method: body.method, paidAt: new Date(body.paidAt), paidBy: req.authUser!.id }).returning();
+      const [payRow] = await tx.insert(salaryPayments).values({ tenantId: ctx.tenantId, payableId: pid, amount: body.amount, method: body.method, paidAt: new Date(body.paidAt), reference: body.reference ?? null, paidBy: req.authUser!.id, attachmentFileId: body.attachmentFileId ?? null }).returning();
       const newPaid = fromCents(toCents(p.amountPaid) + pay);
       const status = toCents(newPaid) >= toCents(p.amountDue) ? 'paid' : 'partial';
       const [u] = await tx.update(salaryPayables).set({ amountPaid: newPaid, status, updatedAt: new Date() }).where(eq(salaryPayables.id, pid)).returning();

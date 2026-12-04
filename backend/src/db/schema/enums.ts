@@ -39,7 +39,7 @@ export const financeDirectionEnum = pgEnum('finance_direction', ['income', 'expe
 export const financeSourceTypeEnum = pgEnum('finance_source_type', ['manual', 'fee_payment', 'salary_payment',
   'inventory_lot', 'sponsorship', 'transfer']);
 export const chargeStatusEnum = pgEnum('charge_status', ['pending', 'partial', 'paid', 'waived', 'cancelled']);
-export const paymentMethodEnum = pgEnum('payment_method', ['cash', 'bank_transfer', 'qr', 'card', 'other']);
+export const paymentMethodEnum = pgEnum('payment_method', ['cash', 'bank_transfer', 'qr', 'card', 'check', 'other']);
 export const financeExceptionTypeEnum = pgEnum('finance_exception_type', ['scholarship', 'salary', 'mixed']);
 export const payeeTypeEnum = pgEnum('payee_type', ['athlete', 'staff']);
 export const contractStatusEnum = pgEnum('contract_status', ['active', 'suspended', 'ended']);

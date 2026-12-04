@@ -288,3 +288,11 @@
 - **Archivos**: mig 0015, `clubs.ts` schema, `clubs.routes.ts`, `me.routes.ts`, `finance.routes.ts`, `finance.ts`, `me.ts`, `clubs.ts`(api), `DivisionsPage.tsx`, `FinancePage.tsx`.
 - **Pendiente**: contrato de sueldo UI (API lista), recordatorios, reporte "Divisiones inferiores".
 - **Verificación**: mig 0015 aplicada; backend+frontend typecheck/build verdes.
+
+## 2026-12-04 · Finanzas — cobros por categoría + sueldos por división (mig 0016)
+- **Mig 0016**: `payment_method` añade `check`; `attachment_file_id` en `fee_payments`/`salary_payments`.
+- **Cobros**: `GET /finance/dues/summary?period` (por división de paga: total, al día, con deuda, esperado/recaudado); `GET /finance/dues?divisionId` (jugadores ordenados por meses adeudados); `POST /finance/dues/:athleteId/pay` (paga N meses, más antiguos primero, con método y comprobante). UI: tarjetas de categoría → lista de jugadores → modal multi-mes.
+- **Sueldos**: `GET /finance/salary-roster?divisionId` (todos los jugadores + si tienen contrato); `PATCH/DELETE salary-contracts`; pago con `check`+comprobante. UI: divisiones mayor/reserva → roster con `$` en círculo verde + editar (crear/actualizar/eliminar contrato) + pagar.
+- **Métodos de pago**: efectivo, transferencia, QR, cheque, tarjeta, otro; comprobante imagen/PDF para no-efectivo.
+- **Archivos**: mig 0016, `enums.ts`, `finance.ts`(schema), `finance.routes.ts`, `finance.ts`(api), `FinancePage.tsx`.
+- **Verificación**: mig 0016 aplicada; backend+frontend typecheck/build verdes.
