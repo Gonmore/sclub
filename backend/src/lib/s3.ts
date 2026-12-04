@@ -1,4 +1,4 @@
-import { GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { CreateBucketCommand, GetObjectCommand, HeadBucketCommand, HeadObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { env } from '../config/env.js';
 
@@ -27,7 +27,13 @@ export function s3Signing(): S3Client {
   return signing;
 }
 
+export async function ensureBucket(bucket: string) {
+  try { await s3Internal().send(new HeadBucketCommand({ Bucket: bucket })); }
+  catch { await s3Internal().send(new CreateBucketCommand({ Bucket: bucket })); }
+}
+
 export async function presignPut(bucket: string, key: string, mimeType: string, expiresIn = env.S3_PRESIGN_TTL_SECONDS) {
+  await ensureBucket(bucket);
   const cmd = new PutObjectCommand({ Bucket: bucket, Key: key, ContentType: mimeType });
   return getSignedUrl(s3Signing(), cmd, { expiresIn });
 }

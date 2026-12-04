@@ -5,8 +5,8 @@ export default {
   theme: {
     extend: {
 colors: {
-        primary: { DEFAULT: 'rgb(var(--c-primary) / <alpha-value>)', hover: 'rgb(var(--c-primary-dark) / <alpha-value>)', foreground: '#FFFFFF' },
-        secondary: { DEFAULT: 'rgb(var(--c-secondary) / <alpha-value>)', foreground: '#FFFFFF' },
+        primary: { DEFAULT: 'rgb(var(--c-primary) / <alpha-value>)', hover: 'rgb(var(--c-primary-dark) / <alpha-value>)', foreground: 'rgb(var(--c-primary-fg) / <alpha-value>)' },
+        secondary: { DEFAULT: 'rgb(var(--c-secondary) / <alpha-value>)', foreground: 'rgb(var(--c-secondary-fg) / <alpha-value>)' },
         accent: { DEFAULT: 'rgb(var(--c-accent) / <alpha-value>)', foreground: '#0F172A' },
         background: '#F8FAFC',
         surface: '#FFFFFF',

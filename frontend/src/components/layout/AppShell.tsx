@@ -1,4 +1,4 @@
-﻿import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { Building2, Home, LogOut, Menu, Users, UserCog, ClipboardList, Trophy, Package, BarChart3, CalendarCheck, Wallet, HeartPulse } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
@@ -36,21 +36,21 @@ export function AppShell() {
 
   return (
     <div className="min-h-screen bg-background text-text lg:grid lg:grid-cols-[260px_1fr]">
-      <aside className={`fixed inset-y-0 left-0 z-40 w-64 bg-secondary text-white transform transition-transform lg:static lg:translate-x-0 ${open ? 'translate-x-0' : '-translate-x-full'}`}>
+      <aside className={`fixed inset-y-0 left-0 z-40 w-64 bg-secondary text-secondary-foreground transform transition-transform lg:static lg:translate-x-0 ${open ? 'translate-x-0' : '-translate-x-full'}`}>
         <div className="h-16 flex items-center px-5 border-b border-white/10">
           <Link to="/" className="font-display text-2xl tracking-wide">SClub</Link>
         </div>
         <nav className="p-3 space-y-1">
           {navItems.map((item) => (
             <NavLink key={item.to} to={item.to} end={item.to === '/'} onClick={() => setOpen(false)}
-              className={({ isActive }) => `flex items-center gap-3 px-3 py-2.5 rounded-sm text-sm ${isActive ? 'bg-primary text-white' : 'text-white/80 hover:bg-white/10'}`}>
+              className={({ isActive }) => `flex items-center gap-3 px-3 py-2.5 rounded-sm text-sm ${isActive ? 'bg-primary text-primary-foreground' : 'text-secondary-foreground/80 hover:bg-white/10'}`}>
               <item.icon className="h-4 w-4" /> {item.label}
             </NavLink>
           ))}
         </nav>
         <div className="absolute bottom-0 left-0 right-0 p-3 border-t border-white/10">
-          <div className="px-3 py-2 text-xs text-white/60 truncate">{user?.fullName}</div>
-          <button onClick={logout} className="w-full flex items-center gap-3 px-3 py-2.5 rounded-sm text-sm text-white/80 hover:bg-white/10">
+          <div className="px-3 py-2 text-xs text-secondary-foreground/60 truncate">{user?.fullName}</div>
+          <button onClick={logout} className="w-full flex items-center gap-3 px-3 py-2.5 rounded-sm text-sm text-secondary-foreground/80 hover:bg-white/10">
             <LogOut className="h-4 w-4" /> Cerrar sesión
           </button>
         </div>
