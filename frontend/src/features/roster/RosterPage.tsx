@@ -101,7 +101,7 @@ export function RosterPage() {
 
   return (
     <div>
-      <PageHeader title="Plantilla" description="Asistente de alta en 3 pasos" />
+      <PageHeader title="Plantilla" />
       {!clubId && <EmptyState title="Selecciona un club" description="Elige un club en la barra de contexto." />}
       {clubId && !divisionId && (
         <Card className="mb-4"><CardContent className="p-4 flex flex-col sm:flex-row sm:items-center gap-2">
@@ -169,6 +169,7 @@ export function RosterPage() {
           </div>
 
           <Card><CardContent className="p-4 space-y-3">
+            <div className="text-sm text-muted">Asistente de alta en 3 pasos</div>
             <Button className="w-full" onClick={() => { setWizardOpen(true); setError(null); }}>Agregar jugador a la plantilla</Button>
             <div className="text-xs text-muted">{division?.name}{minDate || maxDate ? ` · ${division?.birthYearFrom ?? '?'}-${division?.birthYearTo ?? currentYear}` : ''}</div>
           </CardContent></Card>
@@ -250,7 +251,7 @@ export function RosterPage() {
                   onClick={() => setJerseyValue(String(n))}
                   className={
                     'h-8 w-8 rounded-full text-xs flex items-center justify-center border ' +
-                    (used ? 'bg-muted text-muted cursor-not-allowed border-border opacity-50'
+                    (used ? 'bg-muted/60 text-muted/70 line-through cursor-not-allowed border-border'
                       : selected ? 'bg-primary text-primary-foreground border-primary'
                       : 'bg-white text-foreground border-border hover:border-primary')
                   }
