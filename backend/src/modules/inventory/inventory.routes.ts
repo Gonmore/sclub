@@ -1,8 +1,8 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
-import { and, eq, gte, isNull, lt, sql } from 'drizzle-orm';
+import { and, eq, gte, inArray, isNull, lt, sql } from 'drizzle-orm';
 import { db } from '../../db/client.js';
-import { inventoryCategories, inventoryItems, inventoryLots, inventoryLoans, inventoryMovements, divisions, tenants } from '../../db/schema/index.js';
+import { inventoryCategories, inventoryItems, inventoryLots, inventoryLoans, inventoryMovements, divisions, tenants, staffMembers, athletes } from '../../db/schema/index.js';
 import { authenticate } from '../../plugins/auth.js';
 import { clubContext, requirePermission } from '../../plugins/tenant-context.js';
 import { AppError } from '../../lib/errors.js';
@@ -227,7 +227,20 @@ export const inventoryRoutes: FastifyPluginAsync = async (app) => {
     if (q.type) where.push(eq(inventoryMovements.type, q.type as any));
     const { limit, offset } = pageToOffset(q);
     const rows = await db.select().from(inventoryMovements).where(and(...where)).limit(limit).offset(offset);
-    return rows;
+    const itemIds = [...new Set(rows.map((r) => r.itemId))];
+    const items = itemIds.length ? await db.select({ id: inventoryItems.id, name: inventoryItems.name, sku: inventoryItems.sku }).from(inventoryItems).where(and(eq(inventoryItems.clubId, ctx.clubId), inArray(inventoryItems.id, itemIds))) : [];
+    const itemMap = new Map(items.map((i) => [i.id, i]));
+    const staffIds = [...new Set(rows.filter((r) => r.recipientType === 'staff' && r.recipientId).map((r) => r.recipientId!))];
+    const athleteIds = [...new Set(rows.filter((r) => r.recipientType === 'athlete' && r.recipientId).map((r) => r.recipientId!))];
+    const staffRows = staffIds.length ? await db.select({ id: staffMembers.id, firstName: staffMembers.firstName, lastName: staffMembers.lastName }).from(staffMembers).where(and(eq(staffMembers.tenantId, ctx.tenantId), inArray(staffMembers.id, staffIds))) : [];
+    const athleteRows = athleteIds.length ? await db.select({ id: athletes.id, firstName: athletes.firstName, lastName: athletes.lastName }).from(athletes).where(and(eq(athletes.tenantId, ctx.tenantId), inArray(athletes.id, athleteIds))) : [];
+    const staffMap = new Map(staffRows.map((s) => [s.id, `${s.firstName} ${s.lastName}`]));
+    const athleteMap = new Map(athleteRows.map((a) => [a.id, `${a.firstName} ${a.lastName}`]));
+    return rows.map((r) => {
+      const it = itemMap.get(r.itemId);
+      const recipientName = r.recipientType === 'staff' && r.recipientId ? staffMap.get(r.recipientId) : r.recipientType === 'athlete' && r.recipientId ? athleteMap.get(r.recipientId) : undefined;
+      return { ...r, itemName: it?.name ?? null, itemSku: it?.sku ?? null, recipientName: recipientName ?? null };
+    });
   });
   app.get('/:clubId/inventory/loans', { preHandler: [authenticate, clubContext, requirePermission('inventory.read')] }, async (req) => {
     const ctx = req.ctx!;

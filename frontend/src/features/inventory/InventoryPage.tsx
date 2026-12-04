@@ -28,19 +28,14 @@ function today(): string { return new Date().toISOString().slice(0, 10); }
 export function InventoryPage() {
   const qc = useQueryClient();
   const clubId = useCtxStore((s) => s.clubId);
-  const [sku, setSku] = useState('');
-  const [name, setName] = useState('');
-  const [qty, setQty] = useState('0');
   const [openItem, setOpenItem] = useState<string | null>(null);
   const [action, setAction] = useState<Action | null>(null);
+  const [createOpen, setCreateOpen] = useState(false);
 
   const catsQ = useQuery({ queryKey: ['inv-cats', clubId], queryFn: () => inventoryApi.categories(clubId!), enabled: !!clubId });
   const itemsQ = useQuery({ queryKey: ['inv-items', clubId], queryFn: () => inventoryApi.items(clubId!), enabled: !!clubId });
   const movQ = useQuery({ queryKey: ['inv-mov', clubId], queryFn: () => inventoryApi.movements(clubId!), enabled: !!clubId });
   const loansQ = useQuery({ queryKey: ['inv-loans', clubId], queryFn: () => inventoryApi.loans(clubId!), enabled: !!clubId });
-
-  const createItem = useMutation({ mutationFn: (body: any) => inventoryApi.createItem(clubId!, body), onSuccess: () => { setSku(''); setName(''); setQty('0'); qc.invalidateQueries({ queryKey: ['inv-items', clubId] }); } });
-  const catId = catsQ.data?.[0]?.id;
 
   function closeModal() { setOpenItem(null); setAction(null); }
   function onDone() {
@@ -55,59 +50,55 @@ export function InventoryPage() {
       <PageHeader title="Inventario" description="Activos, material e indumentaria · operaciones y movimientos" />
       {!clubId && <EmptyState title="Selecciona un club" description="Elige un club en la barra de contexto." />}
       {clubId && (
-        <div className="grid gap-4 lg:grid-cols-[1fr_380px]">
-          <div className="space-y-3">
-            {itemsQ.isLoading && <div className="text-muted">Cargando...</div>}
-            {itemsQ.error && <ErrorState message={(itemsQ.error as any)?.message} onRetry={() => itemsQ.refetch()} />}
-            {itemsQ.data?.length === 0 && <EmptyState title="Sin ítems" description="Crea una categoría y el primer ítem." />}
-            {itemsQ.data?.map((i) => (
-              <Card key={i.id}><CardContent className="p-2.5 flex items-center justify-between gap-2">
-                <div className="min-w-0">
-                  <div className="font-medium truncate">{i.name} <span className="text-muted font-normal">({i.sku})</span></div>
-                  <div className="text-xs text-muted truncate">Disp. {i.qtyAvailable} · Prestado {i.qtyOnLoan}</div>
+        <div className="space-y-3">
+          {itemsQ.isLoading && <div className="text-muted">Cargando...</div>}
+          {itemsQ.error && <ErrorState message={(itemsQ.error as any)?.message} onRetry={() => itemsQ.refetch()} />}
+          {itemsQ.data?.length === 0 && <EmptyState title="Sin ítems" description="Crea el primer ítem." />}
+          {itemsQ.data?.map((i) => (
+            <Card key={i.id}><CardContent className="p-2.5 flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <div className="font-medium truncate">{i.name} <span className="text-muted font-normal">({i.sku})</span></div>
+                <div className="text-xs text-muted truncate">Disp. {i.qtyAvailable} · Prestado {i.qtyOnLoan}</div>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                {i.isLowStock && <Badge className="bg-warning text-white">Bajo stock</Badge>}
+                <Badge>{i.kind}</Badge>
+                <button className="text-primary hover:opacity-80" aria-label="Acciones" onClick={() => { setOpenItem(i.id); setAction(null); }}><RefreshCw className="h-5 w-5" /></button>
+              </div>
+            </CardContent></Card>
+          ))}
+
+          {loansQ.data && loansQ.data.length > 0 && (
+            <Card><CardContent className="p-4 space-y-2">
+              <h3 className="font-semibold">Préstamos</h3>
+              {loansQ.data.filter((l: any) => l.status === 'open' || l.status === 'partially_returned').map((l: any) => <LoanRow key={l.id} clubId={clubId} loan={l} items={itemsQ.data ?? []} onDone={() => { loansQ.refetch(); itemsQ.refetch(); movQ.refetch(); }} />)}
+            </CardContent></Card>
+          )}
+
+          <Card><CardContent className="p-4">
+            <h3 className="font-semibold mb-2">Movimientos</h3>
+            {movQ.data?.slice(0, 20).map((m: any) => (
+              <div key={m.id} className="text-sm border-b border-border py-1">
+                <div className="flex justify-between gap-2">
+                  <span className="font-medium truncate">{m.itemName ?? m.itemSku ?? m.itemId?.slice(0, 6)} <span className="text-muted font-normal">· {m.type}</span></span>
+                  <span className="shrink-0 text-muted">{m.quantity} · {m.createdAt?.slice(0, 10)}</span>
                 </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  {i.isLowStock && <Badge className="bg-warning text-white">Bajo stock</Badge>}
-                  <Badge>{i.kind}</Badge>
-                  <button className="text-primary hover:opacity-80" aria-label="Acciones" onClick={() => { setOpenItem(i.id); setAction(null); }}><RefreshCw className="h-5 w-5" /></button>
-                </div>
-              </CardContent></Card>
+                {m.recipientName && <div className="text-xs text-muted truncate">→ {m.recipientName}</div>}
+              </div>
             ))}
+            {movQ.data?.length === 0 && <div className="text-sm text-muted">Sin movimientos</div>}
+          </CardContent></Card>
 
-            {loansQ.data && loansQ.data.length > 0 && (
-              <Card><CardContent className="p-4 space-y-2">
-                <h3 className="font-semibold">Préstamos</h3>
-                {loansQ.data.filter((l: any) => l.status === 'open' || l.status === 'partially_returned').map((l: any) => <LoanRow key={l.id} clubId={clubId} loan={l} items={itemsQ.data ?? []} onDone={() => { loansQ.refetch(); itemsQ.refetch(); movQ.refetch(); }} />)}
-              </CardContent></Card>
-            )}
-
-            <Card><CardContent className="p-4">
-              <h3 className="font-semibold mb-2">Movimientos</h3>
-              {movQ.data?.slice(0, 20).map((m: any) => <div key={m.id} className="text-sm flex justify-between border-b border-border py-1"><span>{m.type}</span><span>{m.quantity} · {m.createdAt?.slice(0, 10)}</span></div>)}
-              {movQ.data?.length === 0 && <div className="text-sm text-muted">Sin movimientos</div>}
-            </CardContent></Card>
-          </div>
-
-          <div className="space-y-4">
-            <Card><CardContent className="p-4 space-y-3">
-              <h3 className="font-semibold">Categoría</h3>
-              <CategoryForm clubId={clubId} onDone={() => catsQ.refetch()} />
-            </CardContent></Card>
-            <Card><CardContent className="p-4 space-y-3">
-              <h3 className="font-semibold">Nuevo ítem (alta)</h3>
-              <div className="space-y-1"><Label>SKU</Label><Input value={sku} onChange={(e) => setSku(e.target.value)} /></div>
-              <div className="space-y-1"><Label>Nombre</Label><Input value={name} onChange={(e) => setName(e.target.value)} /></div>
-              <div className="space-y-1"><Label>Cantidad inicial</Label><Input type="number" value={qty} onChange={(e) => setQty(e.target.value)} /></div>
-              {createItem.error && <div className="text-sm text-danger">{(createItem.error as any)?.data?.error?.message ?? 'Error'}</div>}
-              <Button className="w-full" disabled={createItem.isPending || !sku || !name || !catId}
-                onClick={() => createItem.mutate({ categoryId: catId, sku, name, kind: 'asset', initialQuantity: Number(qty) })}>
-                {createItem.isPending ? 'Creando...' : 'Crear ítem'}
-              </Button>
-              {!catId && <div className="text-xs text-muted">Crea una categoría primero.</div>}
-            </CardContent></Card>
-          </div>
+          <Button className="w-full" onClick={() => setCreateOpen(true)}>Crear ítem</Button>
         </div>
       )}
+
+      <Dialog open={createOpen} onOpenChange={(o) => { if (!o) setCreateOpen(false); }}>
+        <DialogContent>
+          <DialogHeader title="Crear ítem" />
+          <CreateItemForm clubId={clubId!} categories={catsQ.data ?? []} onDone={() => { setCreateOpen(false); qc.invalidateQueries({ queryKey: ['inv-items', clubId] }); qc.invalidateQueries({ queryKey: ['inv-cats', clubId] }); }} />
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={!!openItem} onOpenChange={(o) => { if (!o) closeModal(); }}>
         <DialogContent>
@@ -123,7 +114,7 @@ export function InventoryPage() {
           ) : (
             <div className="space-y-3">
               <button className="text-xs text-primary hover:opacity-80" onClick={() => setAction(null)}>← Volver a acciones</button>
-              <ActionPanel clubId={clubId!} itemId={openItem!} action={action} onDone={onDone} />
+              <ActionPanel clubId={clubId!} itemId={openItem!} action={action} categories={catsQ.data ?? []} onDone={onDone} />
             </div>
           )}
         </DialogContent>
@@ -132,7 +123,7 @@ export function InventoryPage() {
   );
 }
 
-function ActionPanel({ clubId, itemId, action, onDone }: { clubId: string; itemId: string; action: Action; onDone: () => void }) {
+function ActionPanel({ clubId, itemId, action, categories, onDone }: { clubId: string; itemId: string; action: Action; categories: any[]; onDone: () => void }) {
   const [quantity, setQuantity] = useState('1');
   const [unitCost, setUnitCost] = useState('');
   const [reason, setReason] = useState('');
@@ -140,13 +131,18 @@ function ActionPanel({ clubId, itemId, action, onDone }: { clubId: string; itemI
   const [recipient, setRecipient] = useState<{ id?: string; name?: string }>({});
   const [dueOn, setDueOn] = useState(today());
   const [direction, setDirection] = useState('in');
+  const [categoryId, setCategoryId] = useState('');
   const mut = useMutation({
-    mutationFn: () => {
+    mutationFn: async () => {
       const q = Number(quantity);
       if (action === 'lot') return inventoryApi.lotIn(clubId, itemId, { quantity: q, unitCost: unitCost || undefined, receivedOn: today() });
       if (action === 'writeoff') return inventoryApi.writeOff(clubId, itemId, { quantity: q, reason });
       if (action === 'loan') return inventoryApi.loan(clubId, itemId, { quantity: q, recipient: { type: recipientType, id: recipient.id, name: recipient.name }, dueOn: dueOn || undefined });
       if (action === 'permanent') return inventoryApi.permanent(clubId, itemId, { quantity: q, recipient: { type: recipientType, id: recipient.id, name: recipient.name }, reason: reason || undefined });
+      if (categoryId) {
+        const cat = categories.find((c) => c.id === categoryId);
+        await inventoryApi.updateItem(clubId, itemId, { categoryId, kind: cat?.kind });
+      }
       return inventoryApi.adjust(clubId, itemId, { direction, quantity: q, reason });
     },
     onSuccess: onDone,
@@ -163,6 +159,14 @@ function ActionPanel({ clubId, itemId, action, onDone }: { clubId: string; itemI
         {needsRecipient && <div className="space-y-1"><Label>Destinatario</Label>
           <select className="h-9 rounded-sm border border-border bg-white px-2" value={recipientType} onChange={(e) => { setRecipientType(e.target.value); setRecipient({}); }}><option value="other">Otro</option><option value="athlete">Atleta</option><option value="staff">Staff</option></select></div>}
       </div>
+      {action === 'adjust' && categories.length > 0 && (
+        <div className="space-y-1"><Label>Categoría del ítem</Label>
+          <select className="h-9 w-full rounded-sm border border-border bg-white px-2" value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
+            <option value="">Sin cambio</option>
+            {categories.map((c) => <option key={c.id} value={c.id}>{c.name} ({c.kind})</option>)}
+          </select>
+        </div>
+      )}
       {needsRecipient && recipientType !== 'other' && (
         <RecipientPicker clubId={clubId} type={recipientType} value={recipient} onChange={setRecipient} />
       )}
@@ -257,20 +261,67 @@ function ReturnPanel({ clubId, loan, pending, onDone }: { clubId: string; loan: 
   );
 }
 
-function CategoryForm({ clubId, onDone }: { clubId: string; onDone: () => void }) {
+const KIND_LABELS: Record<string, string> = { asset: 'Activo', training_material: 'Material', apparel: 'Indumentaria' };
+
+function slugSku(name: string): string {
+  return name.toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
+}
+
+function CreateItemForm({ clubId, categories, onDone }: { clubId: string; categories: any[]; onDone: () => void }) {
+  const qc = useQueryClient();
   const [name, setName] = useState('');
-  const [kind, setKind] = useState('asset');
-  const create = useMutation({ mutationFn: (body: any) => inventoryApi.createCategory(clubId, body), onSuccess: () => { setName(''); onDone(); } });
+  const [sku, setSku] = useState('');
+  const [skuTouched, setSkuTouched] = useState(false);
+  const [qty, setQty] = useState('0');
+  const [catSel, setCatSel] = useState('');
+  const [newCatName, setNewCatName] = useState('');
+  const [newCatKind, setNewCatKind] = useState('training_material');
+  const [error, setError] = useState<string | null>(null);
+
+  const createCat = useMutation({ mutationFn: (body: any) => inventoryApi.createCategory(clubId, body) });
+  const createItem = useMutation({
+    mutationFn: async () => {
+      let categoryId = catSel;
+      if (catSel === '__new__') {
+        const c: any = await createCat.mutateAsync({ name: newCatName.trim(), kind: newCatKind });
+        categoryId = c.id;
+      }
+      const cat = [...categories, ...(catSel === '__new__' ? [{ id: categoryId, kind: newCatKind }] : [])].find((c) => c.id === categoryId);
+      return inventoryApi.createItem(clubId, { categoryId, sku: sku || slugSku(name), name: name.trim(), kind: cat?.kind ?? 'asset', initialQuantity: Number(qty) });
+    },
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['inv-items', clubId] }); qc.invalidateQueries({ queryKey: ['inv-cats', clubId] }); onDone(); },
+    onError: (e: any) => setError(e?.data?.error?.message ?? 'Error'),
+  });
+
   return (
-    <div className="space-y-2">
-      <div className="space-y-1"><Label>Nombre</Label><Input value={name} onChange={(e) => setName(e.target.value)} /></div>
-      <div className="space-y-1"><Label>Tipo</Label>
-        <select className="h-11 w-full rounded-sm border border-border bg-white px-2" value={kind} onChange={(e) => setKind(e.target.value)}>
-          <option value="asset">Activo</option><option value="training_material">Material</option><option value="apparel">Indumentaria</option>
+    <div className="space-y-3">
+      {error && <div className="text-sm text-danger">{error}</div>}
+      <div className="space-y-1"><Label>Nombre</Label><Input value={name} onChange={(e) => { setName(e.target.value); if (!skuTouched) setSku(slugSku(e.target.value)); }} /></div>
+      <div className="space-y-1"><Label>SKU</Label><Input value={sku} onChange={(e) => { setSku(e.target.value); setSkuTouched(true); }} placeholder="Se deriva del nombre" /></div>
+      <div className="space-y-1"><Label>Categoría</Label>
+        <select className="h-11 w-full rounded-sm border border-border bg-white px-2" value={catSel} onChange={(e) => setCatSel(e.target.value)}>
+          <option value="">Selecciona una categoría...</option>
+          {categories.map((c) => <option key={c.id} value={c.id}>{c.name} ({KIND_LABELS[c.kind] ?? c.kind})</option>)}
+          <option value="__new__">➕ Crear categoría</option>
         </select>
       </div>
-      {create.error && <div className="text-sm text-danger">{(create.error as any)?.data?.error?.message ?? 'Error'}</div>}
-      <Button className="w-full" size="sm" disabled={create.isPending || !name} onClick={() => create.mutate({ name, kind })}>Crear categoría</Button>
+      {catSel === '__new__' && (
+        <div className="rounded-sm border border-border p-2 space-y-2 bg-slate-50">
+          <div className="space-y-1"><Label>Nombre nueva categoría</Label><Input value={newCatName} onChange={(e) => setNewCatName(e.target.value)} /></div>
+          <div className="space-y-1"><Label>Tipo</Label>
+            <select className="h-11 w-full rounded-sm border border-border bg-white px-2" value={newCatKind} onChange={(e) => setNewCatKind(e.target.value)}>
+              <option value="asset">Activo</option><option value="training_material">Material</option><option value="apparel">Indumentaria</option>
+            </select>
+          </div>
+        </div>
+      )}
+      <div className="space-y-1"><Label>Cantidad inicial</Label><Input type="number" value={qty} onChange={(e) => setQty(e.target.value)} /></div>
+      <div className="flex flex-col sm:flex-row gap-2">
+        <Button className="flex-1" disabled={createItem.isPending || !name.trim() || !catSel || (catSel === '__new__' && !newCatName.trim())} onClick={() => createItem.mutate()}>
+          {createItem.isPending ? 'Creando...' : 'Crear ítem'}
+        </Button>
+        <Button variant="ghost" onClick={onDone}>Cancelar</Button>
+      </div>
     </div>
   );
 }

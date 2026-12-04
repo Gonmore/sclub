@@ -273,3 +273,10 @@
 - **Préstamo/Entrega**: destinatario con dropdown (staff/atleta/otro); para staff/atleta, **buscador typeahead** por nombre (de todo el club, cualquier categoría). Préstamo trae **fecha por defecto = hoy**; entrega no lleva fecha.
 - **Archivos**: `frontend/src/features/inventory/InventoryPage.tsx`.
 - **Verificación**: frontend typecheck + build verdes.
+
+## 2026-12-04 · Inventario — movimientos legibles + alta de ítem en modal + categoría
+- **Movimientos**: `GET /inventory/movements` enriquece con `itemName`/`itemSku` y `recipientName` (join staff/athletes); UI muestra ítem, tipo, cantidad, fecha y destinatario.
+- **Alta de ítem en modal**: se quitaron los formularios fijos de categoría/ítem; ahora un botón **Crear ítem** abre modal con nombre (SKU derivado automático y editable), selector de categoría y opción **➕ Crear categoría** (nombre + tipo) en el mismo dropdown.
+- **Ajuste**: el panel permite elegir/cambiar la **categoría** del ítem (PATCH `categoryId`+`kind` antes del ajuste).
+- **Archivos**: `backend/src/modules/inventory/inventory.routes.ts`, `frontend/src/api/endpoints/inventory.ts`, `frontend/src/features/inventory/InventoryPage.tsx`.
+- **Verificación**: backend+frontend typecheck/build verdes.
