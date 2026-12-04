@@ -324,17 +324,47 @@ export const financeRoutes: FastifyPluginAsync = async (app) => {
     const entries = await db.select().from(rosterEntries).where(and(eq(rosterEntries.clubId, ctx.clubId), eq(rosterEntries.divisionId, q.divisionId), isNull(rosterEntries.leftOn)));
     const athleteIds = [...new Set(entries.map((e) => e.athleteId))];
     if (!athleteIds.length) return [];
-    const athleteRows = await db.select({ id: athletes.id, firstName: athletes.firstName, lastName: athletes.lastName, documentNumber: athletes.documentNumber }).from(athletes).where(inArray(athletes.id, athleteIds));
+    const athleteRows = await db.select({ id: athletes.id, firstName: athletes.firstName, lastName: athletes.lastName, documentNumber: athletes.documentNumber, avatarUrl: athletes.avatarUrl }).from(athletes).where(inArray(athletes.id, athleteIds));
     const contracts = await db.select().from(salaryContracts).where(and(eq(salaryContracts.clubId, ctx.clubId), eq(salaryContracts.status, 'active'), inArray(salaryContracts.athleteId, athleteIds)));
     const contractMap = new Map(contracts.map((c) => [c.athleteId, c]));
     return athleteRows.map((a) => {
       const c = contractMap.get(a.id);
-      return { athleteId: a.id, athleteName: `${a.firstName} ${a.lastName}`, documentNumber: a.documentNumber, hasSalary: !!c, contractId: c?.id ?? null, amount: c?.amount ?? null, payDay: c?.payDay ?? null };
+      return { athleteId: a.id, athleteName: `${a.firstName} ${a.lastName}`, firstName: a.firstName, lastName: a.lastName, avatarUrl: a.avatarUrl, documentNumber: a.documentNumber, hasSalary: !!c, contractId: c?.id ?? null, amount: c?.amount ?? null, payDay: c?.payDay ?? null };
     });
   });
 
   app.get('/:clubId/finance/salary-payables', { preHandler: [authenticate, clubContext, requireModule('finance'), requirePermission('finance.read')] }, async (req) => {
-    return db.select().from(salaryPayables).where(eq(salaryPayables.tenantId, req.ctx!.tenantId));
+    const q = z.object({ contractId: z.string().uuid().optional() }).parse(req.query);
+    const where = [eq(salaryPayables.tenantId, req.ctx!.tenantId)];
+    if (q.contractId) where.push(eq(salaryPayables.contractId, q.contractId));
+    return db.select().from(salaryPayables).where(and(...where));
+  });
+
+  app.post('/:clubId/finance/salary-contracts/:cid/pay', { preHandler: [authenticate, clubContext, requireModule('finance'), requirePermission('finance.write')] }, async (req, reply) => {
+    const ctx = req.ctx!;
+    const { cid } = z.object({ cid: z.string().uuid() }).parse(req.params);
+    const body = z.object({ periods: z.array(z.string()).min(1), method: z.enum(['cash', 'bank_transfer', 'qr', 'card', 'check', 'other']), paidAt: z.string(), reference: z.string().optional(), attachmentFileId: z.string().uuid().optional() }).parse(req.body);
+    const result = await db.transaction(async (tx) => {
+      const [contract] = await tx.select().from(salaryContracts).where(and(eq(salaryContracts.id, cid), eq(salaryContracts.clubId, ctx.clubId)));
+      if (!contract) throw new AppError('NOT_FOUND', 404, 'Contract not found');
+      const currency = contract.currency;
+      let paidCount = 0;
+      for (const period of body.periods) {
+        const dueDate = `${period}-${String(contract.payDay).padStart(2, '0')}`;
+        let [payable] = await tx.select().from(salaryPayables).where(and(eq(salaryPayables.contractId, cid), eq(salaryPayables.period, period)));
+        if (!payable) [payable] = await tx.insert(salaryPayables).values({ tenantId: ctx.tenantId, contractId: cid, period, amountDue: contract.amount, dueDate }).returning();
+        if (payable.status === 'paid' || payable.status === 'waived' || payable.status === 'cancelled') continue;
+        const due = toCents(payable.amountDue) - toCents(payable.amountPaid);
+        if (due <= 0) continue;
+        const amount = fromCents(due);
+        const [payRow] = await tx.insert(salaryPayments).values({ tenantId: ctx.tenantId, payableId: payable.id, amount, method: body.method, paidAt: new Date(body.paidAt), reference: body.reference ?? null, paidBy: req.authUser!.id, attachmentFileId: body.attachmentFileId ?? null }).returning();
+        await tx.update(salaryPayables).set({ amountPaid: fromCents(toCents(payable.amountPaid) + due), status: 'paid', updatedAt: new Date() }).where(eq(salaryPayables.id, payable.id));
+        await ledgerRecord({ tenantId: ctx.tenantId, clubId: ctx.clubId, divisionId: contract.divisionId, direction: 'expense', categoryCode: 'salaries', amount, currency, occurredOn: body.paidAt.slice(0, 10), description: `Sueldo ${period}`, sourceType: 'salary_payment', sourceId: payRow.id, createdBy: req.authUser!.id }, tx);
+        paidCount++;
+      }
+      return { paid: paidCount };
+    });
+    return reply.status(201).send(result);
   });
 
   app.post('/:clubId/finance/salary-payables/generate', { preHandler: [authenticate, clubContext, requireModule('finance'), requirePermission('finance.write')] }, async (req) => {

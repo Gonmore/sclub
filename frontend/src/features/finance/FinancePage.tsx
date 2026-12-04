@@ -8,11 +8,12 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogHeader } from '@/components/ui/dialog';
-import { Pencil } from 'lucide-react';
+import { Pencil, HandCoins } from 'lucide-react';
 import { financeApi } from '@/api/endpoints/finance';
 import { uploadFile } from '@/api/endpoints/files';
 import { useCtxStore } from '@/stores/context.store';
 import { useMeContext } from '@/hooks/usePermissions';
+import { AvatarName } from '@/components/common/AvatarName';
 
 const TABS = [
   { k: 'dashboard', label: 'Balance' },
@@ -54,6 +55,7 @@ export function FinancePage() {
   const [salDiv, setSalDiv] = useState('');
   const [duesPay, setDuesPay] = useState<{ athleteId: string; athleteName: string; monthsOwed: number } | null>(null);
   const [salEdit, setSalEdit] = useState<{ athleteId: string; athleteName: string; hasSalary: boolean; contractId: string | null; amount: string | null; payDay: number | null } | null>(null);
+  const [salPay, setSalPay] = useState<{ contractId: string; athleteName: string; amount: string | null } | null>(null);
 
   const trQ = useQuery({ queryKey: ['fin-transfers', clubId], queryFn: () => financeApi.transfers(clubId!), enabled: !!clubId });
   const createTr = useMutation({ mutationFn: () => financeApi.createTransfer(clubId!, { athleteId: trAthlete, direction: trDir, counterpartyClub: trClub, amount: trAmount, transferDate: new Date().toISOString().slice(0, 10) }), onSuccess: () => { setTrAthlete(''); setTrClub(''); setTrAmount(''); trQ.refetch(); dashQ.refetch(); } });
@@ -68,7 +70,6 @@ export function FinancePage() {
   const txQ = useQuery({ queryKey: ['fin-tx', clubId], queryFn: () => financeApi.transactions(clubId!), enabled: !!clubId });
   const spQ = useQuery({ queryKey: ['fin-sp', clubId], queryFn: () => financeApi.sponsorships(clubId!), enabled: !!clubId });
 
-  const gen = useMutation({ mutationFn: () => financeApi.generateCharges(clubId!, period), onSuccess: () => { duesSumQ.refetch(); dashQ.refetch(); } });
   const genSal = useMutation({ mutationFn: () => financeApi.generateSalary(clubId!, period), onSuccess: () => { salQ.refetch(); dashQ.refetch(); } });
   const createPlan = useMutation({ mutationFn: () => financeApi.createFeePlan(clubId!, { divisionId: planDiv, name: planName, amount: planAmount, dueDay: 5, validFrom: '2020-01-01' }), onSuccess: () => { setPlanName(''); plansQ.refetch(); } });
   const createExc = useMutation({ mutationFn: () => financeApi.createException(clubId!, { athleteId: '', type: excType, scholarshipPercent: excType === 'scholarship' ? excValue : undefined, reason: 'excepción', validFrom: '2020-01-01' }), onSuccess: () => excQ.refetch() });
@@ -98,34 +99,31 @@ export function FinancePage() {
           )}
 
           {tab === 'charges' && (
-            <div className="grid gap-4 lg:grid-cols-[1fr_340px]">
-              <div className="space-y-3">
-                {!dueDiv && paidDivs.map((d) => (
-                  <Card key={d.divisionId}><CardContent className="p-4 flex items-center justify-between gap-2 cursor-pointer hover:bg-muted/40" onClick={() => setDueDiv(d.divisionId)}>
+            <div className="space-y-3">
+              <div className="flex items-end gap-2">
+                <div className="space-y-1"><Label>Periodo</Label><Input className="w-40" value={period} onChange={(e) => setPeriod(e.target.value)} /></div>
+              </div>
+              {!dueDiv && paidDivs.map((d) => (
+                <Card key={d.divisionId} className="cursor-pointer border-2 border-primary hover:bg-muted/40" onClick={() => setDueDiv(d.divisionId)}>
+                  <CardContent className="p-4 flex items-center justify-between gap-2">
                     <div><div className="font-semibold">{d.divisionName}</div><div className="text-xs text-muted">{d.totalPlayers} jugadores · {d.paid} al día · {d.withDebt} con deuda</div></div>
                     <div className="text-right"><div className="font-display text-lg">{d.collected} / {d.expected}</div><div className="text-xs text-muted">mes</div></div>
-                  </CardContent></Card>
-                ))}
-                {!dueDiv && paidDivs.length === 0 && <EmptyState title="Sin divisiones de paga" description="Marca una división inferior como de paga en Divisiones." />}
-                {dueDiv && (
-                  <>
-                    <button className="text-xs text-primary hover:opacity-80" onClick={() => setDueDiv('')}>← Volver a categorías</button>
-                    {duesQ.data?.map((a) => (
-                      <Card key={a.athleteId}><CardContent className="p-3 flex items-center justify-between gap-2">
-                        <div className="min-w-0"><div className="font-medium truncate">{a.athleteName}</div><div className="text-xs text-muted truncate">CI {a.documentNumber} · {a.monthsOwed} meses adeudados · {a.amountOwed}</div></div>
-                        {a.monthsOwed > 0 && <Button size="sm" onClick={() => setDuesPay({ athleteId: a.athleteId, athleteName: a.athleteName, monthsOwed: a.monthsOwed })}>Registrar pago</Button>}
-                      </CardContent></Card>
-                    ))}
-                    {duesQ.data?.length === 0 && <EmptyState title="Sin jugadores" />}
-                  </>
-                )}
-              </div>
-              <Card><CardContent className="p-4 space-y-3">
-                <h3 className="font-semibold">Generar cobros</h3>
-                <div className="space-y-1"><Label>Periodo</Label><Input value={period} onChange={(e) => setPeriod(e.target.value)} /></div>
-                {gen.data && <div className="text-sm text-muted">Creados {gen.data.created} · becados {gen.data.waived} · existentes {gen.data.skippedExisting}</div>}
-                <Button className="w-full" disabled={gen.isPending} onClick={() => gen.mutate()}>Generar cobros del mes</Button>
-              </CardContent></Card>
+                  </CardContent>
+                </Card>
+              ))}
+              {!dueDiv && paidDivs.length === 0 && <EmptyState title="Sin divisiones de paga" description="Marca una división inferior como de paga en Divisiones." />}
+              {dueDiv && (
+                <>
+                  <button className="text-xs text-primary hover:opacity-80" onClick={() => setDueDiv('')}>← Volver a categorías</button>
+                  {duesQ.data?.map((a) => (
+                    <Card key={a.athleteId}><CardContent className="p-3 flex items-center justify-between gap-2">
+                      <div className="min-w-0"><div className="font-medium truncate">{a.athleteName}</div><div className="text-xs text-muted truncate">CI {a.documentNumber} · {a.monthsOwed} meses adeudados · {a.amountOwed}</div></div>
+                      {a.monthsOwed > 0 && <button className="text-primary hover:opacity-80" aria-label="Cobrar" onClick={() => setDuesPay({ athleteId: a.athleteId, athleteName: a.athleteName, monthsOwed: a.monthsOwed })}><HandCoins className="h-6 w-6" /></button>}
+                    </CardContent></Card>
+                  ))}
+                  {duesQ.data?.length === 0 && <EmptyState title="Sin jugadores" />}
+                </>
+              )}
             </div>
           )}
 
@@ -187,11 +185,14 @@ export function FinancePage() {
                     {salRosterQ.data?.map((p) => (
                       <Card key={p.athleteId}><CardContent className="p-3 flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2 min-w-0">
-                          {p.hasSalary ? <span className="shrink-0 flex h-7 w-7 items-center justify-center rounded-full bg-success text-white text-sm">$</span> : <span className="shrink-0 h-7 w-7" />}
-                          <div className="min-w-0"><div className="font-medium truncate">{p.athleteName}{p.hasSalary ? <span className="text-muted font-normal"> · {p.amount}</span> : null}</div><div className="text-xs text-muted truncate">CI {p.documentNumber}</div></div>
+                          <AvatarName firstName={p.firstName} lastName={p.lastName} avatarUrl={p.avatarUrl} size={32} />
+                          <div className="min-w-0">
+                            <div className="font-medium truncate">{p.athleteName}</div>
+                            <div className="text-xs text-muted truncate">CI {p.documentNumber}{p.hasSalary ? <span className="ml-1 inline-flex items-center gap-0.5 text-success"><span className="flex h-4 w-4 items-center justify-center rounded-full bg-success text-white text-[10px]">$</span>{p.amount}</span> : null}</div>
+                          </div>
                         </div>
                         <div className="flex items-center gap-2 shrink-0">
-                          {p.hasSalary && <Button size="sm" onClick={() => setPayTarget({ id: p.contractId!, kind: 'salary' })}>Pagar</Button>}
+                          {p.hasSalary && <button className="text-primary hover:opacity-80" aria-label="Pagar sueldo" onClick={() => setSalPay({ contractId: p.contractId!, athleteName: p.athleteName, amount: p.amount })}><HandCoins className="h-6 w-6" /></button>}
                           <button className="text-primary hover:opacity-80" aria-label="Editar sueldo" onClick={() => setSalEdit({ athleteId: p.athleteId, athleteName: p.athleteName, hasSalary: p.hasSalary, contractId: p.contractId, amount: p.amount, payDay: p.payDay })}><Pencil className="h-5 w-5" /></button>
                         </div>
                       </CardContent></Card>
@@ -285,6 +286,13 @@ export function FinancePage() {
         <DialogContent>
           <DialogHeader title="Editar sueldo" />
           {salEdit && <SalaryEditForm clubId={clubId!} data={salEdit} divisionId={salDiv} onDone={() => { setSalEdit(null); qc.invalidateQueries(); }} />}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!salPay} onOpenChange={(o) => { if (!o) setSalPay(null); }}>
+        <DialogContent>
+          <DialogHeader title="Pagar sueldo" />
+          {salPay && <SalaryPayForm clubId={clubId!} data={salPay} onDone={() => { setSalPay(null); qc.invalidateQueries(); }} />}
         </DialogContent>
       </Dialog>
     </div>
@@ -388,6 +396,57 @@ function SalaryEditForm({ clubId, data, divisionId, onDone }: { clubId: string; 
       </>}
       {mut.error && <div className="text-sm text-danger">{(mut.error as any)?.data?.error?.message}</div>}
       <Button className="w-full" disabled={mut.isPending || (hasSalary && !amount)} onClick={() => mut.mutate()}>{mut.isPending ? 'Guardando...' : 'Guardar'}</Button>
+    </div>
+  );
+}
+
+function SalaryPayForm({ clubId, data, onDone }: { clubId: string; data: { contractId: string; athleteName: string; amount: string | null }; onDone: () => void }) {
+  const year = new Date().getFullYear();
+  const months = Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, '0')}`);
+  const payablesQ = useQuery({ queryKey: ['fin-sal-payables', clubId, data.contractId], queryFn: () => financeApi.salaryPayables(clubId, data.contractId) });
+  const [selected, setSelected] = useState<string[]>([]);
+  const [method, setMethod] = useState('cash');
+  const [file, setFile] = useState<File | null>(null);
+  const paidMap = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const p of payablesQ.data ?? []) m.set(p.period, p.status);
+    return m;
+  }, [payablesQ.data]);
+  const perMonth = data.amount ?? '0';
+  const total = (Number(perMonth) * selected.length).toFixed(2);
+  const mut = useMutation({
+    mutationFn: async () => {
+      const attachmentFileId = await resolveAttachment(file, clubId);
+      return financeApi.paySalaryContract(clubId, data.contractId, { periods: selected, method, paidAt: new Date().toISOString(), attachmentFileId });
+    },
+    onSuccess: onDone,
+  });
+  function toggle(period: string) {
+    const status = paidMap.get(period);
+    if (status === 'paid' || status === 'waived' || status === 'cancelled') return;
+    setSelected((s) => s.includes(period) ? s.filter((x) => x !== period) : [...s, period]);
+  }
+  return (
+    <div className="space-y-3">
+      <div className="text-sm text-muted">{data.athleteName} · {perMonth} por mes</div>
+      <div className="grid grid-cols-4 gap-1.5">
+        {months.map((m) => {
+          const status = paidMap.get(m);
+          const isPaid = status === 'paid' || status === 'waived' || status === 'cancelled';
+          const sel = selected.includes(m);
+          return (
+            <button key={m} disabled={isPaid} onClick={() => toggle(m)}
+              className={'h-9 rounded-sm border text-xs ' + (isPaid ? 'bg-success/20 text-success border-success cursor-not-allowed' : sel ? 'bg-primary text-primary-foreground border-primary' : 'bg-white text-foreground border-border hover:border-primary')}>
+              {m.slice(5)}
+            </button>
+          );
+        })}
+      </div>
+      <div className="text-sm">Total: <span className="font-medium">{total}</span> ({selected.length} meses)</div>
+      <MethodField value={method} onChange={setMethod} />
+      {method !== 'cash' && <ReceiptField file={file} setFile={setFile} clubId={clubId} />}
+      {mut.error && <div className="text-sm text-danger">{(mut.error as any)?.data?.error?.message}</div>}
+      <Button className="w-full" disabled={mut.isPending || selected.length === 0} onClick={() => mut.mutate()}>{mut.isPending ? 'Guardando...' : 'Confirmar'}</Button>
     </div>
   );
 }

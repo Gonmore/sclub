@@ -296,3 +296,10 @@
 - **Métodos de pago**: efectivo, transferencia, QR, cheque, tarjeta, otro; comprobante imagen/PDF para no-efectivo.
 - **Archivos**: mig 0016, `enums.ts`, `finance.ts`(schema), `finance.routes.ts`, `finance.ts`(api), `FinancePage.tsx`.
 - **Verificación**: mig 0016 aplicada; backend+frontend typecheck/build verdes.
+
+## 2026-12-04 · Finanzas — ajustes cobros/sueldos (iconos, avatar, meses)
+- **Cobros**: quitado "Generar cobros"; tarjetas de categoría con `border-2 border-primary` (color del club); cada jugador con icono `HandCoins` (estilo lucide, color primario) que abre modal multi-mensualidad + método + comprobante. Periodo configurable arriba.
+- **Sueldos**: avatar/foto del jugador + `$` en círculo verde junto al carnet (no reemplaza avatar); `HandCoins` abre modal de pago con **meses del año seleccionables** (verde = ya pagado), monto auto (editable) y total por N meses; endpoint `POST salary-contracts/:cid/pay` paga múltiples periodos.
+- **Backend**: `salary-roster` incluye avatar; `salary-payables?contractId`; `POST salary-contracts/:cid/pay`.
+- **Archivos**: `finance.routes.ts`, `finance.ts`(api), `FinancePage.tsx`.
+- **Verificación**: backend+frontend typecheck/build verdes.
