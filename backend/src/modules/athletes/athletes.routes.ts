@@ -142,7 +142,16 @@ export const athletesRoutes: FastifyPluginAsync = async (app) => {
   app.post('/:clubId/athletes/:id/roster', { preHandler: [authenticate, clubContext, requirePermission('roster.write')] }, async (req, reply) => {
     const ctx = req.ctx!;
     const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
-    const body = z.object({ divisionId: z.string().uuid(), jerseyNumber: z.number().int().min(0).max(999).optional(), positionId: z.string().uuid().optional(), joinedOn: z.string(), isGuest: z.boolean().optional(), isBillingPrimary: z.boolean().optional() }).parse(req.body);
+    const body = z.object({ divisionId: z.string().uuid(), jerseyNumber: z.number().int().min(0).max(999).optional(), positionId: z.string().uuid().optional(), joinedOn: z.string(), isGuest: z.boolean().optional(), isBillingPrimary: z.boolean().optional(), allowOutOfCategory: z.boolean().optional() }).parse(req.body);
+    const [athlete] = await db.select().from(athletes).where(and(eq(athletes.id, id), eq(athletes.tenantId, ctx.tenantId)));
+    if (!athlete) throw new AppError('NOT_FOUND', 404, 'Athlete not found');
+    const [div] = await db.select().from(divisions).where(and(eq(divisions.id, body.divisionId), eq(divisions.clubId, ctx.clubId)));
+    if (!div) throw new AppError('DIVISION_NOT_IN_CLUB', 422, 'Division not in club');
+    if (!div.isActive) throw new AppError('DIVISION_INACTIVE', 422, 'Division is inactive');
+    const by = birthYear(athlete.birthDate);
+    if (!body.allowOutOfCategory && div.birthYearFrom && by < div.birthYearFrom) throw new AppError('BIRTH_YEAR_OUT_OF_RANGE', 422, 'Birth year out of range');
+    if (!body.allowOutOfCategory && div.birthYearTo && by > div.birthYearTo) throw new AppError('BIRTH_YEAR_OUT_OF_RANGE', 422, 'Birth year out of range');
+    if (div.branch !== 'mixed' && div.branch !== athlete.sex) throw new AppError('SEX_BRANCH_MISMATCH', 422, 'Sex does not match branch');
     const dup = await db.query.rosterEntries.findFirst({ where: and(eq(rosterEntries.divisionId, body.divisionId), eq(rosterEntries.athleteId, id), isNull(rosterEntries.leftOn)) });
     if (dup) throw new AppError('ALREADY_IN_DIVISION', 409, 'Already in division');
     if (body.jerseyNumber !== undefined) {

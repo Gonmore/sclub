@@ -7,6 +7,7 @@ import { ChangePasswordPage } from '@/features/auth/ChangePasswordPage';
 import { HomePage } from '@/features/dashboard/HomePage';
 import { TenantsPage } from '@/features/platform/TenantsPage';
 import { ClubsPage } from '@/features/clubs/ClubsPage';
+import { DivisionsPage } from '@/features/divisions/DivisionsPage';
 import { StaffPage } from '@/features/staff/StaffPage';
 import { MembersPage } from '@/features/tenant/MembersPage';
 import { RosterPage } from '@/features/roster/RosterPage';
@@ -43,6 +44,7 @@ export const router = createBrowserRouter([
       children: [
         { path: '/', element: <HomePage /> },
         { path: '/clubs', element: <ClubsPage /> },
+        { path: '/divisions', element: <DivisionsPage /> },
         { path: '/staff', element: <StaffPage /> },
         { path: '/roster', element: <RosterPage /> },
         { path: '/competitions', element: <CompetitionsPage /> },

@@ -166,8 +166,15 @@ export const clubRoutes: FastifyPluginAsync = async (app) => {
 
   app.patch('/:clubId/divisions/:id', { preHandler: [authenticate, clubContext, requirePermission('club.manage')] }, async (req) => {
     const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
-    const body = divisionSchema.partial().parse(req.body);
+    const body = divisionSchema.partial().extend({ isActive: z.boolean().optional() }).parse(req.body);
     const [updated] = await db.update(divisions).set({ ...body, updatedAt: new Date() }).where(and(eq(divisions.id, id), eq(divisions.clubId, req.ctx!.clubId))).returning();
+    if (!updated) throw new AppError('NOT_FOUND', 404, 'Division not found');
+    return updated;
+  });
+
+  app.post('/:clubId/divisions/:id/activate', { preHandler: [authenticate, clubContext, requirePermission('club.manage')] }, async (req) => {
+    const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
+    const [updated] = await db.update(divisions).set({ isActive: true, updatedAt: new Date() }).where(and(eq(divisions.id, id), eq(divisions.clubId, req.ctx!.clubId))).returning();
     if (!updated) throw new AppError('NOT_FOUND', 404, 'Division not found');
     return updated;
   });

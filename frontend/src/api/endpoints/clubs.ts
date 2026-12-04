@@ -1,7 +1,7 @@
 import { apiFetch } from '@/api/client';
 
 export type Club = { id: string; name: string; slug: string; status: string; disciplineId: string; shortName?: string | null; logoFileId?: string | null; primaryColor?: string | null; secondaryColor?: string | null; city?: string | null; modules?: string[] };
-export type Division = { id: string; name: string; branch: string; kind: string; isActive: boolean };
+export type Division = { id: string; name: string; branch: string; kind: string; categoryCode?: string | null; birthYearFrom?: number | null; birthYearTo?: number | null; sortOrder?: number; isActive: boolean };
 export type ClubModule = { code: string; enabled: boolean; enabledAt?: string };
 
 export const clubsApi = {
@@ -19,6 +19,9 @@ export const clubsApi = {
   disableModule: (clubId: string, code: string) => apiFetch<void>(`/api/v1/clubs/${clubId}/modules/${code}`, { method: 'DELETE' }),
   divisions: (clubId: string) => apiFetch<Division[]>(`/api/v1/clubs/${clubId}/divisions`),
   createDivision: (clubId: string, body: any) => apiFetch<Division>(`/api/v1/clubs/${clubId}/divisions`, { method: 'POST', body: JSON.stringify(body) }),
+  updateDivision: (clubId: string, id: string, body: any) => apiFetch<Division>(`/api/v1/clubs/${clubId}/divisions/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
+  activateDivision: (clubId: string, id: string) => apiFetch<Division>(`/api/v1/clubs/${clubId}/divisions/${id}/activate`, { method: 'POST' }),
+  deactivateDivision: (clubId: string, id: string) => apiFetch(`/api/v1/clubs/${clubId}/divisions/${id}`, { method: 'DELETE' }),
 };
 
 export const disciplinesApi = {

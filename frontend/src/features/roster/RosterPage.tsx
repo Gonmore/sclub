@@ -52,17 +52,20 @@ export function RosterPage() {
   const [jerseyValue, setJerseyValue] = useState('');
   const [wizardOpen, setWizardOpen] = useState(false);
   const [search, setSearch] = useState('');
+  const [eligibleDiv, setEligibleDiv] = useState('');
+  const [targetDiv, setTargetDiv] = useState('');
+  const [wizardKind, setWizardKind] = useState('senior');
 
   const q = useQuery({ queryKey: ['athletes', clubId, divisionId], queryFn: () => athletesApi.list(clubId!, { divisionId: divisionId ?? undefined }), enabled: !!clubId });
   const allQ = useQuery({ queryKey: ['athletes-all', clubId], queryFn: () => athletesApi.list(clubId!), enabled: !!clubId });
-  const addExisting = useMutation({ mutationFn: (athleteId: string) => athletesApi.addToRoster(clubId!, athleteId, { divisionId: divisionId!, joinedOn: new Date().toISOString().slice(0, 10) }), onSuccess: () => { q.refetch(); allQ.refetch(); } });
+  const addExisting = useMutation({ mutationFn: ({ athleteId, targetDiv }: { athleteId: string; targetDiv: string }) => athletesApi.addToRoster(clubId!, athleteId, { divisionId: targetDiv, joinedOn: new Date().toISOString().slice(0, 10) }), onSuccess: () => { q.refetch(); allQ.refetch(); } });
   const lookup = useMutation({
     mutationFn: () => athletesApi.lookup(clubId!, { documentNumber: doc, documentType: 'CI' }),
     onSuccess: (r) => {
       if (outOfRange) { setError('Fuera del rango de la categoría'); return; }
-      if (r.exists && r.athleteId && !r.inThisClub && divisionId) {
-        athletesApi.addToRoster(clubId!, r.athleteId, { divisionId, joinedOn: new Date().toISOString().slice(0, 10) })
-          .then(() => { qc.invalidateQueries({ queryKey: ['athletes', clubId, divisionId] }); setDoc(''); setWizardOpen(false); setStep(1); })
+      if (r.exists && r.athleteId && targetDiv) {
+        athletesApi.addToRoster(clubId!, r.athleteId, { divisionId: targetDiv, joinedOn: new Date().toISOString().slice(0, 10) })
+          .then(() => { qc.invalidateQueries({ queryKey: ['athletes', clubId, divisionId] }); allQ.refetch(); setDoc(''); setWizardOpen(false); setStep(0); setTargetDiv(''); })
           .catch((e: any) => setError(e?.data?.error?.message ?? 'Error'));
       } else if (r.exists) setError(r.inThisClub ? 'Ya está en este club' : 'Atleta existente');
       else { setError(null); setStep(isMinor ? 2 : 3); }
@@ -90,9 +93,11 @@ export function RosterPage() {
 
   const isMinor = ageOn(birth) < 18;
   const currentYear = new Date().getFullYear();
-  const minDate = division?.birthYearFrom ? `${division.birthYearFrom}-01-01` : undefined;
-  const maxDate = division?.birthYearTo ? `${division.birthYearTo}-12-31` : `${currentYear}-12-31`;
+  const targetDivision = divisions.find((d) => d.id === (targetDiv || divisionId)) ?? division;
+  const minDate = targetDivision?.birthYearFrom ? `${targetDivision.birthYearFrom}-01-01` : undefined;
+  const maxDate = targetDivision?.birthYearTo ? `${targetDivision.birthYearTo}-12-31` : `${currentYear}-12-31`;
   const outOfRange = Boolean(birth && ((minDate && birth < minDate) || (maxDate && birth > maxDate)));
+  const wizardDivs = divisions.filter((d) => d.branch === sex && (wizardKind === 'senior' ? d.kind === 'senior' : d.kind !== 'senior'));
 
   function startEdit(a: any) {
     setEditId(a.id); setEditRid(a.rosterEntry?.id ?? null); setEditJersey(a.rosterEntry?.jerseyNumber?.toString() ?? ''); setFirstName(a.firstName); setLastName(a.lastName); setDoc(a.documentNumber);
@@ -155,22 +160,37 @@ export function RosterPage() {
               </div>
               </CardContent></Card>
             ))}
-          {division && (allQ.data ?? []).some((a: any) => a.rosterEntry?.divisionId !== divisionId && !a.rosterEntry?.id && (!division.birthYearFrom || Number(a.birthDate.slice(0, 4)) >= division.birthYearFrom) && (!division.birthYearTo || Number(a.birthDate.slice(0, 4)) <= division.birthYearTo) && (division.branch === 'mixed' || division.branch === a.sex)) && (
-            <Card><CardContent className="p-4 space-y-2">
-              <h3 className="font-semibold">Elegibles por edad (otras divisiones)</h3>
-              {(allQ.data ?? []).filter((a: any) => a.rosterEntry?.divisionId !== divisionId && !a.rosterEntry?.id && (!division.birthYearFrom || Number(a.birthDate.slice(0, 4)) >= division.birthYearFrom) && (!division.birthYearTo || Number(a.birthDate.slice(0, 4)) <= division.birthYearTo) && (division.branch === 'mixed' || division.branch === a.sex)).map((a: any) => (
-                <div key={a.id} className="flex items-center justify-between gap-2 text-sm border-b border-border py-1">
-                  <span className="truncate">{a.firstName} {a.lastName} · {a.birthDate}</span>
-                  <Button size="sm" variant="outline" disabled={addExisting.isPending} onClick={() => addExisting.mutate(a.id)}>Agregar</Button>
-                </div>
-              ))}
-            </CardContent></Card>
-          )}
+          {division && (() => {
+            const otherDivs = divisions.filter((d) => d.id !== divisionId);
+            const candidates = eligibleDiv
+              ? (allQ.data ?? []).filter((a: any) =>
+                  a.rosterEntry?.divisionId === eligibleDiv &&
+                  (!division.birthYearFrom || Number(a.birthDate.slice(0, 4)) >= division.birthYearFrom) &&
+                  (!division.birthYearTo || Number(a.birthDate.slice(0, 4)) <= division.birthYearTo) &&
+                  (division.branch === 'mixed' || division.branch === a.sex))
+              : [];
+            return (
+              <Card><CardContent className="p-4 space-y-2">
+                <h3 className="font-semibold">Traer de otra división</h3>
+                <select className="h-10 w-full rounded-sm border border-border bg-white px-2" value={eligibleDiv} onChange={(e) => setEligibleDiv(e.target.value)}>
+                  <option value="">Selecciona una división...</option>
+                  {otherDivs.map((d) => <option key={d.id} value={d.id}>{d.name} ({d.branch === 'mixed' ? 'Mixto' : d.branch === 'male' ? 'M' : 'F'})</option>)}
+                </select>
+                {eligibleDiv && candidates.length === 0 && <div className="text-xs text-muted">Sin jugadores elegibles de esa división.</div>}
+                {candidates.map((a: any) => (
+                  <div key={a.id} className="flex items-center justify-between gap-2 text-sm border-b border-border py-1">
+                    <span className="truncate">{a.firstName} {a.lastName} · {a.birthDate}</span>
+                    <Button size="sm" variant="outline" disabled={addExisting.isPending} onClick={() => addExisting.mutate({ athleteId: a.id, targetDiv: divisionId! })}>Agregar</Button>
+                  </div>
+                ))}
+              </CardContent></Card>
+            );
+          })()}
           </div>
 
           <Card><CardContent className="p-4 space-y-3">
             <div className="text-sm text-muted">Asistente de alta en 3 pasos</div>
-            <Button className="w-full" onClick={() => { setWizardOpen(true); setError(null); }}>Agregar jugador a la plantilla</Button>
+            <Button className="w-full" onClick={() => { setStep(0); setTargetDiv(''); setWizardOpen(true); setError(null); }}>Agregar jugador a la plantilla</Button>
             <div className="text-xs text-muted">{division?.name}{minDate || maxDate ? ` · ${division?.birthYearFrom ?? '?'}-${division?.birthYearTo ?? currentYear}` : ''}</div>
           </CardContent></Card>
         </div>
@@ -180,9 +200,35 @@ export function RosterPage() {
         <DialogContent>
           <DialogHeader title="Agregar jugador a la plantilla" />
           <div className="flex gap-2 text-sm mb-2">
-            {[1, 2, 3].map((s) => <span key={s} className={step === s ? 'font-bold text-primary' : 'text-muted'}>Paso {s}</span>)}
+            {[0, 1, 2, 3].map((s) => <span key={s} className={step === s ? 'font-bold text-primary' : 'text-muted'}>{s === 0 ? 'Categoría' : `Paso ${s}`}</span>)}
           </div>
           {error && <div className="text-sm text-danger mb-2">{error}</div>}
+
+          {step === 0 && (
+            <div className="space-y-3">
+              <div className="space-y-1"><Label>Sexo</Label>
+                <select className="h-11 w-full rounded-sm border border-border bg-white px-2" value={sex} onChange={(e) => { setSex(e.target.value); setTargetDiv(''); }}>
+                  <option value="male">Masculino</option><option value="female">Femenino</option>
+                </select>
+              </div>
+              <div className="space-y-1"><Label>Tipo de plantilla</Label>
+                <select className="h-11 w-full rounded-sm border border-border bg-white px-2" value={wizardKind} onChange={(e) => { setWizardKind(e.target.value); setTargetDiv(''); }}>
+                  <option value="senior">Mayor</option><option value="youth">Divisiones inferiores</option>
+                </select>
+              </div>
+              <div className="space-y-1"><Label>División</Label>
+                <select className="h-11 w-full rounded-sm border border-border bg-white px-2" value={targetDiv} onChange={(e) => setTargetDiv(e.target.value)}>
+                  <option value="">Selecciona una división...</option>
+                  {wizardDivs.map((d) => <option key={d.id} value={d.id}>{d.name}{d.birthYearFrom || d.birthYearTo ? ` (${d.birthYearFrom ?? '...'}-${d.birthYearTo ?? '...'})` : ''}</option>)}
+                </select>
+                {wizardDivs.length === 0 && <div className="text-xs text-muted">No hay divisiones de este tipo. Créalas en Divisiones.</div>}
+              </div>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <Button className="flex-1" disabled={!targetDiv} onClick={() => { setStep(1); setError(null); }}>Continuar</Button>
+                <Button variant="ghost" onClick={() => setWizardOpen(false)}>Cerrar</Button>
+              </div>
+            </div>
+          )}
 
           {step === 1 && (
             <div className="space-y-3">
@@ -194,14 +240,9 @@ export function RosterPage() {
                 {(minDate || maxDate) && <div className="text-xs text-muted">Rango: {minDate ?? '...'} a {maxDate}{birth ? ` · edad ${ageOn(birth)}` : ''}</div>}
                 {outOfRange && <div className="text-xs text-danger">El atleta no pertenece a esta categoría.</div>}
               </div>
-              <div className="space-y-1"><Label>Sexo</Label>
-                <select className="h-11 w-full rounded-sm border border-border bg-white px-2" value={sex} onChange={(e) => setSex(e.target.value)}>
-                  <option value="male">Masculino</option><option value="female">Femenino</option>
-                </select>
-              </div>
               <div className="flex flex-col sm:flex-row gap-2">
                 <Button className="flex-1" disabled={!doc || outOfRange} onClick={() => lookup.mutate()}>Buscar por documento</Button>
-                <Button variant="ghost" onClick={() => setWizardOpen(false)}>Cerrar</Button>
+                <Button variant="ghost" onClick={() => setStep(0)}>Atrás</Button>
               </div>
             </div>
           )}
@@ -226,8 +267,8 @@ export function RosterPage() {
                   onClick={() => create.mutate({
                     firstName, lastName, documentType: 'CI', documentNumber: doc, birthDate: birth, sex, email: email || undefined,
                     guardians: isMinor && guardian ? [{ fullName: guardian, relationship: 'tutor', phone: guardianPhone, isPrimary: true }] : [],
-                    roster: { divisionId, joinedOn: new Date().toISOString().slice(0, 10), jerseyNumber: jersey ? Number(jersey) : undefined },
-                  }, { onSuccess: () => setWizardOpen(false) })}>
+                    roster: { divisionId: targetDiv || divisionId, joinedOn: new Date().toISOString().slice(0, 10), jerseyNumber: jersey ? Number(jersey) : undefined },
+                  }, { onSuccess: () => { setWizardOpen(false); setStep(0); setTargetDiv(''); } })}>
                   {create.isPending ? 'Guardando...' : 'Inscribir atleta'}
                 </Button>
                 <Button variant="ghost" onClick={() => setStep(isMinor ? 2 : 1)}>Atrás</Button>

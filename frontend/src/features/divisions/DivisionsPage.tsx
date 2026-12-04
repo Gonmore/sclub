@@ -1,0 +1,131 @@
+import { useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { PageHeader } from '@/components/common/PageHeader';
+import { EmptyState, ErrorState } from '@/components/common/states';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Badge } from '@/components/ui/badge';
+import { Dialog, DialogContent, DialogHeader } from '@/components/ui/dialog';
+import { Pencil, Power } from 'lucide-react';
+import { clubsApi, type Division } from '@/api/endpoints/clubs';
+import { useCtxStore } from '@/stores/context.store';
+
+const KIND_LABELS: Record<string, string> = { school: 'Escolar', youth: 'Inferior', reserve: 'Reserva', senior: 'Mayor' };
+const BRANCH_LABELS: Record<string, string> = { male: 'Masculino', female: 'Femenino', mixed: 'Mixto' };
+
+type FormState = { id?: string; branch: string; name: string; kind: string; birthYearFrom: string; birthYearTo: string; categoryCode: string; sortOrder: string };
+const emptyForm: FormState = { branch: 'male', name: '', kind: 'youth', birthYearFrom: '', birthYearTo: '', categoryCode: '', sortOrder: '' };
+
+export function DivisionsPage() {
+  const qc = useQueryClient();
+  const clubId = useCtxStore((s) => s.clubId);
+  const [open, setOpen] = useState(false);
+  const [form, setForm] = useState<FormState>(emptyForm);
+  const [error, setError] = useState<string | null>(null);
+
+  const q = useQuery({ queryKey: ['divisions', clubId], queryFn: () => clubsApi.divisions(clubId!), enabled: !!clubId });
+
+  const save = useMutation({
+    mutationFn: async (f: FormState) => {
+      const body: any = {
+        branch: f.branch,
+        name: f.name.trim(),
+        kind: f.kind,
+        birthYearFrom: f.birthYearFrom ? Number(f.birthYearFrom) : undefined,
+        birthYearTo: f.birthYearTo ? Number(f.birthYearTo) : undefined,
+        categoryCode: f.categoryCode.trim() || undefined,
+        sortOrder: f.sortOrder ? Number(f.sortOrder) : undefined,
+      };
+      if (f.id) return clubsApi.updateDivision(clubId!, f.id, body);
+      return clubsApi.createDivision(clubId!, body);
+    },
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['divisions', clubId] }); setOpen(false); setError(null); },
+    onError: (e: any) => setError(e?.data?.error?.message ?? 'Error'),
+  });
+
+  const toggle = useMutation({
+    mutationFn: async (d: Division) => d.isActive ? clubsApi.deactivateDivision(clubId!, d.id) : clubsApi.activateDivision(clubId!, d.id),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['divisions', clubId] }),
+    onError: (e: any) => setError(e?.data?.error?.message ?? 'Error'),
+  });
+
+  function openCreate() { setForm(emptyForm); setError(null); setOpen(true); }
+  function openEdit(d: Division) {
+    setForm({ id: d.id, branch: d.branch, name: d.name, kind: d.kind, birthYearFrom: d.birthYearFrom?.toString() ?? '', birthYearTo: d.birthYearTo?.toString() ?? '', categoryCode: d.categoryCode ?? '', sortOrder: d.sortOrder?.toString() ?? '' });
+    setError(null); setOpen(true);
+  }
+
+  return (
+    <div>
+      <PageHeader title="Divisiones" description="Crea y gestiona las divisiones del club (mayor e inferiores)" />
+      {!clubId && <EmptyState title="Selecciona un club" description="Elige un club en la barra de contexto." />}
+      {clubId && (
+        <div className="space-y-3">
+          <div className="flex justify-end">
+            <Button onClick={openCreate}>Nueva división</Button>
+          </div>
+          {error && !open && <div className="text-sm text-danger">{error}</div>}
+          {q.isLoading && <div className="text-muted">Cargando...</div>}
+          {q.error && <ErrorState message={(q.error as any)?.message} onRetry={() => q.refetch()} />}
+          {q.data?.length === 0 && <EmptyState title="Sin divisiones" description="Crea la primera división." />}
+          {q.data?.map((d) => (
+            <Card key={d.id}><CardContent className="p-3 flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <div className="font-semibold truncate">{d.name} <span className="text-muted font-normal">· {BRANCH_LABELS[d.branch] ?? d.branch}</span></div>
+                <div className="text-xs text-muted truncate">
+                  {KIND_LABELS[d.kind] ?? d.kind}
+                  {d.birthYearFrom || d.birthYearTo ? ` · ${d.birthYearFrom ?? '...'}-${d.birthYearTo ?? '...'}` : ''}
+                  {d.categoryCode ? ` · ${d.categoryCode}` : ''}
+                </div>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <Badge className={d.isActive ? 'bg-success text-white' : 'bg-muted text-muted'}>{d.isActive ? 'Activa' : 'Inactiva'}</Badge>
+                <button className="text-primary hover:opacity-80" aria-label="Activar/Desactivar" disabled={toggle.isPending} onClick={() => toggle.mutate(d)}><Power className="h-5 w-5" /></button>
+                <button className="text-primary hover:opacity-80" aria-label="Editar" onClick={() => openEdit(d)}><Pencil className="h-5 w-5" /></button>
+              </div>
+            </CardContent></Card>
+          ))}
+        </div>
+      )}
+
+      <Dialog open={open} onOpenChange={(o) => { if (!o) setOpen(false); }}>
+        <DialogContent>
+          <DialogHeader title={form.id ? 'Editar división' : 'Nueva división'} />
+          <div className="space-y-3">
+            {error && <div className="text-sm text-danger">{error}</div>}
+            <div className="space-y-1"><Label>Nombre</Label><Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Sub-15, Mayor, etc." /></div>
+            <div className="grid grid-cols-2 gap-2">
+              <div className="space-y-1"><Label>Rama</Label>
+                <select className="h-11 w-full rounded-sm border border-border bg-white px-2" value={form.branch} onChange={(e) => setForm({ ...form, branch: e.target.value })}>
+                  <option value="male">Masculino</option><option value="female">Femenino</option><option value="mixed">Mixto</option>
+                </select>
+              </div>
+              <div className="space-y-1"><Label>Tipo</Label>
+                <select className="h-11 w-full rounded-sm border border-border bg-white px-2" value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value })}>
+                  <option value="senior">Mayor</option><option value="youth">Inferior</option><option value="school">Escolar</option><option value="reserve">Reserva</option>
+                </select>
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div className="space-y-1"><Label>Año nac. desde</Label><Input type="number" value={form.birthYearFrom} onChange={(e) => setForm({ ...form, birthYearFrom: e.target.value })} placeholder="2010" /></div>
+              <div className="space-y-1"><Label>Año nac. hasta</Label><Input type="number" value={form.birthYearTo} onChange={(e) => setForm({ ...form, birthYearTo: e.target.value })} placeholder="2012" /></div>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div className="space-y-1"><Label>Código categoría</Label><Input value={form.categoryCode} onChange={(e) => setForm({ ...form, categoryCode: e.target.value })} placeholder="SUB-15" /></div>
+              <div className="space-y-1"><Label>Orden</Label><Input type="number" value={form.sortOrder} onChange={(e) => setForm({ ...form, sortOrder: e.target.value })} /></div>
+            </div>
+            <div className="flex flex-col sm:flex-row gap-2">
+              <Button className="flex-1" disabled={save.isPending || !form.name.trim()} onClick={() => save.mutate(form)}>
+                {save.isPending ? 'Guardando...' : 'Guardar'}
+              </Button>
+              <Button variant="ghost" onClick={() => setOpen(false)}>Cancelar</Button>
+            </div>
+            <div className="text-xs text-muted">El rango de años define la elegibilidad por edad. Para la división mayor puedes dejar ambos vacíos.</div>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}

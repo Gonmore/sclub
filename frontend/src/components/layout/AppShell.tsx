@@ -1,5 +1,5 @@
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
-import { Building2, Home, LogOut, Menu, Users, UserCog, ClipboardList, Trophy, Package, BarChart3, CalendarCheck, Wallet, HeartPulse } from 'lucide-react';
+import { Building2, Home, LogOut, Menu, Users, UserCog, ClipboardList, Trophy, Package, BarChart3, CalendarCheck, Wallet, HeartPulse, Layers } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { useAuthStore } from '@/stores/auth.store';
@@ -29,6 +29,7 @@ export function AppShell() {
   const navItems = [
     { to: '/', label: 'Inicio', icon: Home, show: true },
     { to: '/clubs', label: 'Clubes', icon: Building2, show: true },
+    { to: '/divisions', label: 'Divisiones', icon: Layers, show: true },
     { to: '/staff', label: 'Personal', icon: UserCog, show: true },
     { to: '/roster', label: 'Plantilla', icon: ClipboardList, show: true },
     { to: '/competitions', label: 'Competencias', icon: Trophy, show: true },

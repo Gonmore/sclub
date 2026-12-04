@@ -257,3 +257,12 @@
 - **Buscador**: `Input` sobre el listado filtra por nombre, CI o dorsal.
 - **Archivos**: `frontend/src/features/roster/RosterPage.tsx`.
 - **Verificación**: frontend typecheck + build verdes.
+
+## 2026-12-04 · Divisiones (mayor/inferiores) + plantilla cruzada
+- **Nueva vista Divisiones** (`/divisions`, nav entre Clubes y Personal): listar, crear, editar y activar/desactivar divisiones con modales. Tipo `mayor`/`inferior`/escolar/reserva, rama, rango de años y código.
+- **Backend**: `POST /clubs/:clubId/divisions/:id/activate` (reactivar); `PATCH` acepta `isActive`; `POST /athletes/:id/roster` ahora valida división del club, `isActive`, año de nacimiento y rama/sexo (con `allowOutOfCategory`), habilitando alta cruzada entre divisiones.
+- **Plantilla — traer de otra división**: dropdown de división origen (ambos sentidos, mayor↔inferior); lista jugadores de esa división elegibles por año/rama y los agrega a la división actual sin quitarlos de la suya.
+- **Plantilla — alta por categoría**: el asistente inicia eligiendo sexo + tipo (mayor/inferiores) + división concreta; el rango de nacimiento se ajusta a la división destino.
+- **Frontend endpoints**: `updateDivision`, `activateDivision`, `deactivateDivision`; `Division` con `birthYearFrom/To/categoryCode/sortOrder`.
+- **Pendiente**: reporte "Divisiones inferiores" (mejores jugadores por historial) y promoción automática interanual por edad.
+- **Verificación**: backend+frontend typecheck/build verdes.

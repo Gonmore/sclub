@@ -49,12 +49,12 @@
 - `GET /disciplines`, `GET /disciplines/:id`, `POST /tenants/:tenantId/disciplines`
 - `GET/POST /tenants/:tenantId/clubs`, `PATCH /clubs/:clubId`, `POST /clubs/:clubId/archive|restore`
 - `GET/PUT/DELETE /clubs/:clubId/modules[/:code]` (cupos 409)
-- `GET/POST/PATCH/DELETE /clubs/:clubId/divisions[/:id]`, `GET/POST/PATCH /clubs/:clubId/venues[/:id]`
+- `GET/POST/PATCH/DELETE /clubs/:clubId/divisions[/:id]`, `POST /clubs/:clubId/divisions/:id/activate`, `GET/POST/PATCH /clubs/:clubId/venues[/:id]`
 - `GET/POST/PATCH/DELETE /tenants/:tenantId/staff-roles[/:id]`, `GET/POST/PATCH /clubs/:clubId/staff[/:id]`, `POST .../deactivate`, `POST .../assignments`, `PATCH .../assignments/:aid`
 - `POST /files/presign`, `POST /files/:id/confirm`, `GET /files/:id/url`
 - `GET/POST/PATCH /tenants/:tenantId/members[/:id]`, `GET /me/context`
 ### Fase 3 — Plantillas y Competencias · Estado: Implementado (Fase 3 cerrada 2026-11-30; 32 tests)
-- `GET/POST /clubs/:clubId/athletes`, `GET/PATCH /clubs/:clubId/athletes/:id`, `GET /athletes/lookup`, `POST /athletes/:id/roster`, `PATCH /roster-entries/:rid`, `GET/POST /athletes/:id/guardians`
+- `GET/POST /clubs/:clubId/athletes`, `GET/PATCH /clubs/:clubId/athletes/:id`, `GET /athletes/lookup`, `POST /athletes/:id/roster` (valida división del club, año de nacimiento y rama/sexo; `allowOutOfCategory`), `PATCH /roster-entries/:rid`, `GET/POST /athletes/:id/guardians`
 - `GET/POST/PATCH /clubs/:clubId/seasons[/:id]`, `POST /seasons/:id/activate|close`
 - `GET/POST /clubs/:clubId/opponents`
 - `GET/POST/PATCH /clubs/:clubId/competitions[/:id]`, `POST /competitions/:id/fixtures/generate` (`replace`), `POST /competitions/:id/rivals[/copy|:teamId/relegate|promote]`, `POST /competitions/:id/matchdays/:md/status` (completed/in_progress/pending)
