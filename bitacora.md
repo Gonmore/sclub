@@ -266,3 +266,10 @@
 - **Frontend endpoints**: `updateDivision`, `activateDivision`, `deactivateDivision`; `Division` con `birthYearFrom/To/categoryCode/sortOrder`.
 - **Pendiente**: reporte "Divisiones inferiores" (mejores jugadores por historial) y promoción automática interanual por edad.
 - **Verificación**: backend+frontend typecheck/build verdes.
+
+## 2026-12-04 · Inventario — fila única + modal de acciones + precio + buscador destinatario
+- **UI ítems**: cada ítem ocupa una fila; botón **🔄** abre modal con las acciones (Ingreso lote/Baja/Préstamo/Entrega/Ajuste); al elegir una se despliega su panel dentro del modal.
+- **Ingreso lote**: además de cantidad, campo **precio unitario** (`unitCost`) → genera egreso en finanzas (ya soportado por backend).
+- **Préstamo/Entrega**: destinatario con dropdown (staff/atleta/otro); para staff/atleta, **buscador typeahead** por nombre (de todo el club, cualquier categoría). Préstamo trae **fecha por defecto = hoy**; entrega no lleva fecha.
+- **Archivos**: `frontend/src/features/inventory/InventoryPage.tsx`.
+- **Verificación**: frontend typecheck + build verdes.

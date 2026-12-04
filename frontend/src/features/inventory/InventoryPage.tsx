@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { PageHeader } from '@/components/common/PageHeader';
 import { EmptyState, ErrorState } from '@/components/common/states';
@@ -7,10 +7,22 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
+import { Dialog, DialogContent, DialogHeader } from '@/components/ui/dialog';
 import { inventoryApi } from '@/api/endpoints/inventory';
+import { staffApi } from '@/api/endpoints/staff';
+import { athletesApi } from '@/api/endpoints/athletes';
 import { useCtxStore } from '@/stores/context.store';
 
 type Action = 'lot' | 'writeoff' | 'loan' | 'permanent' | 'adjust';
+const ACTIONS: { key: Action; label: string; icon: string }[] = [
+  { key: 'lot', label: 'Ingreso lote', icon: '📦' },
+  { key: 'writeoff', label: 'Baja', icon: '🗑️' },
+  { key: 'loan', label: 'Préstamo', icon: '🔄' },
+  { key: 'permanent', label: 'Entrega', icon: '🎁' },
+  { key: 'adjust', label: 'Ajuste', icon: '⚙️' },
+];
+
+function today(): string { return new Date().toISOString().slice(0, 10); }
 
 export function InventoryPage() {
   const qc = useQueryClient();
@@ -18,7 +30,8 @@ export function InventoryPage() {
   const [sku, setSku] = useState('');
   const [name, setName] = useState('');
   const [qty, setQty] = useState('0');
-  const [sel, setSel] = useState<{ id: string; action: Action } | null>(null);
+  const [openItem, setOpenItem] = useState<string | null>(null);
+  const [action, setAction] = useState<Action | null>(null);
 
   const catsQ = useQuery({ queryKey: ['inv-cats', clubId], queryFn: () => inventoryApi.categories(clubId!), enabled: !!clubId });
   const itemsQ = useQuery({ queryKey: ['inv-items', clubId], queryFn: () => inventoryApi.items(clubId!), enabled: !!clubId });
@@ -27,6 +40,14 @@ export function InventoryPage() {
 
   const createItem = useMutation({ mutationFn: (body: any) => inventoryApi.createItem(clubId!, body), onSuccess: () => { setSku(''); setName(''); setQty('0'); qc.invalidateQueries({ queryKey: ['inv-items', clubId] }); } });
   const catId = catsQ.data?.[0]?.id;
+
+  function closeModal() { setOpenItem(null); setAction(null); }
+  function onDone() {
+    closeModal();
+    qc.invalidateQueries({ queryKey: ['inv-items', clubId] });
+    qc.invalidateQueries({ queryKey: ['inv-mov', clubId] });
+    qc.invalidateQueries({ queryKey: ['inv-loans', clubId] });
+  }
 
   return (
     <div>
@@ -39,20 +60,16 @@ export function InventoryPage() {
             {itemsQ.error && <ErrorState message={(itemsQ.error as any)?.message} onRetry={() => itemsQ.refetch()} />}
             {itemsQ.data?.length === 0 && <EmptyState title="Sin ítems" description="Crea una categoría y el primer ítem." />}
             {itemsQ.data?.map((i) => (
-              <Card key={i.id}><CardContent className="p-4 space-y-2">
-                <div className="flex items-center justify-between">
-                  <div><div className="font-semibold">{i.name} <span className="text-muted font-normal">({i.sku})</span></div>
-                    <div className="text-sm text-muted">Disponible {i.qtyAvailable} · Prestado {i.qtyOnLoan}</div></div>
-                  <div className="flex gap-2">{i.isLowStock && <Badge className="bg-warning text-white">Bajo stock</Badge>}<Badge>{i.kind}</Badge></div>
+              <Card key={i.id}><CardContent className="p-2.5 flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="font-medium truncate">{i.name} <span className="text-muted font-normal">({i.sku})</span></div>
+                  <div className="text-xs text-muted truncate">Disp. {i.qtyAvailable} · Prestado {i.qtyOnLoan}</div>
                 </div>
-                <div className="flex flex-wrap gap-2">
-                  <Button size="sm" variant="outline" onClick={() => setSel({ id: i.id, action: 'lot' })}>Ingreso lote</Button>
-                  <Button size="sm" variant="outline" onClick={() => setSel({ id: i.id, action: 'writeoff' })}>Baja</Button>
-                  <Button size="sm" variant="outline" onClick={() => setSel({ id: i.id, action: 'loan' })}>Préstamo</Button>
-                  <Button size="sm" variant="outline" onClick={() => setSel({ id: i.id, action: 'permanent' })}>Entrega</Button>
-                  <Button size="sm" variant="outline" onClick={() => setSel({ id: i.id, action: 'adjust' })}>Ajuste</Button>
+                <div className="flex items-center gap-2 shrink-0">
+                  {i.isLowStock && <Badge className="bg-warning text-white">Bajo stock</Badge>}
+                  <Badge>{i.kind}</Badge>
+                  <button className="text-lg leading-none hover:opacity-80" aria-label="Acciones" onClick={() => { setOpenItem(i.id); setAction(null); }}>🔄</button>
                 </div>
-                {sel?.id === i.id && <ActionPanel clubId={clubId} itemId={i.id} action={sel.action} onDone={() => { setSel(null); qc.invalidateQueries({ queryKey: ['inv-items', clubId] }); qc.invalidateQueries({ queryKey: ['inv-mov', clubId] }); qc.invalidateQueries({ queryKey: ['inv-loans', clubId] }); }} />}
               </CardContent></Card>
             ))}
 
@@ -90,44 +107,102 @@ export function InventoryPage() {
           </div>
         </div>
       )}
+
+      <Dialog open={!!openItem} onOpenChange={(o) => { if (!o) closeModal(); }}>
+        <DialogContent>
+          <DialogHeader title="Acciones del ítem" />
+          {!action ? (
+            <div className="grid grid-cols-2 gap-2">
+              {ACTIONS.map((a) => (
+                <Button key={a.key} variant="outline" className="justify-start" onClick={() => setAction(a.key)}>
+                  <span className="mr-2">{a.icon}</span>{a.label}
+                </Button>
+              ))}
+            </div>
+          ) : (
+            <div className="space-y-3">
+              <button className="text-xs text-primary hover:opacity-80" onClick={() => setAction(null)}>← Volver a acciones</button>
+              <ActionPanel clubId={clubId!} itemId={openItem!} action={action} onDone={onDone} />
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
 
 function ActionPanel({ clubId, itemId, action, onDone }: { clubId: string; itemId: string; action: Action; onDone: () => void }) {
   const [quantity, setQuantity] = useState('1');
+  const [unitCost, setUnitCost] = useState('');
   const [reason, setReason] = useState('');
   const [recipientType, setRecipientType] = useState('other');
-  const [recipientId, setRecipientId] = useState('');
-  const [dueOn, setDueOn] = useState('');
+  const [recipient, setRecipient] = useState<{ id?: string; name?: string }>({});
+  const [dueOn, setDueOn] = useState(today());
   const [direction, setDirection] = useState('in');
   const mut = useMutation({
     mutationFn: () => {
       const q = Number(quantity);
-      if (action === 'lot') return inventoryApi.lotIn(clubId, itemId, { quantity: q, receivedOn: new Date().toISOString().slice(0, 10) });
+      if (action === 'lot') return inventoryApi.lotIn(clubId, itemId, { quantity: q, unitCost: unitCost || undefined, receivedOn: today() });
       if (action === 'writeoff') return inventoryApi.writeOff(clubId, itemId, { quantity: q, reason });
-      if (action === 'loan') return inventoryApi.loan(clubId, itemId, { quantity: q, recipient: { type: recipientType, id: recipientId || undefined }, dueOn: dueOn || undefined });
-      if (action === 'permanent') return inventoryApi.permanent(clubId, itemId, { quantity: q, recipient: { type: recipientType, id: recipientId || undefined }, reason: reason || undefined });
+      if (action === 'loan') return inventoryApi.loan(clubId, itemId, { quantity: q, recipient: { type: recipientType, id: recipient.id, name: recipient.name }, dueOn: dueOn || undefined });
+      if (action === 'permanent') return inventoryApi.permanent(clubId, itemId, { quantity: q, recipient: { type: recipientType, id: recipient.id, name: recipient.name }, reason: reason || undefined });
       return inventoryApi.adjust(clubId, itemId, { direction, quantity: q, reason });
     },
     onSuccess: onDone,
   });
   const needsRecipient = action === 'loan' || action === 'permanent';
   return (
-    <div className="rounded-sm border border-border p-3 space-y-2 bg-slate-50">
-      <div className="text-sm font-medium capitalize">{action === 'writeoff' ? 'Baja' : action === 'lot' ? 'Ingreso de lote' : action}</div>
-      <div className="flex gap-2 items-end">
+    <div className="space-y-2">
+      <div className="text-sm font-medium capitalize">{ACTIONS.find((a) => a.key === action)?.label}</div>
+      <div className="flex gap-2 items-end flex-wrap">
         <div className="space-y-1"><Label>Cantidad</Label><Input className="h-9 w-24" type="number" value={quantity} onChange={(e) => setQuantity(e.target.value)} /></div>
+        {action === 'lot' && <div className="space-y-1"><Label>Precio unitario</Label><Input className="h-9 w-32" type="number" value={unitCost} onChange={(e) => setUnitCost(e.target.value)} placeholder="0.00" /></div>}
         {action === 'adjust' && <div className="space-y-1"><Label>Dirección</Label>
           <select className="h-9 rounded-sm border border-border bg-white px-2" value={direction} onChange={(e) => setDirection(e.target.value)}><option value="in">Entrada</option><option value="out">Salida</option></select></div>}
         {needsRecipient && <div className="space-y-1"><Label>Destinatario</Label>
-          <select className="h-9 rounded-sm border border-border bg-white px-2" value={recipientType} onChange={(e) => setRecipientType(e.target.value)}><option value="other">Otro</option><option value="athlete">Atleta</option><option value="staff">Staff</option></select></div>}
+          <select className="h-9 rounded-sm border border-border bg-white px-2" value={recipientType} onChange={(e) => { setRecipientType(e.target.value); setRecipient({}); }}><option value="other">Otro</option><option value="athlete">Atleta</option><option value="staff">Staff</option></select></div>}
       </div>
-      {needsRecipient && recipientType !== 'other' && <div className="space-y-1"><Label>ID destinatario</Label><Input className="h-9" value={recipientId} onChange={(e) => setRecipientId(e.target.value)} /></div>}
+      {needsRecipient && recipientType !== 'other' && (
+        <RecipientPicker clubId={clubId} type={recipientType} value={recipient} onChange={setRecipient} />
+      )}
+      {needsRecipient && recipientType === 'other' && <div className="space-y-1"><Label>Nombre destinatario</Label><Input className="h-9" value={recipient.name ?? ''} onChange={(e) => setRecipient({ name: e.target.value })} /></div>}
       {action === 'loan' && <div className="space-y-1"><Label>Vence</Label><Input className="h-9" type="date" value={dueOn} onChange={(e) => setDueOn(e.target.value)} /></div>}
       {(action === 'writeoff' || action === 'permanent' || action === 'adjust') && <div className="space-y-1"><Label>Motivo</Label><Input className="h-9" value={reason} onChange={(e) => setReason(e.target.value)} /></div>}
       {mut.error && <div className="text-sm text-danger">{(mut.error as any)?.data?.error?.message ?? 'Error'}</div>}
       <div className="flex gap-2"><Button size="sm" disabled={mut.isPending} onClick={() => mut.mutate()}>Confirmar</Button><Button size="sm" variant="ghost" onClick={onDone}>Cancelar</Button></div>
+    </div>
+  );
+}
+
+function RecipientPicker({ clubId, type, value, onChange }: { clubId: string; type: string; value: { id?: string; name?: string }; onChange: (v: { id?: string; name?: string }) => void }) {
+  const [text, setText] = useState(value.name ?? '');
+  const [open, setOpen] = useState(false);
+  const staffQ = useQuery({ queryKey: ['picker-staff', clubId], queryFn: () => staffApi.list(clubId), enabled: type === 'staff' });
+  const athQ = useQuery({ queryKey: ['picker-athletes', clubId], queryFn: () => athletesApi.list(clubId), enabled: type === 'athlete' });
+
+  const options = useMemo(() => {
+    const t = text.trim().toLowerCase();
+    const src = type === 'staff'
+      ? (staffQ.data ?? []).map((s: any) => ({ id: s.id, name: `${s.firstName} ${s.lastName}` }))
+      : (athQ.data ?? []).map((a: any) => ({ id: a.id, name: `${a.firstName} ${a.lastName}` }));
+    return t ? src.filter((o) => o.name.toLowerCase().includes(t)).slice(0, 8) : src.slice(0, 8);
+  }, [type, text, staffQ.data, athQ.data]);
+
+  return (
+    <div className="space-y-1 relative">
+      <Label>{type === 'staff' ? 'Buscar staff' : 'Buscar atleta'}</Label>
+      <Input className="h-9" value={text} placeholder="Escribe las primeras letras..." onFocus={() => setOpen(true)}
+        onChange={(e) => { setText(e.target.value); setOpen(true); onChange({}); }} />
+      {open && options.length > 0 && (
+        <div className="absolute z-10 mt-0.5 w-full max-h-52 overflow-y-auto rounded-sm border border-border bg-white shadow">
+          {options.map((o) => (
+            <button key={o.id} type="button" className="block w-full text-left px-2 py-1.5 text-sm hover:bg-muted"
+              onClick={() => { setText(o.name); onChange({ id: o.id, name: o.name }); setOpen(false); }}>
+              {o.name}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
