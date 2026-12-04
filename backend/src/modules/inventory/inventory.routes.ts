@@ -1,6 +1,6 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
-import { and, eq, gte, inArray, isNull, lt, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, isNull, lt, sql } from 'drizzle-orm';
 import { db } from '../../db/client.js';
 import { inventoryCategories, inventoryItems, inventoryLots, inventoryLoans, inventoryMovements, divisions, tenants, staffMembers, athletes } from '../../db/schema/index.js';
 import { authenticate } from '../../plugins/auth.js';
@@ -226,7 +226,7 @@ export const inventoryRoutes: FastifyPluginAsync = async (app) => {
     if (q.itemId) where.push(eq(inventoryMovements.itemId, q.itemId));
     if (q.type) where.push(eq(inventoryMovements.type, q.type as any));
     const { limit, offset } = pageToOffset(q);
-    const rows = await db.select().from(inventoryMovements).where(and(...where)).limit(limit).offset(offset);
+    const rows = await db.select().from(inventoryMovements).where(and(...where)).orderBy(desc(inventoryMovements.createdAt)).limit(limit).offset(offset);
     const itemIds = [...new Set(rows.map((r) => r.itemId))];
     const items = itemIds.length ? await db.select({ id: inventoryItems.id, name: inventoryItems.name, sku: inventoryItems.sku }).from(inventoryItems).where(and(eq(inventoryItems.clubId, ctx.clubId), inArray(inventoryItems.id, itemIds))) : [];
     const itemMap = new Map(items.map((i) => [i.id, i]));

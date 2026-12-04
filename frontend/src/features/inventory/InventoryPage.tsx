@@ -25,6 +25,18 @@ const ACTIONS: { key: Action; label: string; icon: typeof PackagePlus }[] = [
 
 function today(): string { return new Date().toISOString().slice(0, 10); }
 
+const MOVE_LABELS: Record<string, string> = {
+  initial: 'Inicial',
+  lot_in: 'Ingreso lote',
+  write_off: 'Baja',
+  loan_out: 'Préstamo',
+  loan_return: 'Devolución',
+  loan_lost: 'Pérdida',
+  permanent_out: 'Entrega',
+  adjustment_in: 'Ajuste entrada',
+  adjustment_out: 'Ajuste salida',
+};
+
 export function InventoryPage() {
   const qc = useQueryClient();
   const clubId = useCtxStore((s) => s.clubId);
@@ -80,8 +92,11 @@ export function InventoryPage() {
             {movQ.data?.slice(0, 20).map((m: any) => (
               <div key={m.id} className="text-sm border-b border-border py-1">
                 <div className="flex justify-between gap-2">
-                  <span className="font-medium truncate">{m.itemName ?? m.itemSku ?? m.itemId?.slice(0, 6)} <span className="text-muted font-normal">· {m.type}</span></span>
-                  <span className="shrink-0 text-muted">{m.quantity} · {m.createdAt?.slice(0, 10)}</span>
+                  <span className="font-medium truncate">{m.itemName ?? m.itemSku ?? m.itemId?.slice(0, 6)} <span className="text-muted font-normal">· {MOVE_LABELS[m.type] ?? m.type}</span></span>
+                  <span className="shrink-0 flex items-center gap-1.5">
+                    <span className="rounded-full border border-border px-2 py-0.5 text-[10px] text-muted">cant: {m.quantity}</span>
+                    <span className="text-muted text-xs">{m.createdAt?.slice(0, 10)}</span>
+                  </span>
                 </div>
                 {m.recipientName && <div className="text-xs text-muted truncate">→ {m.recipientName}</div>}
               </div>
@@ -230,8 +245,10 @@ function LoanRow({ clubId, loan, items, onDone }: { clubId: string; loan: any; i
   return (
     <div className="flex items-center gap-2 text-sm border-b border-border py-1.5">
       <span className="flex-1 min-w-0 truncate">{itemName} · {loan.quantity} <span className="text-muted">(pend. {pending})</span></span>
-      <span className={`shrink-0 rounded-full border px-2 py-0.5 text-xs ${due.cls}`}>{due.label}</span>
-      <Button size="sm" variant="outline" onClick={() => setOpen(true)}>Devolver</Button>
+      <div className="shrink-0 flex flex-col items-end gap-1">
+        <Button size="sm" variant="outline" className="h-7 px-2 text-xs border-primary text-primary" onClick={() => setOpen(true)}>Devolver</Button>
+        <span className={`rounded-full border px-2 py-0.5 text-[10px] ${due.cls}`}>{due.label}</span>
+      </div>
       <Dialog open={open} onOpenChange={(o) => { if (!o) setOpen(false); }}>
         <DialogContent>
           <DialogHeader title="Devolver préstamo" />
