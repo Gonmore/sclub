@@ -8,18 +8,19 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogHeader } from '@/components/ui/dialog';
+import { PackagePlus, Trash2, RefreshCw, Gift, SlidersHorizontal } from 'lucide-react';
 import { inventoryApi } from '@/api/endpoints/inventory';
 import { staffApi } from '@/api/endpoints/staff';
 import { athletesApi } from '@/api/endpoints/athletes';
 import { useCtxStore } from '@/stores/context.store';
 
 type Action = 'lot' | 'writeoff' | 'loan' | 'permanent' | 'adjust';
-const ACTIONS: { key: Action; label: string; icon: string }[] = [
-  { key: 'lot', label: 'Ingreso lote', icon: '📦' },
-  { key: 'writeoff', label: 'Baja', icon: '🗑️' },
-  { key: 'loan', label: 'Préstamo', icon: '🔄' },
-  { key: 'permanent', label: 'Entrega', icon: '🎁' },
-  { key: 'adjust', label: 'Ajuste', icon: '⚙️' },
+const ACTIONS: { key: Action; label: string; icon: typeof PackagePlus }[] = [
+  { key: 'lot', label: 'Ingreso lote', icon: PackagePlus },
+  { key: 'writeoff', label: 'Baja', icon: Trash2 },
+  { key: 'loan', label: 'Préstamo', icon: RefreshCw },
+  { key: 'permanent', label: 'Entrega', icon: Gift },
+  { key: 'adjust', label: 'Ajuste', icon: SlidersHorizontal },
 ];
 
 function today(): string { return new Date().toISOString().slice(0, 10); }
@@ -68,7 +69,7 @@ export function InventoryPage() {
                 <div className="flex items-center gap-2 shrink-0">
                   {i.isLowStock && <Badge className="bg-warning text-white">Bajo stock</Badge>}
                   <Badge>{i.kind}</Badge>
-                  <button className="text-lg leading-none hover:opacity-80" aria-label="Acciones" onClick={() => { setOpenItem(i.id); setAction(null); }}>🔄</button>
+                  <button className="text-primary hover:opacity-80" aria-label="Acciones" onClick={() => { setOpenItem(i.id); setAction(null); }}><RefreshCw className="h-5 w-5" /></button>
                 </div>
               </CardContent></Card>
             ))}
@@ -115,7 +116,7 @@ export function InventoryPage() {
             <div className="grid grid-cols-2 gap-2">
               {ACTIONS.map((a) => (
                 <Button key={a.key} variant="outline" className="justify-start" onClick={() => setAction(a.key)}>
-                  <span className="mr-2">{a.icon}</span>{a.label}
+                  <a.icon className="mr-2 h-4 w-4" />{a.label}
                 </Button>
               ))}
             </div>
