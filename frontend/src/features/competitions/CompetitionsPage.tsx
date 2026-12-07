@@ -166,7 +166,7 @@ export function CompetitionsPage() {
                     const isDirectReleg = releg ? pos >= resolved(releg.directTo) : false;
                     const isIndirectReleg = releg?.indirectTo != null ? pos >= resolved(releg.indirectTo) && !isDirectReleg : false;
                     const isRelegation = isNegativePrize || isDirectReleg || isIndirectReleg;
-                    const rowBg = !isRelegation && positivePrize ? 'bg-success/12' : isRelegation ? 'bg-danger/12' : '';
+                    const rowBg = !isRelegation && positivePrize ? 'bg-green-100' : isRelegation ? 'bg-red-100' : '';
                     return <div key={r.teamId} className={`text-sm flex items-center justify-between gap-2 border-b border-border px-2 py-1 ${rowBg}`}>
                       <div className="flex items-center gap-1 min-w-0">
                         <span className="truncate">{pos}. {r.name}</span>
@@ -178,8 +178,8 @@ export function CompetitionsPage() {
                   {(standingsQ.data ?? []).length === 0 && <div className="text-sm text-muted">Sin tabla (amistoso).</div>}
                   {(standingsQ.data ?? []).length > 0 && (
                     <div className="mt-3 flex flex-wrap gap-2 text-xs">
-                      <span className="inline-flex items-center gap-1.5 rounded-sm border border-success/30 bg-success/12 px-2 py-1"><span className="h-3 w-3 rounded-sm bg-success/40" />Puestos con premio</span>
-                      <span className="inline-flex items-center gap-1.5 rounded-sm border border-danger/30 bg-danger/12 px-2 py-1"><span className="h-3 w-3 rounded-sm bg-danger/40" />Puestos de descenso</span>
+                      <span className="inline-flex items-center gap-1.5 rounded-sm border border-success/40 bg-green-100 px-2 py-1"><span className="h-3 w-3 rounded-sm bg-green-300" />Puestos con premio</span>
+                      <span className="inline-flex items-center gap-1.5 rounded-sm border border-danger/40 bg-red-100 px-2 py-1"><span className="h-3 w-3 rounded-sm bg-red-300" />Puestos de descenso</span>
                     </div>
                   )}
                 </CardContent></Card>

@@ -375,5 +375,6 @@
 - **Sin tags por fila**: se quitaron “Descenso”/“Desc. ind.”/premio por fila para no arruinar la estética. Debajo de la tabla va una leyenda: cuadro verde = “Puestos con premio”, cuadro rojo = “Puestos de descenso”.
 - **Mayor transparencia**: fondos de fila bajan de 15% a 8% de opacidad (`bg-success/8`, `bg-danger/8`) para que sean sutiles.
 - **Ajuste posterior**: 8% resultaba demasiado transparente; se subió a **12%** (`bg-success/12`, `bg-danger/12`) en filas y leyenda como punto intermedio visible pero no invasivo.
+- **Corrección visibilidad**: 12% seguía casi imperceptible sobre blanco; se reemplaza por tintes sólidos claros y evidentes `bg-green-100` (premio) / `bg-red-100` (descenso) y leyenda con `bg-green-300`/`bg-red-300`.
 - **Archivos**: `frontend/src/features/competitions/CompetitionsPage.tsx`.
 - **Verificación**: frontend typecheck/build verdes.
