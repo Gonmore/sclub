@@ -4,6 +4,7 @@ export const filesApi = {
   presign: (body: { purpose: string; clubId?: string; fileName: string; mimeType: string; sizeBytes: number }) =>
     apiFetch<{ fileId: string; uploadUrl: string; method: string; headers: Record<string, string>; expiresAt: string }>('/api/v1/files/presign', { method: 'POST', body: JSON.stringify(body) }),
   confirm: (id: string) => apiFetch(`/api/v1/files/${id}/confirm`, { method: 'POST' }),
+  url: (id: string) => apiFetch<{ url: string; expiresAt: string }>(`/api/v1/files/${id}/url`),
 };
 
 export async function uploadFile(file: File, body: { purpose: string; clubId?: string }): Promise<string> {

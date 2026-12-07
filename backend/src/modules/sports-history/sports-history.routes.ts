@@ -39,12 +39,20 @@ export const sportsHistoryRoutes: FastifyPluginAsync = async (app) => {
     });
     const events = await db.select().from(matchEvents).where(and(eq(matchEvents.matchId, id), isNull(matchEvents.deletedAt)));
     const stats = await db.select().from(athleteMatchStats).where(eq(athleteMatchStats.matchId, id));
-const [club] = await db.select().from(clubs).where(eq(clubs.id, m.clubId));
+    const [club] = await db.select().from(clubs).where(eq(clubs.id, m.clubId));
     const disc = club ? await db.query.disciplines.findFirst({ where: eq(disciplines.id, club.disciplineId) }) : null;
     const positions = disc ? await db.select().from(disciplinePositions).where(eq(disciplinePositions.disciplineId, disc.id)) : [];
     const eventTypes = disc ? await db.select().from(disciplineEventTypes).where(and(eq(disciplineEventTypes.disciplineId, disc.id), eq(disciplineEventTypes.isActive, true))) : [];
     const formations = disc ? await db.select().from(disciplineFormations).where(eq(disciplineFormations.disciplineId, disc.id)) : [];
-    return { match: m, discipline: disc ? { ...disc, positions, eventTypes, formations } : null, callups, events, stats };
+    const { competitionTeams: competitionTeamsTable, opponents } = await import('../../db/schema/index.js');
+    const teams = await db.select().from(competitionTeamsTable).where(eq(competitionTeamsTable.competitionId, m.competitionId));
+    const oppIds = teams.map((t) => t.opponentId).filter(Boolean) as string[];
+    const oppRows = oppIds.length ? await db.select().from(opponents).where(inArray(opponents.id, oppIds as any)) : [];
+    const oppMap = new Map(oppRows.map((o) => [o.id, o.name]));
+    const teamName = (id: string | null) => { const t = teams.find((x) => x.id === id); if (!t) return ''; return t.isOwnClub ? (club?.name ?? 'Mi club') : (t.opponentId ? (oppMap.get(t.opponentId) ?? 'Rival') : 'Rival'); };
+    const match = { ...m, homeName: teamName(m.homeTeamId), awayName: teamName(m.awayTeamId) };
+    const clubInfo = club ? { id: club.id, name: club.name, shortName: club.shortName, primaryColor: club.primaryColor, secondaryColor: club.secondaryColor, logoFileId: club.logoFileId } : null;
+    return { match, club: clubInfo, discipline: disc ? { ...disc, positions, eventTypes, formations } : null, callups, events, stats };
   });
 
   app.put('/:clubId/matches/:id/callups', { preHandler: [authenticate, clubContext, requireModule('history'), requirePermission('match.events.write')] }, async (req) => {
