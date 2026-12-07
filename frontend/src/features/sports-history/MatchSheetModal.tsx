@@ -98,7 +98,11 @@ function CallupTab({ clubId, matchId, sheet, onSaved }: any) {
   const activePlayers = useMemo(() => (q.data ?? []).filter((a: any) => a.status !== 'inactive'), [q.data]);
   const save = useMutation({
     mutationFn: async () => {
-      await historyApi.putCallups(clubId, matchId, [...selected].map((id) => ({ athleteId: id })));
+      const rosterById = new Map(activePlayers.map((a: any) => [a.id, a]));
+      await historyApi.putCallups(clubId, matchId, [...selected].map((id) => {
+        const a: any = rosterById.get(id);
+        return { athleteId: id, jerseyNumber: a?.rosterEntry?.jerseyNumber ?? undefined };
+      }));
       downloadCallupImage(sheet, activePlayers, selected, when, venue);
     },
     onSuccess: onSaved,

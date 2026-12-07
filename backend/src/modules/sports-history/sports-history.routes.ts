@@ -29,11 +29,13 @@ export const sportsHistoryRoutes: FastifyPluginAsync = async (app) => {
     const rawCallups = await db.select().from(matchCallups).where(eq(matchCallups.matchId, id));
     const athleteIds = [...new Set(rawCallups.map((c) => c.athleteId))];
     const athleteRows = athleteIds.length ? await db.select({ id: athletes.id, status: athletes.status, firstName: athletes.firstName, lastName: athletes.lastName, avatarUrl: athletes.avatarUrl }).from(athletes).where(and(inArray(athletes.id, athleteIds), eq(athletes.tenantId, ctx.tenantId))) : [];
+    const rosterRows = athleteIds.length ? await db.select({ athleteId: rosterEntries.athleteId, jerseyNumber: rosterEntries.jerseyNumber }).from(rosterEntries).where(and(inArray(rosterEntries.athleteId, athleteIds), eq(rosterEntries.clubId, ctx.clubId), eq(rosterEntries.divisionId, m.divisionId), isNull(rosterEntries.leftOn))) : [];
+    const rosterByAthlete = new Map(rosterRows.map((r) => [r.athleteId, r.jerseyNumber]));
     const byId = new Map(athleteRows.map((r) => [r.id, r]));
     const inactiveIds = new Set(athleteRows.filter((r) => r.status === 'inactive').map((r) => r.id));
     const callups = rawCallups.filter((c) => !inactiveIds.has(c.athleteId)).map((c) => {
       const a = byId.get(c.athleteId);
-      return { ...c, athleteStatus: a?.status ?? null, firstName: a?.firstName ?? '', lastName: a?.lastName ?? '', avatarUrl: a?.avatarUrl ?? null };
+      return { ...c, jerseyNumber: c.jerseyNumber ?? rosterByAthlete.get(c.athleteId) ?? null, athleteStatus: a?.status ?? null, firstName: a?.firstName ?? '', lastName: a?.lastName ?? '', avatarUrl: a?.avatarUrl ?? null };
     });
     const events = await db.select().from(matchEvents).where(and(eq(matchEvents.matchId, id), isNull(matchEvents.deletedAt)));
     const stats = await db.select().from(athleteMatchStats).where(eq(athleteMatchStats.matchId, id));
