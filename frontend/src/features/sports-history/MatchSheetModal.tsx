@@ -164,47 +164,77 @@ function LineupTab({ clubId, matchId, sheet, onSaved }: any) {
     }
     return m;
   });
-  const [picked, setPicked] = useState<string | null>(null); // tap-to-place (mobile)
+  const [picked, setPicked] = useState<string | null>(null);
+  const [drag, setDrag] = useState<{ id: string; x: number; y: number; moved: boolean } | null>(null);
+  const dragRef = useRef<{ id: string; x: number; y: number; moved: boolean } | null>(null);
+  const suppressClickRef = useRef(false);
   const assignedIds = new Set(Object.values(assignments));
   const bench = activeCallups.filter((c: any) => !assignedIds.has(c.athleteId));
 
   const place = (athleteId: string, idx: number) => {
     setAssignments((prev) => {
-      const next: Record<number, string> = {};
-      for (const [k, v] of Object.entries(prev)) { if (v !== athleteId) next[Number(k)] = v; }
+      const next: Record<number, string> = { ...prev };
+      const from = Object.keys(next).find((k) => next[Number(k)] === athleteId);
+      const occupant = next[idx];
+      if (from !== undefined && Number(from) === idx) return next;
+      if (from !== undefined) delete next[Number(from)];
+      if (occupant && from !== undefined) next[Number(from)] = occupant;
       next[idx] = athleteId;
       return next;
     });
     setPicked(null);
   };
-  const onDragStart = (e: React.DragEvent, athleteId: string) => { e.dataTransfer.setData('text/athlete', athleteId); e.dataTransfer.effectAllowed = 'move'; setPicked(athleteId); };
-  const onDropSlot = (e: React.DragEvent, idx: number) => { e.preventDefault(); const id = e.dataTransfer.getData('text/athlete'); if (id) place(id, idx); };
-  const clearSlot = (idx: number) => { setAssignments((prev) => { const n = { ...prev }; delete n[idx]; return n; }); setPicked(null); };
-  const onDropBench = (e: React.DragEvent) => {
-    e.preventDefault();
-    const id = e.dataTransfer.getData('text/athlete');
-    if (!id) return;
-    setAssignments((prev) => { const n: Record<number, string> = {}; for (const [k, v] of Object.entries(prev)) if (v !== id) n[Number(k)] = v; return n; });
+  const unassign = (athleteId: string) => {
+    setAssignments((prev) => { const n: Record<number, string> = {}; for (const [k, v] of Object.entries(prev)) if (v !== athleteId) n[Number(k)] = v; return n; });
     setPicked(null);
   };
-  const onSlotClick = (idx: number) => {
-    const occupant = assignments[idx];
-    if (picked) { place(picked, idx); return; }
-    if (occupant) { setAssignments((prev) => { const n = { ...prev }; delete n[idx]; return n; }); setPicked(occupant); }
+  const startDrag = (e: React.PointerEvent, athleteId: string) => {
+    if (e.button !== 0) return;
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+    const d = { id: athleteId, x: e.clientX, y: e.clientY, moved: false };
+    dragRef.current = d; setDrag(d); setPicked(athleteId);
   };
-  const onBenchClick = (athleteId: string) => { setPicked((p) => (p === athleteId ? null : athleteId)); };
+  const moveDrag = (e: React.PointerEvent) => {
+    const d = dragRef.current; if (!d) return;
+    const moved = d.moved || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 8;
+    const nd = { id: d.id, x: e.clientX, y: e.clientY, moved };
+    dragRef.current = nd; setDrag(nd); if (moved) e.preventDefault();
+  };
+  const endDrag = (e: React.PointerEvent) => {
+    const d = dragRef.current; if (!d) return;
+    try { e.currentTarget.releasePointerCapture?.(e.pointerId); } catch {}
+    if (d.moved) {
+      suppressClickRef.current = true;
+      const el = document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null;
+      const slotEl = el?.closest('[data-slot-idx]') as HTMLElement | null;
+      const benchEl = el?.closest('[data-bench]');
+      if (slotEl?.dataset.slotIdx != null) place(d.id, Number(slotEl.dataset.slotIdx));
+      else if (benchEl) unassign(d.id);
+      else setPicked(null);
+      setTimeout(() => { suppressClickRef.current = false; }, 0);
+    }
+    dragRef.current = null; setDrag(null);
+  };
+  const onSlotClick = (idx: number) => {
+    if (suppressClickRef.current) return;
+    const occupant = assignments[idx];
+    if (picked && !dragRef.current?.moved) { place(picked, idx); return; }
+    if (occupant) { unassign(occupant); setPicked(occupant); }
+  };
+  const onBenchClick = (athleteId: string) => { if (suppressClickRef.current) return; setPicked((p) => (p === athleteId ? null : athleteId)); };
 
   const save = useMutation({
     mutationFn: () => historyApi.putCallups(clubId, matchId, activeCallups.map((c: any) => {
       const slotEntry = Object.entries(assignments).find(([, v]) => v === c.athleteId);
       const isStarter = !!slotEntry;
-      return { athleteId: c.athleteId, isStarter, slotIndex: isStarter ? Number(slotEntry![0]) : undefined };
+      return { athleteId: c.athleteId, isStarter, slotIndex: isStarter ? Number(slotEntry![0]) : undefined, jerseyNumber: c.jerseyNumber ?? undefined };
     })),
     onSuccess: onSaved,
   });
 
   const playerOf = (id: string) => activeCallups.find((x: any) => x.athleteId === id);
   const nameOf = (id: string) => { const c = playerOf(id); const full = [c?.firstName, c?.lastName].filter(Boolean).join(' '); return full || `#${c?.jerseyNumber ?? '-'}`; };
+  const dragPlayer = drag ? playerOf(drag.id) : null;
 
   return (
     <div className="space-y-3">
@@ -216,58 +246,50 @@ function LineupTab({ clubId, matchId, sheet, onSaved }: any) {
       </div>
       <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_300px] gap-4">
         <div className="relative w-full overflow-hidden rounded-sm border border-border bg-green-800" style={{ aspectRatio: '2 / 3' }}>
-          <img src="/img/futbol.jpg" alt="Cancha" className="absolute inset-0 h-full w-full object-cover opacity-80" />
+          <img src="/img/futbol.jpg" alt="Cancha" className="absolute inset-0 h-full w-full object-cover opacity-80 pointer-events-none" />
           {slots.map((s, idx) => {
             const id = assignments[idx];
             const p = id ? playerOf(id) : null;
             const initials = `${p?.firstName?.[0] ?? ''}${p?.lastName?.[0] ?? ''}`.toUpperCase() || '•';
             const jersey = p?.jerseyNumber ?? (id ? '?' : null);
             const isTarget = !!picked && !id;
+            const isDragging = drag?.id === id && drag.moved;
             return (
-              <div key={idx}
-                onDragOver={(e) => e.preventDefault()}
-                onDrop={(e) => onDropSlot(e, idx)}
-                onClick={() => onSlotClick(idx)}
+              <div key={idx} data-slot-idx={idx} onClick={() => onSlotClick(idx)}
                 className="absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center cursor-pointer"
                 style={{ left: `${s.x}%`, top: `${s.y}%` }}>
-                <div className={`relative h-12 w-12 sm:h-14 sm:w-14 rounded-full border-2 shadow overflow-visible ${id ? 'border-white' : isTarget ? 'border-primary bg-primary/20' : 'border-white/90 bg-white/70'}`} title={id ? nameOf(id) : s.role}>
+                <div onPointerDown={(e) => { if (id) startDrag(e, id); }} onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={endDrag}
+                  className={`relative h-12 w-12 sm:h-14 sm:w-14 rounded-full border-2 shadow overflow-visible ${id ? 'border-white cursor-grab active:cursor-grabbing' : isTarget ? 'border-primary bg-primary/25 ring-2 ring-primary/40' : 'border-white/90 bg-white/70'}`}
+                  style={{ touchAction: id ? 'none' : 'auto', opacity: isDragging ? 0.35 : 1 }} title={id ? nameOf(id) : s.role}>
                   <div className={`h-full w-full rounded-full overflow-hidden flex items-center justify-center text-[10px] font-bold ${id ? 'bg-slate-700 text-white' : 'text-slate-700'}`}>
-                    {id ? (p?.avatarUrl ? <img src={p.avatarUrl} alt="" className="h-full w-full object-cover" /> : <span className="text-sm">{initials}</span>) : <span>{s.role}</span>}
+                    {id ? (p?.avatarUrl ? <img src={p.avatarUrl} alt="" className="h-full w-full object-cover pointer-events-none" draggable={false} /> : <span className="text-sm pointer-events-none select-none">{initials}</span>) : <span className="select-none">{s.role}</span>}
                   </div>
-                  {id && jersey != null && (
-                    <span className="absolute -top-1 -right-1 min-w-[20px] rounded-full bg-amber-400 px-1 text-center text-[10px] font-bold leading-5 text-slate-900 shadow">
-                      {jersey}
-                    </span>
-                  )}
+                  {id && <span className="absolute -top-1 -right-1 min-w-[20px] rounded-full bg-amber-400 px-1 text-center text-[10px] font-bold leading-5 text-slate-900 shadow pointer-events-none">{jersey ?? '-'}</span>}
                 </div>
-                {id && (
-                  <span className="mt-1 max-w-[86px] truncate rounded bg-black/65 px-1 text-[10px] leading-4 text-white">
-                    {nameOf(id)}
-                  </span>
-                )}
+                {id && <span className="mt-1 max-w-[86px] truncate rounded bg-black/65 px-1 text-[10px] leading-4 text-white pointer-events-none select-none">{nameOf(id)}</span>}
               </div>
             );
           })}
         </div>
-        <div className="space-y-2" onDragOver={(e) => e.preventDefault()} onDrop={onDropBench}>
-          <div className="text-xs font-medium text-muted">{picked ? 'Toca una posición en la cancha para ubicarlo' : 'Convocados (arrastra o toca para ubicar)'}</div>
+        <div className="space-y-2" data-bench="1">
+          <div className="text-xs font-medium text-muted">{picked ? 'Toca una posición en la cancha para ubicarlo (o arrastra)' : 'Convocados (arrastra la foto o toca para ubicar)'}</div>
           <div className="max-h-[420px] overflow-y-auto rounded-sm border border-border bg-white p-2">
             <div className="grid grid-cols-3 gap-2">
               {bench.map((c: any) => {
                 const name = [c.firstName, c.lastName].filter(Boolean).join(' ') || c.athleteId.slice(0, 8);
                 const selected = picked === c.athleteId;
+                const isDragging = !!drag && drag.id === c.athleteId && drag.moved;
                 return (
-                  <button type="button" key={c.athleteId} draggable onDragStart={(e) => onDragStart(e, c.athleteId)} onClick={() => onBenchClick(c.athleteId)}
-                    className={`flex flex-col items-center gap-1 rounded-sm border p-2 text-center cursor-grab active:cursor-grabbing ${selected ? 'border-primary bg-primary/10 ring-1 ring-primary' : 'border-border bg-white'}`}>
-                    <div className="relative">
-                      <div className="h-11 w-11 rounded-full overflow-hidden bg-slate-200 flex items-center justify-center text-xs font-semibold text-slate-700">
-                        {c.avatarUrl ? <img src={c.avatarUrl} alt="" className="h-full w-full object-cover" /> : <span>{`${c.firstName?.[0] ?? ''}${c.lastName?.[0] ?? ''}`.toUpperCase() || '?'}</span>}
+                  <button type="button" key={c.athleteId} onClick={() => onBenchClick(c.athleteId)}
+                    className={`flex flex-col items-center gap-1 rounded-sm border p-2 text-center ${selected ? 'border-primary bg-primary/10 ring-1 ring-primary' : 'border-border bg-white'}`}
+                    style={{ opacity: isDragging ? 0.35 : 1 }}>
+                    <div className="relative" onPointerDown={(e) => startDrag(e, c.athleteId)} onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={endDrag} style={{ touchAction: 'none' }}>
+                      <div className="h-11 w-11 rounded-full overflow-hidden bg-slate-200 flex items-center justify-center text-xs font-semibold text-slate-700 cursor-grab active:cursor-grabbing">
+                        {c.avatarUrl ? <img src={c.avatarUrl} alt="" className="h-full w-full object-cover pointer-events-none" draggable={false} /> : <span className="pointer-events-none select-none">{`${c.firstName?.[0] ?? ''}${c.lastName?.[0] ?? ''}`.toUpperCase() || '?'}</span>}
                       </div>
-                      <span className="absolute -top-1 -right-1 min-w-[18px] rounded-full bg-amber-400 px-1 text-[9px] font-bold leading-4 text-slate-900 shadow">
-                        {c.jerseyNumber ?? '-'}
-                      </span>
+                      <span className="absolute -top-1 -right-1 min-w-[18px] rounded-full bg-amber-400 px-1 text-[9px] font-bold leading-4 text-slate-900 shadow pointer-events-none">{c.jerseyNumber ?? '-'}</span>
                     </div>
-                    <span className="w-full truncate text-[10px] leading-tight">{name}</span>
+                    <span className="w-full truncate text-[10px] leading-tight select-none">{name}</span>
                   </button>
                 );
               })}
@@ -275,16 +297,28 @@ function LineupTab({ clubId, matchId, sheet, onSaved }: any) {
             {bench.length === 0 && <div className="text-xs text-muted py-4 text-center">Todos ubicados en cancha.</div>}
             {activeCallups.length === 0 && <div className="text-xs text-muted py-4 text-center">Convoca jugadores activos primero.</div>}
           </div>
-          {picked && <div className="text-[11px] text-primary">Seleccionado: {nameOf(picked)}. Toca una posición en la cancha.</div>}
+          {picked && !drag?.moved && <div className="text-[11px] text-primary">Seleccionado: {nameOf(picked)}. Toca una posición en la cancha.</div>}
         </div>
       </div>
       <div className="flex items-center justify-between gap-2">
         <span className="text-xs text-muted">{Object.keys(assignments).length}/{slots.length} titulares ubicados</span>
         <Button size="sm" disabled={save.isPending || activeCallups.length === 0} onClick={() => save.mutate()}>Guardar alineación</Button>
       </div>
+
+      {drag && drag.moved && dragPlayer && (
+        <div className="fixed z-[80] pointer-events-none" style={{ left: drag.x, top: drag.y, transform: 'translate(-50%, -50%)' }}>
+          <div className="relative h-14 w-14 rounded-full border-2 border-white shadow-lg overflow-visible bg-slate-700">
+            <div className="h-full w-full rounded-full overflow-hidden flex items-center justify-center text-white font-bold">
+              {dragPlayer.avatarUrl ? <img src={dragPlayer.avatarUrl} alt="" className="h-full w-full object-cover" /> : <span>{`${dragPlayer.firstName?.[0] ?? ''}${dragPlayer.lastName?.[0] ?? ''}`.toUpperCase() || '?'}</span>}
+            </div>
+            <span className="absolute -top-1 -right-1 min-w-[20px] rounded-full bg-amber-400 px-1 text-center text-[10px] font-bold leading-5 text-slate-900 shadow">{dragPlayer.jerseyNumber ?? '-'}</span>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
+
 function PlanillaTab({ clubId, matchId, sheet, onSaved }: any) {
   const [running, setRunning] = useState(false);
   const [sec, setSec] = useState(0);
