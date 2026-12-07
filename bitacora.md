@@ -320,3 +320,10 @@
 - **Componentes UI**: nuevos `switch.tsx` y `checkbox.tsx` accesibles (`role=switch`/`role=checkbox`), con color primario del club.
 - **Archivos**: `backend/src/modules/athletes/athletes.routes.ts`, `frontend/src/api/endpoints/athletes.ts`, `frontend/src/components/ui/switch.tsx`, `frontend/src/components/ui/checkbox.tsx`, `frontend/src/features/roster/RosterPage.tsx`.
 - **Verificación**: backend+frontend typecheck/build verdes.
+
+## 2026-12-07 · Plantilla móvil — controles bajo el título, Power compacto y modal de registro
+- **Layout móvil**: debajo del título Plantilla, izquierda el botón "Link de registro" y derecha el checkbox "Mostrar inactivos" (sin condicionar el ancho del buscador).
+- **Activar/desactivar compacto**: el switch ancho se reemplaza por botón circular `Power` de 40 px: borde verde (`border-success`) cuando el atleta está activo y borde rojo (`border-danger`) cuando está inactivo.
+- **Modal de registro**: al tocar "Link de registro" se abre un modal con el link del club y acciones **Copiar al portapapeles** y **Compartir** (Web Share API en móvil; fallback a copiar si no está disponible).
+- **Archivos**: `frontend/src/features/roster/RosterPage.tsx`.
+- **Verificación**: frontend typecheck/build verdes.

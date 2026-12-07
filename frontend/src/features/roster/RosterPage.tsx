@@ -8,13 +8,12 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogHeader } from '@/components/ui/dialog';
-import { Switch } from '@/components/ui/switch';
 import { Checkbox } from '@/components/ui/checkbox';
 import { athletesApi } from '@/api/endpoints/athletes';
 import { useCtxStore } from '@/stores/context.store';
 import { useMeContext } from '@/hooks/usePermissions';
 import { AvatarName } from '@/components/common/AvatarName';
-import { Link2, Pencil } from 'lucide-react';
+import { Link2, Pencil, Power, Share2, Copy } from 'lucide-react';
 
 function ageOn(dateStr: string): number {
   if (!dateStr) return 0;
@@ -55,6 +54,7 @@ export function RosterPage() {
   const [jerseyAthleteId, setJerseyAthleteId] = useState<string | null>(null);
   const [jerseyValue, setJerseyValue] = useState('');
   const [wizardOpen, setWizardOpen] = useState(false);
+  const [registerOpen, setRegisterOpen] = useState(false);
   const [search, setSearch] = useState('');
   const [showInactive, setShowInactive] = useState(false);
   const [eligibleDiv, setEligibleDiv] = useState('');
@@ -119,25 +119,19 @@ export function RosterPage() {
 
   return (
     <div>
-      <PageHeader
-        title="Plantilla"
-        action={clubCtx && registerLink ? (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              const text = `${registerLink}\n\nRegístrate en el club con tu cuenta Google para completar tus datos.`;
-              if (navigator.clipboard?.writeText) navigator.clipboard.writeText(text);
-              setError('Link de registro copiado al portapapeles.');
-              window.setTimeout(() => setError(null), 2500);
-            }}
-          >
+      <PageHeader title="Plantilla" />
+      {clubId && registerLink && (
+        <div className="mb-4 flex items-center justify-between gap-2">
+          <Button type="button" variant="outline" size="sm" className="min-h-11 shrink-0" onClick={() => setRegisterOpen(true)}>
             <Link2 className="h-4 w-4" />
             Link de registro
           </Button>
-        ) : undefined}
-      />
+          <label className="flex min-h-11 items-center gap-2 text-sm">
+            <Checkbox checked={showInactive} onCheckedChange={setShowInactive} aria-label="Mostrar inactivos" />
+            <span>Mostrar inactivos</span>
+          </label>
+        </div>
+      )}
       {!clubId && <EmptyState title="Selecciona un club" description="Elige un club en la barra de contexto." />}
       {clubId && !divisionId && (
         <Card className="mb-4"><CardContent className="p-4 flex flex-col sm:flex-row sm:items-center gap-2">
@@ -154,13 +148,7 @@ export function RosterPage() {
           <div className="space-y-3">
             {q.isLoading && <div className="text-muted">Cargando...</div>}
             {q.error && <ErrorState message={(q.error as any)?.message} onRetry={() => q.refetch()} />}
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-              <Input className="sm:flex-1" placeholder="Buscar por nombre, CI o dorsal..." value={search} onChange={(e) => setSearch(e.target.value)} />
-              <label className="flex min-h-11 items-center gap-2 text-sm">
-                <Checkbox checked={showInactive} onCheckedChange={setShowInactive} aria-label="Mostrar inactivos" />
-                <span>Mostrar inactivos</span>
-              </label>
-            </div>
+            <Input placeholder="Buscar por nombre, CI o dorsal..." value={search} onChange={(e) => setSearch(e.target.value)} />
             {(q.data ?? []).filter((a) => {
               const t = search.trim().toLowerCase();
               if (!t) return true;
@@ -193,13 +181,17 @@ export function RosterPage() {
                   </div>
                 </div>
               </div>
-              <div className="flex items-center gap-2 shrink-0">
-                <Switch
-                  checked={isActive}
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
                   disabled={setAthleteStatus.isPending}
                   aria-label={isActive ? 'Desactivar atleta' : 'Activar atleta'}
-                  onCheckedChange={(checked) => setAthleteStatus.mutate({ athleteId: a.id, status: checked ? 'active' : 'inactive' })}
-                />
+                  title={isActive ? 'Desactivar atleta' : 'Activar atleta'}
+                  onClick={() => setAthleteStatus.mutate({ athleteId: a.id, status: isActive ? 'inactive' : 'active' })}
+                  className={`flex h-10 w-10 items-center justify-center rounded-full border-2 bg-white hover:opacity-80 disabled:opacity-50 ${isActive ? 'border-success text-success' : 'border-danger text-danger'}`}
+                >
+                  <Power className="h-5 w-5" />
+                </button>
                 {a.rosterEntry?.id ? (
                   <button aria-label="Cambiar dorsal" className="text-primary hover:opacity-80" onClick={() => { setJerseyRid(a.rosterEntry.id); setJerseyAthleteId(a.id); setJerseyValue(a.rosterEntry.jerseyNumber?.toString() ?? ''); setJerseyOpen(true); setError(null); }}>
                     <Badge>#{a.rosterEntry?.jerseyNumber ?? '-'}</Badge>
@@ -367,6 +359,49 @@ export function RosterPage() {
               {setJerseyMutation.isPending ? 'Guardando...' : 'Guardar dorsal'}
             </Button>
             <Button variant="ghost" onClick={() => setJerseyOpen(false)}>Cancelar</Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={registerOpen} onOpenChange={(o) => { if (!o) setRegisterOpen(false); }}>
+        <DialogContent>
+          <DialogHeader title="Link de registro" />
+          <div className="space-y-3">
+            <div className="text-sm text-muted">Comparte este enlace con los jugadores del club para que se registren con su cuenta Google.</div>
+            <div className="break-all rounded-sm border border-border bg-slate-50 p-3 text-sm">{registerLink}</div>
+            {error && <div className="text-sm text-danger">{error}</div>}
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <Button className="flex-1" onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(registerLink);
+                  setError(null);
+                  setRegisterOpen(false);
+                } catch {
+                  setError('No se pudo copiar. Mantén presionado el enlace para copiarlo.');
+                }
+              }}>
+                <Copy className="h-4 w-4" />
+                Copiar al portapapeles
+              </Button>
+              <Button variant="outline" className="flex-1" onClick={async () => {
+                const payload = { title: 'Registro de jugador', text: 'Regístrate en el club con tu cuenta Google para completar tus datos.', url: registerLink };
+                const nav = navigator as Navigator & { share?: (data: ShareData) => Promise<void> };
+                try {
+                  if (typeof nav.share === 'function') {
+                    await nav.share(payload);
+                  } else if (nav.clipboard?.writeText) {
+                    await nav.clipboard.writeText(`${payload.text}\n${payload.url}`);
+                    setRegisterOpen(false);
+                  }
+                } catch {
+                  // El usuario canceló el diálogo de compartir.
+                }
+              }}>
+                <Share2 className="h-4 w-4" />
+                Compartir
+              </Button>
+              <Button variant="ghost" onClick={() => setRegisterOpen(false)}>Cerrar</Button>
+            </div>
           </div>
         </DialogContent>
       </Dialog>
