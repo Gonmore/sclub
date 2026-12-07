@@ -28,9 +28,13 @@ export const sportsHistoryRoutes: FastifyPluginAsync = async (app) => {
     if (!m) throw new AppError('NOT_FOUND', 404, 'Match not found');
     const rawCallups = await db.select().from(matchCallups).where(eq(matchCallups.matchId, id));
     const athleteIds = [...new Set(rawCallups.map((c) => c.athleteId))];
-    const athleteRows = athleteIds.length ? await db.select({ id: athletes.id, status: athletes.status }).from(athletes).where(and(inArray(athletes.id, athleteIds), eq(athletes.tenantId, ctx.tenantId))) : [];
+    const athleteRows = athleteIds.length ? await db.select({ id: athletes.id, status: athletes.status, firstName: athletes.firstName, lastName: athletes.lastName, avatarUrl: athletes.avatarUrl }).from(athletes).where(and(inArray(athletes.id, athleteIds), eq(athletes.tenantId, ctx.tenantId))) : [];
+    const byId = new Map(athleteRows.map((r) => [r.id, r]));
     const inactiveIds = new Set(athleteRows.filter((r) => r.status === 'inactive').map((r) => r.id));
-    const callups = rawCallups.filter((c) => !inactiveIds.has(c.athleteId));
+    const callups = rawCallups.filter((c) => !inactiveIds.has(c.athleteId)).map((c) => {
+      const a = byId.get(c.athleteId);
+      return { ...c, athleteStatus: a?.status ?? null, firstName: a?.firstName ?? '', lastName: a?.lastName ?? '', avatarUrl: a?.avatarUrl ?? null };
+    });
     const events = await db.select().from(matchEvents).where(and(eq(matchEvents.matchId, id), isNull(matchEvents.deletedAt)));
     const stats = await db.select().from(athleteMatchStats).where(eq(athleteMatchStats.matchId, id));
 const [club] = await db.select().from(clubs).where(eq(clubs.id, m.clubId));
@@ -44,7 +48,7 @@ const [club] = await db.select().from(clubs).where(eq(clubs.id, m.clubId));
   app.put('/:clubId/matches/:id/callups', { preHandler: [authenticate, clubContext, requireModule('history'), requirePermission('match.events.write')] }, async (req) => {
     const ctx = req.ctx!;
     const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
-    const body = z.object({ athletes: z.array(z.object({ athleteId: z.string().uuid(), jerseyNumber: z.number().int().min(0).max(999).optional(), positionId: z.string().uuid().optional(), isGuest: z.boolean().optional() })) }).parse(req.body);
+    const body = z.object({ athletes: z.array(z.object({ athleteId: z.string().uuid(), jerseyNumber: z.number().int().min(0).max(999).optional(), positionId: z.string().uuid().optional(), isGuest: z.boolean().optional(), isStarter: z.boolean().optional(), slotIndex: z.number().int().min(0).max(30).optional() })) }).parse(req.body);
     const [m] = await db.select().from(matches).where(and(eq(matches.id, id), eq(matches.clubId, ctx.clubId)));
     if (!m) throw new AppError('NOT_FOUND', 404, 'Match not found');
     if (m.status === 'finished') throw new AppError('MATCH_LOCKED', 409, 'Match locked');
@@ -61,7 +65,7 @@ const [club] = await db.select().from(clubs).where(eq(clubs.id, m.clubId));
     }
     return db.transaction(async (tx) => {
       await tx.delete(matchCallups).where(eq(matchCallups.matchId, id));
-      const rows = body.athletes.length ? await tx.insert(matchCallups).values(body.athletes.map((a) => ({ tenantId: ctx.tenantId, matchId: id, athleteId: a.athleteId, jerseyNumber: a.jerseyNumber ?? null, positionId: a.positionId ?? null, isGuest: a.isGuest ?? false }))).returning() : [];
+      const rows = body.athletes.length ? await tx.insert(matchCallups).values(body.athletes.map((a) => ({ tenantId: ctx.tenantId, matchId: id, athleteId: a.athleteId, jerseyNumber: a.jerseyNumber ?? null, positionId: a.positionId ?? null, isGuest: a.isGuest ?? false, isStarter: a.isStarter ?? false, slotIndex: a.isStarter ? (a.slotIndex ?? null) : null }))).returning() : [];
       return { callups: rows, warnings: [] };
     });
   });

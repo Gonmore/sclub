@@ -1,10 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+﻿import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Dialog, DialogContent, DialogHeader } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Badge } from '@/components/ui/badge';
 import { athletesApi } from '@/api/endpoints/athletes';
 import { historyApi } from '@/api/endpoints/history';
 import { competitionsApi } from '@/api/endpoints/competitions';
@@ -12,6 +11,58 @@ import { AvatarName } from '@/components/common/AvatarName';
 
 type Tab = 'callup' | 'lineup' | 'sheet';
 
+const DAYS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+const pad = (n: number) => String(n).padStart(2, '0');
+const fmtWhen = (d: Date) => `${DAYS[d.getDay()]} ${pad(d.getDate())}/${pad(d.getMonth() + 1)} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+const toDateValue = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const toTimeValue = (d: Date) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+
+type Slot = { x: number; y: number; role: 'GK' | 'DEF' | 'MID' | 'FWD' };
+const FORMATIONS: Record<string, Slot[]> = {
+  '5-4-1': [
+    { x: 50, y: 88, role: 'GK' },
+    { x: 10, y: 70, role: 'DEF' }, { x: 30, y: 72, role: 'DEF' }, { x: 50, y: 74, role: 'DEF' }, { x: 70, y: 72, role: 'DEF' }, { x: 90, y: 70, role: 'DEF' },
+    { x: 15, y: 48, role: 'MID' }, { x: 38, y: 50, role: 'MID' }, { x: 62, y: 50, role: 'MID' }, { x: 85, y: 48, role: 'MID' },
+    { x: 50, y: 24, role: 'FWD' },
+  ],
+  '5-3-2': [
+    { x: 50, y: 88, role: 'GK' },
+    { x: 10, y: 70, role: 'DEF' }, { x: 30, y: 72, role: 'DEF' }, { x: 50, y: 74, role: 'DEF' }, { x: 70, y: 72, role: 'DEF' }, { x: 90, y: 70, role: 'DEF' },
+    { x: 25, y: 48, role: 'MID' }, { x: 50, y: 52, role: 'MID' }, { x: 75, y: 48, role: 'MID' },
+    { x: 38, y: 24, role: 'FWD' }, { x: 62, y: 24, role: 'FWD' },
+  ],
+  '4-4-2': [
+    { x: 50, y: 88, role: 'GK' },
+    { x: 15, y: 70, role: 'DEF' }, { x: 38, y: 72, role: 'DEF' }, { x: 62, y: 72, role: 'DEF' }, { x: 85, y: 70, role: 'DEF' },
+    { x: 15, y: 46, role: 'MID' }, { x: 38, y: 50, role: 'MID' }, { x: 62, y: 50, role: 'MID' }, { x: 85, y: 46, role: 'MID' },
+    { x: 38, y: 24, role: 'FWD' }, { x: 62, y: 24, role: 'FWD' },
+  ],
+  '4-3-3': [
+    { x: 50, y: 88, role: 'GK' },
+    { x: 15, y: 70, role: 'DEF' }, { x: 38, y: 72, role: 'DEF' }, { x: 62, y: 72, role: 'DEF' }, { x: 85, y: 70, role: 'DEF' },
+    { x: 25, y: 48, role: 'MID' }, { x: 50, y: 52, role: 'MID' }, { x: 75, y: 48, role: 'MID' },
+    { x: 20, y: 24, role: 'FWD' }, { x: 50, y: 20, role: 'FWD' }, { x: 80, y: 24, role: 'FWD' },
+  ],
+  '4-5-1': [
+    { x: 50, y: 88, role: 'GK' },
+    { x: 15, y: 70, role: 'DEF' }, { x: 38, y: 72, role: 'DEF' }, { x: 62, y: 72, role: 'DEF' }, { x: 85, y: 70, role: 'DEF' },
+    { x: 10, y: 46, role: 'MID' }, { x: 30, y: 50, role: 'MID' }, { x: 50, y: 52, role: 'MID' }, { x: 70, y: 50, role: 'MID' }, { x: 90, y: 46, role: 'MID' },
+    { x: 50, y: 24, role: 'FWD' },
+  ],
+  '3-4-3': [
+    { x: 50, y: 88, role: 'GK' },
+    { x: 25, y: 70, role: 'DEF' }, { x: 50, y: 72, role: 'DEF' }, { x: 75, y: 70, role: 'DEF' },
+    { x: 15, y: 46, role: 'MID' }, { x: 38, y: 50, role: 'MID' }, { x: 62, y: 50, role: 'MID' }, { x: 85, y: 46, role: 'MID' },
+    { x: 20, y: 24, role: 'FWD' }, { x: 50, y: 20, role: 'FWD' }, { x: 80, y: 24, role: 'FWD' },
+  ],
+  '3-5-2': [
+    { x: 50, y: 88, role: 'GK' },
+    { x: 25, y: 70, role: 'DEF' }, { x: 50, y: 72, role: 'DEF' }, { x: 75, y: 70, role: 'DEF' },
+    { x: 10, y: 46, role: 'MID' }, { x: 30, y: 50, role: 'MID' }, { x: 50, y: 52, role: 'MID' }, { x: 70, y: 50, role: 'MID' }, { x: 90, y: 46, role: 'MID' },
+    { x: 38, y: 24, role: 'FWD' }, { x: 62, y: 24, role: 'FWD' },
+  ],
+};
+const FORMATION_NAMES = Object.keys(FORMATIONS);
 export function MatchSheetModal({ clubId, matchId, onClose }: { clubId: string; matchId: string; onClose: () => void }) {
   const qc = useQueryClient();
   const sheetQ = useQuery({ queryKey: ['sheet', clubId, matchId], queryFn: () => historyApi.sheet(clubId, matchId) });
@@ -19,7 +70,7 @@ export function MatchSheetModal({ clubId, matchId, onClose }: { clubId: string; 
   const refresh = () => { sheetQ.refetch(); qc.invalidateQueries({ queryKey: ['matches', clubId] }); };
   return (
     <Dialog open onOpenChange={(o) => { if (!o) onClose(); }}>
-      <DialogContent className="max-w-2xl">
+      <DialogContent className="max-w-4xl">
         <DialogHeader title="Preparar partido" />
         <div className="flex gap-2 mb-3">
           {([['callup', 'Convocar'], ['lineup', 'Alineación'], ['sheet', 'Planilla']] as const).map(([k, l]) => (
@@ -39,51 +90,48 @@ export function MatchSheetModal({ clubId, matchId, onClose }: { clubId: string; 
 function CallupTab({ clubId, matchId, sheet, onSaved }: any) {
   const max = sheet.discipline?.maxCallups ?? 18;
   const [count, setCount] = useState(String(Math.min(max, 18)));
-  const [dt, setDt] = useState(() => {
-    const d = new Date(sheet.match?.scheduledAt ? new Date(sheet.match.scheduledAt).getTime() - 2 * 3600_000 : Date.now());
-    const pad = (n: number) => String(n).padStart(2, '0');
-    return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}-${pad(d.getHours())}:${pad(d.getMinutes())}`;
-  });
+  const [when, setWhen] = useState<Date>(() => new Date(sheet.match?.scheduledAt ? new Date(sheet.match.scheduledAt).getTime() - 2 * 3600_000 : Date.now()));
   const datePickerRef = useRef<HTMLInputElement>(null);
+  const [venue, setVenue] = useState<string>(sheet.match?.venueText ?? '');
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const q = useQuery({ queryKey: ['roster', clubId, sheet.match?.divisionId], queryFn: () => athletesApi.list(clubId, { divisionId: sheet.match?.divisionId }), enabled: !!sheet.match?.divisionId });
   const activePlayers = useMemo(() => (q.data ?? []).filter((a: any) => a.status !== 'inactive'), [q.data]);
   const save = useMutation({
     mutationFn: async () => {
       await historyApi.putCallups(clubId, matchId, [...selected].map((id) => ({ athleteId: id })));
-      downloadCallupImage(sheet, activePlayers, selected);
+      downloadCallupImage(sheet, activePlayers, selected, when, venue);
     },
     onSuccess: onSaved,
   });
   const toggle = (id: string) => setSelected((p) => { const n = new Set(p); if (n.has(id)) n.delete(id); else if (n.size < Number(count)) n.add(id); return n; });
-  const pad = (n: number) => String(n).padStart(2, '0');
   const onPickDate = (iso: string) => {
     if (!iso) return;
-    const d = new Date(`${iso}T00:00:00`);
-    const time = dt.includes('-') ? dt.split('-').slice(1).join('-') : '00:00';
-    setDt(`${pad(d.getDate())}/${pad(d.getMonth() + 1)}-${time || '00:00'}`);
+    const [y, m, d] = iso.split('-').map(Number);
+    setWhen((prev) => new Date(y, (m ?? 1) - 1, d ?? 1, prev.getHours(), prev.getMinutes(), 0, 0));
   };
-  const pickerValue = (() => {
-    const m = dt.match(/^(\d{1,2})\/(\d{1,2})/);
-    if (!m) return '';
-    const y = new Date().getFullYear();
-    return `${y}-${pad(Number(m[2]))}-${pad(Number(m[1]))}`;
-  })();
+  const onPickTime = (t: string) => {
+    if (!t) return;
+    const [h, mi] = t.split(':').map(Number);
+    setWhen((prev) => new Date(prev.getFullYear(), prev.getMonth(), prev.getDate(), h ?? 0, mi ?? 0, 0, 0));
+  };
   return (
     <div className="space-y-3">
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
         <div className="space-y-1"><Label>Convocar</Label><Input type="number" value={count} onChange={(e) => setCount(e.target.value)} /></div>
-        <div className="space-y-1">
-          <Label>Fecha/hora</Label>
-          <div className="relative">
-            <Input placeholder="DD/MM-hh:mm" value={dt} onChange={(e) => setDt(e.target.value)} className="pr-12" />
+        <div className="space-y-1"><Label>Lugar</Label><Input placeholder="cancha A" value={venue} onChange={(e) => setVenue(e.target.value)} /></div>
+      </div>
+      <div className="space-y-1">
+        <Label>Fecha y hora</Label>
+        <div className="flex gap-2">
+          <div className="relative flex-1">
+            <Input readOnly value={fmtWhen(when)} className="pr-12 cursor-pointer capitalize" onClick={() => datePickerRef.current?.showPicker?.() ?? datePickerRef.current?.click()} />
             <button type="button" className="absolute right-1 top-1/2 -translate-y-1/2 flex h-10 w-10 items-center justify-center text-muted" onClick={() => datePickerRef.current?.showPicker?.() ?? datePickerRef.current?.click()} aria-label="Elegir fecha">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
             </button>
-            <input ref={datePickerRef} type="date" className="absolute h-0 w-0 opacity-0 pointer-events-none" tabIndex={-1} value={pickerValue} onChange={(e) => onPickDate(e.target.value)} />
+            <input ref={datePickerRef} type="date" className="absolute h-0 w-0 opacity-0 pointer-events-none" tabIndex={-1} value={toDateValue(when)} onChange={(e) => onPickDate(e.target.value)} />
           </div>
+          <Input type="time" value={toTimeValue(when)} onChange={(e) => onPickTime(e.target.value)} className="w-[120px] shrink-0" aria-label="Hora" />
         </div>
-        <div className="space-y-1"><Label>Lugar</Label><Input placeholder="cancha A" defaultValue={sheet.match?.venueText ?? ''} /></div>
       </div>
       <div className="grid grid-cols-3 sm:grid-cols-4 gap-2 max-h-72 overflow-y-auto">
         {activePlayers.map((a: any) => (
@@ -101,36 +149,113 @@ function CallupTab({ clubId, matchId, sheet, onSaved }: any) {
     </div>
   );
 }
-
 function LineupTab({ clubId, matchId, sheet, onSaved }: any) {
-  const [formation, setFormation] = useState(sheet.discipline?.formations?.[0]?.name ?? '');
+  const [formation, setFormation] = useState<string>('4-3-3');
+  const slots = FORMATIONS[formation] ?? FORMATIONS['4-3-3'];
   const activeCallups = useMemo(() => (sheet.callups ?? []).filter((c: any) => c.athleteStatus !== 'inactive'), [sheet.callups]);
-  const [starters, setStarters] = useState<Set<string>>(new Set(activeCallups.filter((c: any) => c.isStarter).map((c: any) => c.athleteId)));
+  const [assignments, setAssignments] = useState<Record<number, string>>(() => {
+    const m: Record<number, string> = {};
+    for (const c of activeCallups) {
+      if (c.isStarter && typeof c.slotIndex === 'number') m[c.slotIndex] = c.athleteId;
+    }
+    return m;
+  });
+  const assignedIds = new Set(Object.values(assignments));
+  const bench = activeCallups.filter((c: any) => !assignedIds.has(c.athleteId));
+
+  const onDragStart = (e: React.DragEvent, athleteId: string) => { e.dataTransfer.setData('text/athlete', athleteId); e.dataTransfer.effectAllowed = 'move'; };
+  const onDropSlot = (e: React.DragEvent, idx: number) => {
+    e.preventDefault();
+    const id = e.dataTransfer.getData('text/athlete');
+    if (!id) return;
+    setAssignments((prev) => {
+      const next: Record<number, string> = {};
+      for (const [k, v] of Object.entries(prev)) { if (v !== id) next[Number(k)] = v; }
+      next[idx] = id;
+      return next;
+    });
+  };
+  const clearSlot = (idx: number) => setAssignments((prev) => { const n = { ...prev }; delete n[idx]; return n; });
+  const onDropBench = (e: React.DragEvent) => {
+    e.preventDefault();
+    const id = e.dataTransfer.getData('text/athlete');
+    if (!id) return;
+    setAssignments((prev) => { const n: Record<number, string> = {}; for (const [k, v] of Object.entries(prev)) if (v !== id) n[Number(k)] = v; return n; });
+  };
+
   const save = useMutation({
-    mutationFn: () => historyApi.putCallups(clubId, matchId, activeCallups.map((c: any, i: number) => ({ athleteId: c.athleteId, isStarter: starters.has(c.athleteId), slotIndex: starters.has(c.athleteId) ? i : undefined }))),
+    mutationFn: () => historyApi.putCallups(clubId, matchId, activeCallups.map((c: any, i: number) => {
+      const slotEntry = Object.entries(assignments).find(([, v]) => v === c.athleteId);
+      const isStarter = !!slotEntry;
+      return { athleteId: c.athleteId, isStarter, slotIndex: isStarter ? Number(slotEntry![0]) : undefined };
+    })),
     onSuccess: onSaved,
   });
-  const toggle = (id: string) => setStarters((p) => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+
+  const nameOf = (id: string) => {
+    const c = activeCallups.find((x: any) => x.athleteId === id);
+    if (!c) return '';
+    const full = [c.firstName, c.lastName].filter(Boolean).join(' ');
+    return full || `#${c.jerseyNumber ?? '-'}`;
+  };
+  const jerseyOf = (id: string) => activeCallups.find((x: any) => x.athleteId === id)?.jerseyNumber;
+
   return (
     <div className="space-y-3">
-      <div className="space-y-1"><Label>Formación</Label>
-        <select className="h-11 w-full rounded-sm border border-border bg-white px-2" value={formation} onChange={(e) => setFormation(e.target.value)}>
-          {(sheet.discipline?.formations ?? []).map((f: any) => <option key={f.name} value={f.name}>{f.name}</option>)}
+      <div className="space-y-1">
+        <Label>Formación</Label>
+        <select className="h-11 w-full max-w-xs rounded-sm border border-border bg-white px-2" value={formation} onChange={(e) => { setFormation(e.target.value); setAssignments({}); }}>
+          {FORMATION_NAMES.map((f) => <option key={f} value={f}>{f}</option>)}
         </select>
       </div>
-      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-        {activeCallups.map((c: any) => (
-          <button key={c.id} onClick={() => toggle(c.athleteId)} className={`rounded-sm border p-2 text-left text-sm ${starters.has(c.athleteId) ? 'border-primary bg-primary/10' : 'border-border'}`}>
-            #{c.jerseyNumber ?? '-'} {c.athleteId.slice(0, 8)} {starters.has(c.athleteId) ? '★' : ''}
-          </button>
-        ))}
+      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_280px] gap-4">
+        <div className="relative w-full overflow-hidden rounded-sm border border-border bg-green-800" style={{ aspectRatio: '2 / 3' }}>
+          <img src="/img/futbol.jpg" alt="Cancha" className="absolute inset-0 h-full w-full object-cover opacity-80" />
+          {slots.map((s, idx) => {
+            const id = assignments[idx];
+            return (
+              <div key={idx}
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={(e) => onDropSlot(e, idx)}
+                className="absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center"
+                style={{ left: `${s.x}%`, top: `${s.y}%` }}>
+                <div className={`flex h-11 w-11 sm:h-12 sm:w-12 items-center justify-center rounded-full border-2 text-[10px] font-bold shadow ${id ? 'bg-primary text-white border-white' : 'bg-white/80 text-slate-700 border-white/90'}`} title={id ? nameOf(id) : s.role}>
+                  {id ? (jerseyOf(id) ?? '•') : s.role}
+                </div>
+                {id && (
+                  <button type="button" onClick={() => clearSlot(idx)} className="mt-1 max-w-[84px] truncate rounded bg-black/60 px-1 text-[10px] text-white">
+                    {nameOf(id)}
+                  </button>
+                )}
+              </div>
+            );
+          })}
+        </div>
+        <div className="space-y-2" onDragOver={(e) => e.preventDefault()} onDrop={onDropBench}>
+          <div className="text-xs font-medium text-muted">Convocados (arrastra a la cancha)</div>
+          <div className="max-h-[420px] overflow-y-auto space-y-1 rounded-sm border border-border bg-white p-2">
+            {bench.map((c: any) => {
+              const name = [c.firstName, c.lastName].filter(Boolean).join(' ') || c.athleteId.slice(0, 8);
+              return (
+                <div key={c.athleteId} draggable onDragStart={(e) => onDragStart(e, c.athleteId)} className="flex items-center gap-2 rounded-sm border border-border p-2 cursor-grab active:cursor-grabbing bg-white">
+                  <AvatarName firstName={c.firstName ?? ''} lastName={c.lastName ?? ''} avatarUrl={c.avatarUrl} size={32} />
+                  <span className="min-w-0 flex-1 truncate text-sm">{name}</span>
+                  <span className="text-xs text-muted">#{c.jerseyNumber ?? '-'}</span>
+                </div>
+              );
+            })}
+            {bench.length === 0 && <div className="text-xs text-muted py-4 text-center">Todos ubicados en cancha.</div>}
+            {activeCallups.length === 0 && <div className="text-xs text-muted py-4 text-center">Convoca jugadores activos primero.</div>}
+          </div>
+        </div>
       </div>
-      {activeCallups.length === 0 && <div className="text-sm text-muted">Convoca jugadores activos primero.</div>}
-      <div className="flex justify-end"><Button size="sm" disabled={save.isPending} onClick={() => save.mutate()}>Guardar alineación</Button></div>
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-xs text-muted">{Object.keys(assignments).length}/{slots.length} titulares ubicados</span>
+        <Button size="sm" disabled={save.isPending || activeCallups.length === 0} onClick={() => save.mutate()}>Guardar alineación</Button>
+      </div>
     </div>
   );
 }
-
 function PlanillaTab({ clubId, matchId, sheet, onSaved }: any) {
   const [running, setRunning] = useState(false);
   const [sec, setSec] = useState(0);
@@ -168,12 +293,12 @@ function PlanillaTab({ clubId, matchId, sheet, onSaved }: any) {
         <Button size="sm" variant="outline" onClick={() => card('yellow_card')}>Amarilla</Button>
         <Button size="sm" variant="outline" onClick={() => card('red_card')}>Roja</Button>
       </div>
-      <div className="text-xs text-muted">Minuto actual: {minute}' · eventos: {sheet.events?.length ?? 0}</div>
+      <div className="text-xs text-muted">Minuto actual: {minute}' · eventos: {sheet.events?.length ?? 0} · convocados: {callups.length}</div>
     </div>
   );
 }
 
-function downloadCallupImage(sheet: any, athletes: any[], selected: Set<string>) {
+function downloadCallupImage(sheet: any, athletes: any[], selected: Set<string>, when: Date, venue: string) {
   const c = document.createElement('canvas'); c.width = 1200; c.height = 1600;
   const g = c.getContext('2d')!;
   const primary = sheet.match?.primaryColor || '#059669';
@@ -182,7 +307,7 @@ function downloadCallupImage(sheet: any, athletes: any[], selected: Set<string>)
   g.fillStyle = '#FFFFFF'; g.font = 'bold 64px Inter, sans-serif'; g.fillText('LISTA DE CONVOCADOS', 60, 120);
   g.font = '32px Inter, sans-serif'; g.fillText(`${sheet.match?.homeName ?? ''} vs ${sheet.match?.awayName ?? ''}`, 60, 180);
   g.strokeStyle = '#FFFFFF'; g.lineWidth = 3; g.strokeRect(880, 60, 280, 140);
-  g.font = '24px Inter, sans-serif'; g.fillText(sheet.match?.scheduledAt?.slice(0, 16) ?? '', 900, 110); g.fillText(sheet.match?.venueText ?? '', 900, 150);
+  g.font = '24px Inter, sans-serif'; g.fillText(fmtWhen(when), 900, 110); g.fillText(venue || (sheet.match?.venueText ?? ''), 900, 150);
   const list = athletes.filter((a) => selected.has(a.id)).sort((a, b) => (a.rosterEntry?.jerseyNumber ?? 0) - (b.rosterEntry?.jerseyNumber ?? 0));
   list.forEach((a, i) => {
     const col = i % 2; const row = Math.floor(i / 2); const x = 60 + col * 560; const y = 300 + row * 150;
