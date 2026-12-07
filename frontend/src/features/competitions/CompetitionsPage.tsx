@@ -161,21 +161,27 @@ export function CompetitionsPage() {
                     const old = r.prevPosition;
                     const totalTeams = standingsQ.data?.length ?? 0;
                     const resolved = (p: number) => p > 0 ? p : totalTeams + p + 1;
-                    const prize = prizes.find((p) => resolved(p.position) === pos);
+                    const isNegativePrize = (prizes ?? []).some((p: any) => p.position < 0 && resolved(p.position) === pos);
+                    const positivePrize = (prizes ?? []).find((p: any) => p.position > 0 && p.position === pos);
                     const isDirectReleg = releg ? pos >= resolved(releg.directTo) : false;
                     const isIndirectReleg = releg?.indirectTo != null ? pos >= resolved(releg.indirectTo) && !isDirectReleg : false;
-                    const rel = isDirectReleg || isIndirectReleg;
-                    const rowBg = prize ? 'bg-success/15' : rel ? 'bg-danger/15' : '';
+                    const isRelegation = isNegativePrize || isDirectReleg || isIndirectReleg;
+                    const rowBg = !isRelegation && positivePrize ? 'bg-success/8' : isRelegation ? 'bg-danger/8' : '';
                     return <div key={r.teamId} className={`text-sm flex items-center justify-between gap-2 border-b border-border px-2 py-1 ${rowBg}`}>
                       <div className="flex items-center gap-1 min-w-0">
                         <span className="truncate">{pos}. {r.name}</span>
                         {old == null || old === pos ? <Minus className="h-4 w-4 text-muted shrink-0" /> : pos < old ? <span className="inline-flex shrink-0 items-center gap-0.5 text-success"><ArrowUp className="h-4 w-4" />{old - pos}</span> : <span className="inline-flex shrink-0 items-center gap-0.5 text-danger"><ArrowDown className="h-4 w-4" />{pos - old}</span>}
-                        {prize && <Badge className="bg-success/20 text-success border border-success/40">{prize.sporting ?? 'Premio'}</Badge>}{isDirectReleg && <Badge className="bg-danger text-white">Descenso</Badge>}{isIndirectReleg && <Badge className="bg-danger/15 text-danger border border-danger/40">Desc. ind.</Badge>}
                       </div>
                       <span className="shrink-0">PJ {r.played} · DG {r.gd} · Pts {r.points}</span>
                     </div>;
                   })}
                   {(standingsQ.data ?? []).length === 0 && <div className="text-sm text-muted">Sin tabla (amistoso).</div>}
+                  {(standingsQ.data ?? []).length > 0 && (
+                    <div className="mt-3 flex flex-wrap gap-2 text-xs">
+                      <span className="inline-flex items-center gap-1.5 rounded-sm border border-success/30 bg-success/8 px-2 py-1"><span className="h-3 w-3 rounded-sm bg-success/40" />Puestos con premio</span>
+                      <span className="inline-flex items-center gap-1.5 rounded-sm border border-danger/30 bg-danger/8 px-2 py-1"><span className="h-3 w-3 rounded-sm bg-danger/40" />Puestos de descenso</span>
+                    </div>
+                  )}
                 </CardContent></Card>
 
                 <Card><CardContent className="p-4">
