@@ -69,6 +69,16 @@ export function MatchSheetModal({ clubId, matchId, onClose }: { clubId: string; 
   const qc = useQueryClient();
   const sheetQ = useQuery({ queryKey: ['sheet', clubId, matchId], queryFn: () => historyApi.sheet(clubId, matchId) });
   const [tab, setTab] = useState<Tab>('callup');
+  const [autoTab, setAutoTab] = useState(false);
+  useEffect(() => {
+    if (autoTab || !sheetQ.data) return;
+    const m = sheetQ.data.match;
+    const start = m?.scheduledAt ? new Date(m.scheduledAt).getTime() : NaN;
+    const now = Date.now();
+    const inWindow = Number.isFinite(start) && now >= start - 30 * 60_000 && now <= start + 3 * 60 * 60_000;
+    if (m?.status === 'live' || inWindow) setTab('sheet');
+    setAutoTab(true);
+  }, [sheetQ.data, autoTab]);
   const refresh = () => { sheetQ.refetch(); qc.invalidateQueries({ queryKey: ['matches', clubId] }); };
   return (
     <Dialog open onOpenChange={(o) => { if (!o) onClose(); }}>
@@ -323,46 +333,227 @@ function LineupTab({ clubId, matchId, sheet, onSaved }: any) {
 }
 
 function PlanillaTab({ clubId, matchId, sheet, onSaved }: any) {
-  const [running, setRunning] = useState(false);
-  const [sec, setSec] = useState(0);
-  const ref = useRef<any>(null);
-  useEffect(() => { if (running) ref.current = setInterval(() => setSec((s) => s + 1), 1000); return () => clearInterval(ref.current); }, [running]);
-  const minute = Math.floor(sec / 60);
-  const ev = sheet.discipline?.eventTypes ?? [];
   const callups = useMemo(() => (sheet.callups ?? []).filter((c: any) => c.athleteStatus !== 'inactive'), [sheet.callups]);
+  const starters = useMemo(() => callups.filter((c: any) => c.isStarter), [callups]);
+  const bench = useMemo(() => callups.filter((c: any) => !c.isStarter), [callups]);
+  const onField = starters.length ? starters : callups;
+  const clubName = sheet.club?.name ?? sheet.match?.homeName ?? 'Mi equipo';
+  const home = sheet.match?.homeName ?? '';
+  const away = sheet.match?.awayName ?? '';
+  const rival = home && home !== clubName ? home : (away && away !== clubName ? away : (away || home || 'Rival'));
+  const scheduledAt = sheet.match?.scheduledAt ? new Date(sheet.match.scheduledAt).getTime() : NaN;
+
+  const [added1, setAdded1] = useState(5);
+  const [added2, setAdded2] = useState(5);
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
+
+  const kickoffIn = Number.isFinite(scheduledAt) ? Math.max(0, Math.floor((scheduledAt - now) / 1000)) : null;
+  const matchStarted = kickoffIn === 0 || sheet.match?.status === 'live';
+  const [running, setRunning] = useState(false);
+  const [sec, setSec] = useState(() => {
+    if (sheet.match?.clockStartedAt) return Math.max(0, Math.floor((Date.now() - new Date(sheet.match.clockStartedAt).getTime()) / 1000));
+    if (Number.isFinite(scheduledAt) && Date.now() >= scheduledAt) return Math.min(3 * 60 * 60, Math.floor((Date.now() - scheduledAt) / 1000));
+    return 0;
+  });
+  useEffect(() => {
+    if (matchStarted && !running) {
+      if (Number.isFinite(scheduledAt) && Date.now() >= scheduledAt && !sheet.match?.clockStartedAt) {
+        setSec(Math.max(0, Math.floor((Date.now() - scheduledAt) / 1000)));
+      }
+      setRunning(true);
+    }
+  }, [matchStarted, running, scheduledAt, sheet.match?.clockStartedAt]);
+  useEffect(() => { if (!running) return; const t = setInterval(() => setSec((s) => s + 1), 1000); return () => clearInterval(t); }, [running]);
+  const minute = Math.floor(sec / 60);
+
+  const fmtCountdown = (total: number) => {
+    const d = Math.floor(total / 86400);
+    const h = Math.floor((total % 86400) / 3600);
+    const m = Math.floor((total % 3600) / 60);
+    const s = total % 60;
+    return `${String(d).padStart(2, '0')}:${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  };
+  const fmtClock = (total: number) => `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
+
+  const ev = sheet.discipline?.eventTypes ?? [];
+  const evType = (code: string) => ev.find((x: any) => x.code === code);
   const add = useMutation({
-    mutationFn: (e: any) => historyApi.addEvent(clubId, matchId, { id: crypto.randomUUID(), eventTypeId: e.eventTypeId, period: e.period ?? '1H', minute: e.minute ?? minute, teamSide: e.teamSide ?? 'own', athleteId: e.athleteId, relatedAthleteId: e.relatedAthleteId }),
+    mutationFn: (e: any) => historyApi.addEvent(clubId, matchId, { id: crypto.randomUUID(), eventTypeId: e.eventTypeId, period: e.period ?? '1H', minute: e.minute ?? minute, teamSide: e.teamSide ?? 'own', athleteId: e.athleteId, relatedAthleteId: e.relatedAthleteId, notes: e.notes }),
     onSuccess: onSaved,
   });
-  const evType = (code: string) => ev.find((x: any) => x.code === code);
-  const goal = () => { const scorer = prompt('Goleador (id)'); const assist = prompt('Asistente (id, opcional)'); const play = prompt('Jugada'); add.mutate({ eventTypeId: evType('goal')?.id, athleteId: scorer || undefined, relatedAthleteId: assist || undefined, notes: play || undefined }); };
-  const own = () => { const play = prompt('Jugada'); add.mutate({ eventTypeId: evType('own_goal')?.id, notes: play || undefined }); };
-  const card = (code: string) => { const p = prompt('Jugador (id)'); add.mutate({ eventTypeId: evType(code)?.id, athleteId: p || undefined, teamSide: 'own' }); };
-  const sub = () => { const inP = prompt('Entra (id)'); const outP = prompt('Sale (id)'); add.mutate({ eventTypeId: evType('substitution')?.id, athleteId: inP || undefined, relatedAthleteId: outP || undefined, teamSide: 'own' }); };
+
+  type ModalKind = null | 'goal' | 'own' | 'sub' | 'yellow' | 'red';
+  const [modal, setModal] = useState<ModalKind>(null);
+  const [scorer, setScorer] = useState('');
+  const [assist, setAssist] = useState('');
+  const [play, setPlay] = useState('contragolpe');
+  const [player, setPlayer] = useState('');
+  const [ins, setIns] = useState<string[]>([]);
+  const [outs, setOuts] = useState<string[]>([]);
+
+  const openGoal = () => { setScorer(''); setAssist(''); setPlay('contragolpe'); setModal('goal'); };
+  const openOwn = () => { setPlay('balon parado'); setModal('own'); };
+  const openSub = () => { setIns([]); setOuts([]); setModal('sub'); };
+  const openCard = (k: 'yellow' | 'red') => { setPlayer(''); setModal(k); };
+
+  const submit = () => {
+    if (modal === 'goal') {
+      if (!scorer) return;
+      add.mutate({ eventTypeId: evType('goal')?.id, athleteId: scorer, relatedAthleteId: assist || undefined, notes: play, teamSide: 'own' });
+    } else if (modal === 'own') {
+      add.mutate({ eventTypeId: evType('own_goal')?.id, notes: play, teamSide: 'opponent' });
+    } else if (modal === 'sub') {
+      if (ins.length === 0 || ins.length !== outs.length) return;
+      ins.forEach((inId, i) => {
+        add.mutate({ eventTypeId: evType('substitution')?.id, athleteId: inId, relatedAthleteId: outs[i], teamSide: 'own', notes: `cambio ${i + 1}/${ins.length}` });
+      });
+    } else if (modal === 'yellow' || modal === 'red') {
+      if (!player) return;
+      add.mutate({ eventTypeId: evType(modal === 'yellow' ? 'yellow_card' : 'red_card')?.id, athleteId: player, teamSide: 'own' });
+    }
+    setModal(null);
+  };
+
+  const PlayerPick = ({ value, onChange, list, label }: { value: string; onChange: (v: string) => void; list: any[]; label: string }) => (
+    <div className="space-y-1">
+      <Label>{label}</Label>
+      <div className="grid grid-cols-3 sm:grid-cols-4 gap-2 max-h-56 overflow-y-auto">
+        {list.map((c: any) => {
+          const name = `${c.firstName ?? ''} ${c.lastName ?? ''}`.trim() || c.athleteId.slice(0, 6);
+          const sel = value === c.athleteId;
+          return (
+            <button type="button" key={c.athleteId} onClick={() => onChange(sel ? '' : c.athleteId)} className={`flex flex-col items-center gap-1 rounded-sm border p-2 ${sel ? 'border-primary bg-primary/10 ring-1 ring-primary' : 'border-border'}`}>
+              <div className="relative">
+                <div className="h-10 w-10 rounded-full overflow-hidden bg-slate-200 flex items-center justify-center text-xs font-semibold text-slate-700">
+                  {c.avatarUrl ? <img src={c.avatarUrl} alt="" className="h-full w-full object-cover" /> : <span>{`${c.firstName?.[0] ?? ''}${c.lastName?.[0] ?? ''}`.toUpperCase() || '?'}</span>}
+                </div>
+                <span className="absolute -top-1 -right-1 min-w-[18px] rounded-full bg-amber-400 px-1 text-[9px] font-bold leading-4 text-slate-900 shadow">{c.jerseyNumber ?? '-'}</span>
+              </div>
+              <span className="w-full truncate text-[10px] leading-tight">{name}</span>
+            </button>
+          );
+        })}
+        {list.length === 0 && <div className="col-span-full text-xs text-muted py-2 text-center">Sin jugadores disponibles.</div>}
+      </div>
+    </div>
+  );
+
+  const PlayerPickMulti = ({ values, onChange, list, label, max }: { values: string[]; onChange: (v: string[]) => void; list: any[]; label: string; max?: number }) => (
+    <div className="space-y-1">
+      <Label>{label}{max ? ` (máx ${max})` : ''}</Label>
+      <div className="grid grid-cols-3 sm:grid-cols-4 gap-2 max-h-44 overflow-y-auto">
+        {list.map((c: any) => {
+          const name = `${c.firstName ?? ''} ${c.lastName ?? ''}`.trim() || c.athleteId.slice(0, 6);
+          const sel = values.includes(c.athleteId);
+          const disabled = !sel && max != null && values.length >= max;
+          return (
+            <button type="button" key={c.athleteId} disabled={disabled} onClick={() => onChange(sel ? values.filter((x) => x !== c.athleteId) : [...values, c.athleteId])} className={`flex flex-col items-center gap-1 rounded-sm border p-2 ${sel ? 'border-primary bg-primary/10 ring-1 ring-primary' : 'border-border'} ${disabled ? 'opacity-40' : ''}`}>
+              <div className="relative">
+                <div className="h-10 w-10 rounded-full overflow-hidden bg-slate-200 flex items-center justify-center text-xs font-semibold text-slate-700">
+                  {c.avatarUrl ? <img src={c.avatarUrl} alt="" className="h-full w-full object-cover" /> : <span>{`${c.firstName?.[0] ?? ''}${c.lastName?.[0] ?? ''}`.toUpperCase() || '?'}</span>}
+                </div>
+                <span className="absolute -top-1 -right-1 min-w-[18px] rounded-full bg-amber-400 px-1 text-[9px] font-bold leading-4 text-slate-900 shadow">{c.jerseyNumber ?? '-'}</span>
+              </div>
+              <span className="w-full truncate text-[10px] leading-tight">{name}</span>
+            </button>
+          );
+        })}
+        {list.length === 0 && <div className="col-span-full text-xs text-muted py-2 text-center">Sin jugadores disponibles.</div>}
+      </div>
+    </div>
+  );
+
   return (
     <div className="space-y-3">
+      <div className="rounded-sm border border-border bg-slate-50 p-3 text-center">
+        <div className="text-xs text-muted">Inicio de partido</div>
+        <div className="font-semibold">{clubName} vs {rival}</div>
+        {kickoffIn != null && kickoffIn > 0 && (
+          <div className="mt-1 text-lg font-mono text-primary">Comienza en {fmtCountdown(kickoffIn)}</div>
+        )}
+        {kickoffIn === 0 && <div className="mt-1 text-xs text-success">Partido en curso</div>}
+        {!Number.isFinite(scheduledAt) && <div className="mt-1 text-xs text-muted">Sin hora programada</div>}
+      </div>
+
       <div className="flex items-center justify-center">
-        <svg width="140" height="140" viewBox="0 0 36 36">
+        <svg width="160" height="160" viewBox="0 0 36 36">
           <circle cx="18" cy="18" r="15.9" fill="none" stroke="#E2E8F0" strokeWidth="2" />
-          <circle cx="18" cy="18" r="15.9" fill="none" stroke="#059669" strokeWidth="2" strokeDasharray={`${(sec % 3600) / 36} 100`} transform="rotate(-90 18 18)" />
-          <text x="18" y="20" textAnchor="middle" className="fill-slate-900" fontSize="6">{minute}:{String(sec % 60).padStart(2, '0')}</text>
+          <circle cx="18" cy="18" r="15.9" fill="none" stroke="#059669" strokeWidth="2" strokeDasharray={`${Math.min(100, ((sec % 3600) / 3600) * 100)} 100`} transform="rotate(-90 18 18)" />
+          <text x="18" y="20" textAnchor="middle" className="fill-slate-900" fontSize="5">{fmtClock(sec)}</text>
         </svg>
       </div>
       <div className="flex justify-center gap-2">
-        <Button size="sm" onClick={() => { setRunning(true); competitionsApi.setMatchdayStatus(clubId, sheet.match?.competitionId, 0, 'in_progress').catch(() => {}); }}>Iniciar</Button>
-        <Button size="sm" variant="outline" onClick={() => setRunning(false)}>Pausar</Button>
+        <Button size="sm" onClick={() => { setRunning(true); historyApi.startClock(clubId, matchId, 'start').catch(() => {}); competitionsApi.setMatchdayStatus(clubId, sheet.match?.competitionId, sheet.match?.matchday ?? 0, 'in_progress').catch(() => {}); }}>Iniciar</Button>
+        <Button size="sm" variant="outline" onClick={() => { setRunning(false); historyApi.startClock(clubId, matchId, 'pause').catch(() => {}); }}>Pausar</Button>
       </div>
+      <div className="grid grid-cols-2 gap-2 text-xs">
+        <label className="flex items-center gap-2">Agregado 1T (min)<Input type="number" min={0} value={added1} onChange={(e) => setAdded1(Number(e.target.value || 0))} className="h-8 w-20" /></label>
+        <label className="flex items-center gap-2">Agregado 2T (min)<Input type="number" min={0} value={added2} onChange={(e) => setAdded2(Number(e.target.value || 0))} className="h-8 w-20" /></label>
+      </div>
+      <div className="text-[11px] text-muted text-center">Fútbol: 45+{added1} · descanso 15 · 45+{added2} (≈ {110 + added1 + added2} min)</div>
+
       <div className="grid grid-cols-2 gap-2">
-        <Button size="sm" variant="outline" onClick={goal}>Gol a favor</Button>
-        <Button size="sm" variant="outline" onClick={own}>Gol en contra</Button>
-        <Button size="sm" variant="outline" onClick={sub}>Sustitución</Button>
-        <Button size="sm" variant="outline" onClick={() => card('yellow_card')}>Amarilla</Button>
-        <Button size="sm" variant="outline" onClick={() => card('red_card')}>Roja</Button>
+        <Button size="sm" variant="outline" onClick={openGoal}>Gol a favor</Button>
+        <Button size="sm" variant="outline" onClick={openOwn}>Gol en contra</Button>
+        <Button size="sm" variant="outline" onClick={openSub}>Sustitución</Button>
+        <Button size="sm" variant="outline" onClick={() => openCard('yellow')}>Amarilla</Button>
+        <Button size="sm" variant="outline" onClick={() => openCard('red')}>Roja</Button>
       </div>
-      <div className="text-xs text-muted">Minuto actual: {minute}' · eventos: {sheet.events?.length ?? 0} · convocados: {callups.length}</div>
+      <div className="text-xs text-muted">Minuto actual: {minute}' · eventos: {sheet.events?.length ?? 0} · en cancha: {onField.length}</div>
+
+      {modal && (
+        <div className="fixed inset-0 z-[60] bg-black/40 flex items-end sm:items-center justify-center p-3" onClick={() => setModal(null)}>
+          <div className="w-full max-w-lg rounded-lg bg-white p-4 space-y-3 max-h-[85vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+            <div className="font-semibold">
+              {modal === 'goal' && 'Gol a favor'}
+              {modal === 'own' && 'Gol en contra'}
+              {modal === 'sub' && 'Sustitución'}
+              {modal === 'yellow' && 'Tarjeta amarilla'}
+              {modal === 'red' && 'Tarjeta roja'}
+              <span className="ml-2 text-xs text-muted font-normal">Min {minute}'</span>
+            </div>
+
+            {modal === 'goal' && <>
+              <PlayerPick label="Goleador" value={scorer} onChange={setScorer} list={onField} />
+              <PlayerPick label="Asistencia (opcional)" value={assist} onChange={setAssist} list={onField.filter((c: any) => c.athleteId !== scorer)} />
+              <div className="space-y-1"><Label>Jugada</Label>
+                <select className="h-11 w-full rounded-sm border border-border bg-white px-2" value={play} onChange={(e) => setPlay(e.target.value)}>
+                  {['contragolpe', 'presion', 'balon parado', 'penal', 'situacion creada'].map((o) => <option key={o} value={o}>{o}</option>)}
+                </select>
+              </div>
+            </>}
+
+            {modal === 'own' && <>
+              <div className="space-y-1"><Label>Jugada</Label>
+                <select className="h-11 w-full rounded-sm border border-border bg-white px-2" value={play} onChange={(e) => setPlay(e.target.value)}>
+                  {['balon parado', 'contra golpe', 'error en salida', 'presion', 'situacion creada', 'penal'].map((o) => <option key={o} value={o}>{o}</option>)}
+                </select>
+              </div>
+              <div className="text-xs text-muted">No se registra goleador/asistente rival.</div>
+            </>}
+
+            {modal === 'sub' && <>
+              <PlayerPickMulti label="Entran (banquillo)" values={ins} onChange={setIns} list={bench} max={3} />
+              <PlayerPickMulti label="Salen (en cancha)" values={outs} onChange={setOuts} list={onField} max={Math.max(1, ins.length || 3)} />
+              {ins.length !== outs.length && <div className="text-xs text-danger">Debe salir la misma cantidad que entra ({ins.length}).</div>}
+            </>}
+
+            {(modal === 'yellow' || modal === 'red') && <>
+              <PlayerPick label="Jugador" value={player} onChange={setPlayer} list={onField} />
+            </>}
+
+            <div className="flex gap-2 justify-end">
+              <Button size="sm" variant="outline" onClick={() => setModal(null)}>Cancelar</Button>
+              <Button size="sm" onClick={submit} disabled={add.isPending || (modal === 'goal' && !scorer) || ((modal === 'yellow' || modal === 'red') && !player) || (modal === 'sub' && (ins.length === 0 || ins.length !== outs.length))}>Guardar</Button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
+
 
 async function downloadCallupImage(sheet: any, athletes: any[], selected: Set<string>, when: Date, venue: string) {
   const c = document.createElement('canvas'); c.width = 1200; c.height = 1600;
