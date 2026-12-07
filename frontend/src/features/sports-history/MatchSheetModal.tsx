@@ -105,7 +105,7 @@ function CallupTab({ clubId, matchId, sheet, onSaved }: any) {
         const a: any = rosterById.get(id);
         return { athleteId: id, jerseyNumber: a?.rosterEntry?.jerseyNumber ?? undefined };
       }));
-      downloadCallupImage(sheet, activePlayers, selected, when, venue);
+      await downloadCallupImage(sheet, activePlayers, selected, when, venue);
     },
     onSuccess: onSaved,
   });
@@ -364,23 +364,106 @@ function PlanillaTab({ clubId, matchId, sheet, onSaved }: any) {
   );
 }
 
-function downloadCallupImage(sheet: any, athletes: any[], selected: Set<string>, when: Date, venue: string) {
+async function downloadCallupImage(sheet: any, athletes: any[], selected: Set<string>, when: Date, venue: string) {
   const c = document.createElement('canvas'); c.width = 1200; c.height = 1600;
   const g = c.getContext('2d')!;
-  const primary = sheet.match?.primaryColor || '#059669';
-  g.fillStyle = '#0F172A'; g.fillRect(0, 0, 1200, 1600);
-  g.fillStyle = primary; g.fillRect(0, 0, 1200, 220);
-  g.fillStyle = '#FFFFFF'; g.font = 'bold 64px Inter, sans-serif'; g.fillText('LISTA DE CONVOCADOS', 60, 120);
-  g.font = '32px Inter, sans-serif'; g.fillText(`${sheet.match?.homeName ?? ''} vs ${sheet.match?.awayName ?? ''}`, 60, 180);
-  g.strokeStyle = '#FFFFFF'; g.lineWidth = 3; g.strokeRect(880, 60, 280, 140);
-  g.font = '24px Inter, sans-serif'; g.fillText(fmtWhen(when), 900, 110); g.fillText(venue || (sheet.match?.venueText ?? ''), 900, 150);
-  const list = athletes.filter((a) => selected.has(a.id)).sort((a, b) => (a.rosterEntry?.jerseyNumber ?? 0) - (b.rosterEntry?.jerseyNumber ?? 0));
+  const primary = sheet.club?.primaryColor || '#059669';
+  const secondary = sheet.club?.secondaryColor || '#0F172A';
+  const clubName = sheet.club?.name ?? sheet.match?.homeName ?? 'Mi club';
+  const home = sheet.match?.homeName ?? '';
+  const away = sheet.match?.awayName ?? '';
+  const rival = home && home !== clubName ? home : (away && away !== clubName ? away : (away || home || 'Rival'));
+
+  g.fillStyle = '#0B1220'; g.fillRect(0, 0, 1200, 1600);
+  g.fillStyle = primary; g.fillRect(0, 0, 1200, 240);
+  g.fillStyle = secondary; g.fillRect(0, 220, 1200, 20);
+
+  let logoDrawn = false;
+  const logoFileId = sheet.club?.logoFileId;
+  if (logoFileId) {
+    try {
+      const { url } = await filesApi.url(logoFileId);
+      const img = await loadImage(url);
+      g.save();
+      g.beginPath(); g.arc(120, 120, 70, 0, Math.PI * 2); g.closePath(); g.clip();
+      g.drawImage(img, 50, 50, 140, 140);
+      g.restore();
+      g.strokeStyle = '#FFFFFF'; g.lineWidth = 4; g.beginPath(); g.arc(120, 120, 70, 0, Math.PI * 2); g.stroke();
+      logoDrawn = true;
+    } catch { /* ignore */ }
+  }
+  if (!logoDrawn) {
+    g.fillStyle = 'rgba(255,255,255,0.2)'; g.beginPath(); g.arc(120, 120, 70, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#FFFFFF'; g.font = 'bold 44px Inter, sans-serif'; g.textAlign = 'center'; g.fillText((clubName[0] ?? 'C').toUpperCase(), 120, 134); g.textAlign = 'left';
+  }
+
+  g.fillStyle = '#FFFFFF'; g.font = 'bold 52px Inter, sans-serif';
+  g.fillText('CONVOCATORIA', 220, 95);
+  g.font = 'bold 36px Inter, sans-serif';
+  g.fillText(clubName + ' vs ' + rival, 220, 150);
+  g.font = '24px Inter, sans-serif';
+  g.fillStyle = 'rgba(255,255,255,0.9)';
+  g.fillText(fmtWhen(when) + '   ·   ' + (venue || (sheet.match?.venueText ?? '')), 220, 195);
+
+  const list = athletes.filter((a) => selected.has(a.id)).sort((a, b) => (a.rosterEntry?.jerseyNumber ?? 999) - (b.rosterEntry?.jerseyNumber ?? 999));
+  const photos = await Promise.all(list.map(async (a) => {
+    const src = a.avatarUrl ?? a.photoUrl ?? null;
+    if (!src) return null;
+    try { return await loadImage(src); } catch { return null; }
+  }));
+
   list.forEach((a, i) => {
-    const col = i % 2; const row = Math.floor(i / 2); const x = 60 + col * 560; const y = 300 + row * 150;
-    g.fillStyle = primary; g.beginPath(); g.arc(x + 50, y + 50, 50, 0, Math.PI * 2); g.fill();
-    g.fillStyle = '#FFFFFF'; g.font = 'bold 28px Inter, sans-serif'; g.fillText(a.firstName?.[0] ?? '', x + 40, y + 60);
-    g.fillStyle = '#F59E0B'; g.fillRect(x + 80, y + 70, 40, 24); g.fillStyle = '#0F172A'; g.font = '18px Inter'; g.fillText(`#${a.rosterEntry?.jerseyNumber ?? '-'}`, x + 84, y + 88);
-    g.fillStyle = '#FFFFFF'; g.font = '24px Inter'; g.fillText(`${a.firstName} ${a.lastName}`, x + 140, y + 60);
+    const col = i % 2; const row = Math.floor(i / 2); const x = 60 + col * 560; const y = 290 + row * 150;
+    g.fillStyle = 'rgba(255,255,255,0.06)'; roundRect(g, x, y, 520, 120, 14); g.fill();
+    g.strokeStyle = 'rgba(255,255,255,0.12)'; g.lineWidth = 1; g.stroke();
+
+    const img = photos[i];
+    g.save();
+    g.beginPath(); g.arc(x + 62, y + 60, 44, 0, Math.PI * 2); g.closePath(); g.clip();
+    if (img) {
+      g.drawImage(img, x + 18, y + 16, 88, 88);
+    } else {
+      g.fillStyle = primary; g.fillRect(x + 18, y + 16, 88, 88);
+      g.fillStyle = '#FFFFFF'; g.font = 'bold 30px Inter, sans-serif'; g.textAlign = 'center';
+      g.fillText(((a.firstName?.[0] ?? '').toUpperCase() + (a.lastName?.[0] ?? '').toUpperCase()), x + 62, y + 70);
+      g.textAlign = 'left';
+    }
+    g.restore();
+    g.strokeStyle = '#FFFFFF'; g.lineWidth = 3; g.beginPath(); g.arc(x + 62, y + 60, 44, 0, Math.PI * 2); g.stroke();
+
+    const jersey = a.rosterEntry?.jerseyNumber;
+    g.fillStyle = '#F59E0B'; roundRect(g, x + 88, y + 78, 48, 30, 8); g.fill();
+    g.fillStyle = '#111827'; g.font = 'bold 20px Inter, sans-serif'; g.textAlign = 'center';
+    g.fillText('#' + (jersey ?? '-'), x + 112, y + 100); g.textAlign = 'left';
+
+    g.fillStyle = '#FFFFFF'; g.font = 'bold 28px Inter, sans-serif';
+    g.fillText(((a.firstName ?? '') + ' ' + (a.lastName ?? '')).trim(), x + 150, y + 58);
+    g.fillStyle = 'rgba(255,255,255,0.65)'; g.font = '20px Inter, sans-serif';
+    g.fillText('Convocado', x + 150, y + 90);
   });
-  const a = document.createElement('a'); a.download = 'convocados.png'; a.href = c.toDataURL('image/png'); a.click();
+
+  g.fillStyle = 'rgba(255,255,255,0.5)'; g.font = '20px Inter, sans-serif';
+  g.fillText(list.length + ' jugadores convocados', 60, 1540);
+
+  const a = document.createElement('a'); a.download = 'convocatoria-' + clubName.replace(/s+/g,'-').toLowerCase() + '.png'; a.href = c.toDataURL('image/png'); a.click();
+}
+
+function loadImage(src: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => resolve(img);
+    img.onerror = reject;
+    img.src = src;
+  });
+}
+
+function roundRect(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+  g.beginPath();
+  g.moveTo(x + r, y);
+  g.arcTo(x + w, y, x + w, y + h, r);
+  g.arcTo(x + w, y + h, x, y + h, r);
+  g.arcTo(x, y + h, x, y, r);
+  g.arcTo(x, y, x + w, y, r);
+  g.closePath();
 }
