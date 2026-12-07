@@ -347,3 +347,11 @@
 - **Fix backend**: el nombre se normaliza con `trim()` antes de validar unicidad/insertar y el error incluye `seasonId`/`name` existentes.
 - **Archivos**: `frontend/src/features/competitions/CompetitionsPage.tsx`, `backend/src/modules/competitions/competitions.routes.ts`.
 - **Verificación**: backend+frontend typecheck/build verdes.
+
+## 2026-12-07 · Competencias — wizard Crear competencia (temporada, rivales +, premios por defecto)
+- **Paso 1**: además de nombre y formato, se elige la **temporada** desde las existentes (precargada con la temporada abierta); sin temporada seleccionada no se puede continuar.
+- **Paso 2 (opcional)**: rivales como lista dinámica; cada fila tiene botón **+** en la última para agregar otra. Las filas vacías se ignoran y se crean los rivales no vacíos como opponents.
+- **Paso 3**: por defecto 4 filas: `1 Ascenso`, `2 Ascenso indirecto`, `-2 Descenso indirecto`, `-1 Descenso directo`, todas con **premio económico vacío**. Posiciones negativas representan penúltimo/último.
+- **Payload**: `seasonId` elegido, `opponentIds` desde todas las filas rival, `prizes` con las 4 filas y `relegations` si se completa directo/indirecto.
+- **Archivos**: `frontend/src/features/competitions/CompetitionsPage.tsx`.
+- **Verificación**: frontend typecheck/build verdes.
