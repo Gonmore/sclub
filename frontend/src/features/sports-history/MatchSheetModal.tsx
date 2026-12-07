@@ -253,7 +253,7 @@ function LineupTab({ clubId, matchId, sheet, onSaved }: any) {
             const initials = `${p?.firstName?.[0] ?? ''}${p?.lastName?.[0] ?? ''}`.toUpperCase() || '•';
             const jersey = p?.jerseyNumber ?? (id ? '?' : null);
             const isTarget = !!picked && !id;
-            const isDragging = drag?.id === id && drag.moved;
+            const isDragging = !!drag && drag.id === id && drag.moved;
             return (
               <div key={idx} data-slot-idx={idx} onClick={() => onSlotClick(idx)}
                 className="absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center cursor-pointer"
