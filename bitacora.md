@@ -374,5 +374,6 @@
 - **-1/-2 en rojo**: las posiciones negativas de premios (`-1` último, `-2` penúltimo) se tratan como puestos de descenso y reciben fondo rojo, no verde. Los premios positivos mantienen fondo verde.
 - **Sin tags por fila**: se quitaron “Descenso”/“Desc. ind.”/premio por fila para no arruinar la estética. Debajo de la tabla va una leyenda: cuadro verde = “Puestos con premio”, cuadro rojo = “Puestos de descenso”.
 - **Mayor transparencia**: fondos de fila bajan de 15% a 8% de opacidad (`bg-success/8`, `bg-danger/8`) para que sean sutiles.
+- **Ajuste posterior**: 8% resultaba demasiado transparente; se subió a **12%** (`bg-success/12`, `bg-danger/12`) en filas y leyenda como punto intermedio visible pero no invasivo.
 - **Archivos**: `frontend/src/features/competitions/CompetitionsPage.tsx`.
 - **Verificación**: frontend typecheck/build verdes.
