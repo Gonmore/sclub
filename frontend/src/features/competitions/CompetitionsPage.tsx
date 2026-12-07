@@ -32,7 +32,15 @@ export function CompetitionsPage() {
 
   const seasonsQ = useQuery({ queryKey: ['seasons', clubId], queryFn: () => competitionsApi.seasons(clubId!), enabled: !!clubId });
   const compsQ = useQuery({ queryKey: ['competitions', clubId, divisionId], queryFn: () => competitionsApi.list(clubId!, { divisionId: divisionId ?? undefined }), enabled: !!clubId });
-  const createSeason = useMutation({ mutationFn: (body: any) => competitionsApi.createSeason(clubId!, body), onSuccess: () => qc.invalidateQueries({ queryKey: ['seasons', clubId] }) });
+  const createSeason = useMutation({
+    mutationFn: (body: any) => competitionsApi.createSeason(clubId!, body),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['seasons', clubId] }),
+    onError: (e: any) => {
+      if (e?.data?.error?.code === 'SEASON_EXISTS') {
+        qc.invalidateQueries({ queryKey: ['seasons', clubId] });
+      }
+    },
+  });
 
   const seasons = seasonsQ.data ?? [];
   const comps = compsQ.data ?? [];
@@ -164,7 +172,9 @@ export function CompetitionsPage() {
             <Card><CardContent className="p-4 space-y-2">
               <h3 className="font-semibold">Nueva temporada</h3>
               <div className="space-y-1"><Label>Nombre</Label><Input value={seasonName} onChange={(e) => setSeasonName(e.target.value)} /></div>
-              <Button className="w-full" disabled={createSeason.isPending} onClick={() => createSeason.mutate({ name: seasonName, startsOn: `${seasonName}-01-01`, endsOn: `${seasonName}-12-31` })}>Crear temporada</Button>
+              {seasonName && seasons.some((s) => s.name === seasonName.trim()) && <div className="text-sm text-warning">Ya existe una temporada con ese nombre.</div>}
+              {createSeason.error && (createSeason.error as any)?.data?.error?.code !== 'SEASON_EXISTS' && <div className="text-sm text-danger">{(createSeason.error as any)?.data?.error?.message ?? 'Error al crear temporada'}</div>}
+              <Button className="w-full" disabled={createSeason.isPending || !seasonName.trim() || seasons.some((s) => s.name === seasonName.trim())} onClick={() => createSeason.mutate({ name: seasonName.trim(), startsOn: `${seasonName.trim()}-01-01`, endsOn: `${seasonName.trim()}-12-31` })}>Crear temporada</Button>
             </CardContent></Card>
             {openSeason && <Card><CardContent className="p-4 space-y-2"><h3 className="font-semibold">Nueva competencia</h3><div className="text-xs text-muted">En temporada {seasons.find((s) => s.id === openSeason)?.name}.</div><Button className="w-full" onClick={() => setCreateFor(openSeason)}>Crear competencia</Button></CardContent></Card>}
           </div>

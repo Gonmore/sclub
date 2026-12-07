@@ -340,3 +340,10 @@
 - El botón Power por jugador pasó de 36 px a **25 px** (`h-[25px] w-[25px]`) y el icono de 20 px a **14 px** (`h-3.5 w-3.5`), manteniendo borde verde/rojo y la grilla de cuadrantes.
 - **Archivos**: `frontend/src/features/roster/RosterPage.tsx`.
 - **Verificación**: frontend typecheck/build verdes.
+
+## 2026-12-07 · Competencias — fix 409 al crear temporada duplicada
+- **Causa**: el formulario inicia con nombre `2026`; si el club ya tiene una temporada con ese nombre, el backend responde correctamente `409 SEASON_EXISTS`, pero la UI lo dejaba como error genérico sin explicación ni prevención.
+- **Fix frontend**: si el nombre ya existe en la lista cargada, muestra “Ya existe una temporada con ese nombre” y deshabilita el botón; ante un `SEASON_EXISTS` del servidor refresca la lista para reflejar el estado real.
+- **Fix backend**: el nombre se normaliza con `trim()` antes de validar unicidad/insertar y el error incluye `seasonId`/`name` existentes.
+- **Archivos**: `frontend/src/features/competitions/CompetitionsPage.tsx`, `backend/src/modules/competitions/competitions.routes.ts`.
+- **Verificación**: backend+frontend typecheck/build verdes.

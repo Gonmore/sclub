@@ -52,10 +52,11 @@ export const competitionsRoutes: FastifyPluginAsync = async (app) => {
   });
   app.post('/:clubId/seasons', { preHandler: [authenticate, clubContext, requirePermission('competition.write')] }, async (req, reply) => {
     const ctx = req.ctx!; const body = seasonSchema.parse(req.body);
+    const name = body.name.trim();
     if (body.endsOn < body.startsOn) throw new AppError('VALIDATION_ERROR', 400, 'Invalid dates');
-    const dup = await db.query.seasons.findFirst({ where: and(eq(seasons.clubId, ctx.clubId), eq(seasons.name, body.name)) });
-    if (dup) throw new AppError('SEASON_EXISTS', 409, 'Season already exists');
-    const [created] = await db.insert(seasons).values({ tenantId: ctx.tenantId, clubId: ctx.clubId, ...body }).returning();
+    const dup = await db.query.seasons.findFirst({ where: and(eq(seasons.clubId, ctx.clubId), eq(seasons.name, name)) });
+    if (dup) throw new AppError('SEASON_EXISTS', 409, 'Season already exists', { seasonId: dup.id, name: dup.name });
+    const [created] = await db.insert(seasons).values({ tenantId: ctx.tenantId, clubId: ctx.clubId, ...body, name }).returning();
     return reply.status(201).send(created);
   });
   app.patch('/:clubId/seasons/:id', { preHandler: [authenticate, clubContext, requirePermission('competition.write')] }, async (req) => {
