@@ -133,7 +133,7 @@ export const athletesRoutes: FastifyPluginAsync = async (app) => {
   app.patch('/:clubId/athletes/:id', { preHandler: [authenticate, clubContext, requirePermission('roster.write')] }, async (req) => {
     const ctx = req.ctx!;
     const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
-    const body = createAthleteSchema.partial().parse(req.body);
+    const body = createAthleteSchema.partial().extend({ status: z.enum(['active', 'inactive', 'transferred_out', 'retired']).optional() }).parse(req.body);
     const [updated] = await db.update(athletes).set({ ...body, updatedAt: new Date() }).where(and(eq(athletes.id, id), eq(athletes.tenantId, ctx.tenantId))).returning();
     if (!updated) throw new AppError('NOT_FOUND', 404, 'Athlete not found');
     return updated;

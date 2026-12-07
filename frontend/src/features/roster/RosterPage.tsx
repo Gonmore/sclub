@@ -8,11 +8,13 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogHeader } from '@/components/ui/dialog';
+import { Switch } from '@/components/ui/switch';
+import { Checkbox } from '@/components/ui/checkbox';
 import { athletesApi } from '@/api/endpoints/athletes';
 import { useCtxStore } from '@/stores/context.store';
 import { useMeContext } from '@/hooks/usePermissions';
 import { AvatarName } from '@/components/common/AvatarName';
-import { Pencil } from 'lucide-react';
+import { Link2, Pencil } from 'lucide-react';
 
 function ageOn(dateStr: string): number {
   if (!dateStr) return 0;
@@ -29,7 +31,9 @@ export function RosterPage() {
   const divisionId = useCtxStore((s) => s.divisionId);
   const setCtx = useCtxStore((s) => s.set);
   const me = useMeContext();
-  const divisions = me.data?.tenants.flatMap((t) => t.clubs).find((c) => c.id === clubId)?.divisions ?? [];
+  const clubCtx = me.data?.tenants.flatMap((t) => t.clubs).find((c) => c.id === clubId);
+  const registerLink = clubCtx ? `${window.location.origin}/a/register?c=${me.data?.tenants.find((t) => t.clubs.some((c) => c.id === clubId))?.slug}.${clubCtx.slug}` : '';
+  const divisions = clubCtx?.divisions ?? [];
   const division = divisions.find((d) => d.id === divisionId);
 
   const [step, setStep] = useState(1);
@@ -52,6 +56,7 @@ export function RosterPage() {
   const [jerseyValue, setJerseyValue] = useState('');
   const [wizardOpen, setWizardOpen] = useState(false);
   const [search, setSearch] = useState('');
+  const [showInactive, setShowInactive] = useState(false);
   const [eligibleDiv, setEligibleDiv] = useState('');
   const [targetDiv, setTargetDiv] = useState('');
   const [wizardKind, setWizardKind] = useState('senior');
@@ -91,6 +96,14 @@ export function RosterPage() {
     onError: (e: any) => setError(e?.data?.error?.message ?? 'Error'),
   });
 
+  const setAthleteStatus = useMutation({
+    mutationFn: async ({ athleteId, status }: { athleteId: string; status: 'active' | 'inactive' }) => {
+      await athletesApi.update(clubId!, athleteId, { status });
+    },
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['athletes', clubId, divisionId] }); allQ.refetch(); setError(null); },
+    onError: (e: any) => setError(e?.data?.error?.message ?? 'Error'),
+  });
+
   const isMinor = ageOn(birth) < 18;
   const currentYear = new Date().getFullYear();
   const targetDivision = divisions.find((d) => d.id === (targetDiv || divisionId)) ?? division;
@@ -106,7 +119,25 @@ export function RosterPage() {
 
   return (
     <div>
-      <PageHeader title="Plantilla" />
+      <PageHeader
+        title="Plantilla"
+        action={clubCtx && registerLink ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              const text = `${registerLink}\n\nRegístrate en el club con tu cuenta Google para completar tus datos.`;
+              if (navigator.clipboard?.writeText) navigator.clipboard.writeText(text);
+              setError('Link de registro copiado al portapapeles.');
+              window.setTimeout(() => setError(null), 2500);
+            }}
+          >
+            <Link2 className="h-4 w-4" />
+            Link de registro
+          </Button>
+        ) : undefined}
+      />
       {!clubId && <EmptyState title="Selecciona un club" description="Elige un club en la barra de contexto." />}
       {clubId && !divisionId && (
         <Card className="mb-4"><CardContent className="p-4 flex flex-col sm:flex-row sm:items-center gap-2">
@@ -123,7 +154,13 @@ export function RosterPage() {
           <div className="space-y-3">
             {q.isLoading && <div className="text-muted">Cargando...</div>}
             {q.error && <ErrorState message={(q.error as any)?.message} onRetry={() => q.refetch()} />}
-            <Input placeholder="Buscar por nombre, CI o dorsal..." value={search} onChange={(e) => setSearch(e.target.value)} />
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+              <Input className="sm:flex-1" placeholder="Buscar por nombre, CI o dorsal..." value={search} onChange={(e) => setSearch(e.target.value)} />
+              <label className="flex min-h-11 items-center gap-2 text-sm">
+                <Checkbox checked={showInactive} onCheckedChange={setShowInactive} aria-label="Mostrar inactivos" />
+                <span>Mostrar inactivos</span>
+              </label>
+            </div>
             {(q.data ?? []).filter((a) => {
               const t = search.trim().toLowerCase();
               if (!t) return true;
@@ -133,12 +170,16 @@ export function RosterPage() {
             }).length === 0 && search.trim() && <EmptyState title="Sin resultados" description="No hay atletas que coincidan con la búsqueda." />}
             {q.data?.length === 0 && <EmptyState title="Sin atletas" description="Agrega el primer atleta." />}
             {(q.data ?? []).filter((a) => {
+              const isActive = (a as any).status !== 'inactive';
+              if (!showInactive && !isActive) return false;
               const t = search.trim().toLowerCase();
               if (!t) return true;
               return `${a.firstName} ${a.lastName}`.toLowerCase().includes(t)
                 || a.documentNumber?.toLowerCase().includes(t)
                 || a.rosterEntry?.jerseyNumber?.toString().includes(t);
-            }).map((a) => (
+            }).map((a) => {
+              const isActive = (a as any).status !== 'inactive';
+              return (
               <Card key={a.id}><CardContent className="p-3 flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 min-w-0">
                   <AvatarName firstName={a.firstName} lastName={a.lastName} avatarUrl={a.avatarUrl} size={32} />
@@ -148,10 +189,17 @@ export function RosterPage() {
                   <div className="mt-0.5 flex items-center gap-1">
                     <Badge className="px-1.5 py-0 text-[10px] bg-muted text-white">{a.age ?? ageOn(a.birthDate)} años</Badge>
                     {a.googleSub && <Badge className="px-1.5 py-0 text-[10px] bg-success text-white">Registrado</Badge>}
+                    {!isActive && <Badge className="px-1.5 py-0 text-[10px] bg-danger text-white">Inactivo</Badge>}
                   </div>
                 </div>
               </div>
               <div className="flex items-center gap-2 shrink-0">
+                <Switch
+                  checked={isActive}
+                  disabled={setAthleteStatus.isPending}
+                  aria-label={isActive ? 'Desactivar atleta' : 'Activar atleta'}
+                  onCheckedChange={(checked) => setAthleteStatus.mutate({ athleteId: a.id, status: checked ? 'active' : 'inactive' })}
+                />
                 {a.rosterEntry?.id ? (
                   <button aria-label="Cambiar dorsal" className="text-primary hover:opacity-80" onClick={() => { setJerseyRid(a.rosterEntry.id); setJerseyAthleteId(a.id); setJerseyValue(a.rosterEntry.jerseyNumber?.toString() ?? ''); setJerseyOpen(true); setError(null); }}>
                     <Badge>#{a.rosterEntry?.jerseyNumber ?? '-'}</Badge>
@@ -162,9 +210,11 @@ export function RosterPage() {
                 <button className="text-primary hover:opacity-80" aria-label="Editar" onClick={() => startEdit(a)}><Pencil className="h-5 w-5" /></button>
               </div>
               </CardContent></Card>
-            ))}
+              );
+            })}
           {division && (() => {
             const otherDivs = divisions.filter((d) => d.id !== divisionId);
+            const currentIds = new Set((q.data ?? []).map((a: any) => a.id));
             const candidates = eligibleDiv
               ? (allQ.data ?? []).filter((a: any) =>
                   a.rosterEntry?.divisionId === eligibleDiv &&
@@ -180,12 +230,19 @@ export function RosterPage() {
                   {otherDivs.map((d) => <option key={d.id} value={d.id}>{d.name} ({d.branch === 'mixed' ? 'Mixto' : d.branch === 'male' ? 'M' : 'F'})</option>)}
                 </select>
                 {eligibleDiv && candidates.length === 0 && <div className="text-xs text-muted">Sin jugadores elegibles de esa división.</div>}
-                {candidates.map((a: any) => (
-                  <div key={a.id} className="flex items-center justify-between gap-2 text-sm border-b border-border py-1">
-                    <span className="truncate">{a.firstName} {a.lastName} · {a.birthDate}</span>
-                    <Button size="sm" variant="outline" disabled={addExisting.isPending} onClick={() => addExisting.mutate({ athleteId: a.id, targetDiv: divisionId! })}>Agregar</Button>
-                  </div>
-                ))}
+                {candidates.map((a: any) => {
+                  const alreadyAdded = currentIds.has(a.id);
+                  return (
+                    <div key={a.id} className="flex items-center justify-between gap-2 text-sm border-b border-border py-1">
+                      <span className="truncate">{a.firstName} {a.lastName} · {a.birthDate}</span>
+                      {alreadyAdded ? (
+                        <Button size="sm" variant="outline" disabled>Agregado</Button>
+                      ) : (
+                        <Button size="sm" variant="outline" disabled={addExisting.isPending} onClick={() => addExisting.mutate({ athleteId: a.id, targetDiv: divisionId! })}>Agregar</Button>
+                      )}
+                    </div>
+                  );
+                })}
               </CardContent></Card>
             );
           })()}

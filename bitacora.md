@@ -312,3 +312,11 @@
 - **Archivos**: `history.reports.ts`, `finance.reports.ts`, `reports.routes.ts`, `finance.routes.ts`(dashboard), `reports.ts`(api), `ReportsPage.tsx`.
 - **Pendiente**: Fase H1 (historia deportiva API/UI) y H2 (historia clínica UI + auditoría).
 - **Verificación**: backend+frontend typecheck/build verdes.
+
+## 2026-12-07 · Plantilla — link de registro, estado Agregado y activar/desactivar atletas
+- **Link de registro**: botón `Link2` "Link de registro" junto al título Plantilla; copia `${origen}/a/register?c=<tenantSlug>.<clubSlug>` con texto breve para registro social.
+- **Traer de otra división**: si el atleta ya pertenece a la división actual, el botón pasa a estar deshabilitado con el texto "Agregado".
+- **Activar/desactivar atleta**: switch por jugador usando `athletes.status` (`active`/`inactive`); el PATCH de atletas acepta `status`. Junto al buscador hay checkbox moderno "Mostrar inactivos"; inactivos llevan badge "Inactivo" y se ocultan salvo que el filtro esté activo.
+- **Componentes UI**: nuevos `switch.tsx` y `checkbox.tsx` accesibles (`role=switch`/`role=checkbox`), con color primario del club.
+- **Archivos**: `backend/src/modules/athletes/athletes.routes.ts`, `frontend/src/api/endpoints/athletes.ts`, `frontend/src/components/ui/switch.tsx`, `frontend/src/components/ui/checkbox.tsx`, `frontend/src/features/roster/RosterPage.tsx`.
+- **Verificación**: backend+frontend typecheck/build verdes.
