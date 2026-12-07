@@ -29,6 +29,8 @@ export function CompetitionsPage() {
   const [matchForm, setMatchForm] = useState(false);
   const [rivalEdit, setRivalEdit] = useState<any>(null);
   const [historyId, setHistoryId] = useState<string | null>(null);
+  const [seasonEdit, setSeasonEdit] = useState<any>(null);
+  const [compEdit, setCompEdit] = useState<any>(null);
 
   const seasonsQ = useQuery({ queryKey: ['seasons', clubId], queryFn: () => competitionsApi.seasons(clubId!), enabled: !!clubId });
   const compsQ = useQuery({ queryKey: ['competitions', clubId, divisionId], queryFn: () => competitionsApi.list(clubId!, { divisionId: divisionId ?? undefined }), enabled: !!clubId });
@@ -94,16 +96,28 @@ export function CompetitionsPage() {
               const list = compsBySeason.get(s.id) ?? []; const isOpen = openSeason === s.id;
               return (
                 <div key={s.id} className="rounded-md border border-border bg-white">
-                  <button className="w-full flex items-center justify-between p-3" onClick={() => setExpanded(isOpen ? null : s.id)}>
-                    <div className="flex items-center gap-2">{isOpen ? <ChevronDown className="h-5 w-5" /> : <ChevronRight className="h-5 w-5" />}<span className="font-semibold">{s.name}</span></div>
-                    <Badge>{s.status}</Badge>
-                  </button>
+                  <div className="flex items-center gap-1 p-3">
+                    <button className="flex flex-1 items-center justify-between min-w-0" onClick={() => setExpanded(isOpen ? null : s.id)}>
+                      <span className="flex items-center gap-2 min-w-0">{isOpen ? <ChevronDown className="h-5 w-5 shrink-0" /> : <ChevronRight className="h-5 w-5 shrink-0" />}<span className="font-semibold truncate">{s.name}</span></span>
+                      <Badge>{s.status}</Badge>
+                    </button>
+                    <button type="button" className="text-primary shrink-0 p-1" aria-label="Editar temporada" onClick={(e) => { e.stopPropagation(); setSeasonEdit(s); }}><Pencil className="h-5 w-5" /></button>
+                  </div>
                   {isOpen && (
                     <div className="p-3 pt-0 space-y-2 border-t border-border">
                       {list.length === 0 && <div className="text-sm text-muted">Sin competencias.</div>}
                       {list.map((c) => (
                         <div key={c.id} className={`rounded-sm border p-3 ${comp?.id === c.id ? 'border-primary' : 'border-border'}`} onClick={() => setSelected(c.id)}>
-                          <div className="flex items-center justify-between gap-2"><div className="min-w-0"><div className="font-medium truncate">{c.name}</div><div className="text-xs text-muted">{FORMAT_LABELS[c.format] ?? c.format} · {c.status}</div></div><Badge>{FORMAT_LABELS[c.format] ?? c.format}</Badge></div>
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="min-w-0">
+                              <div className="font-medium truncate">{c.name}</div>
+                              <div className="text-xs text-muted">{FORMAT_LABELS[c.format] ?? c.format} · {c.status}</div>
+                            </div>
+                            <div className="flex items-center gap-2 shrink-0">
+                              <Badge>{FORMAT_LABELS[c.format] ?? c.format}</Badge>
+                              <button type="button" className="text-primary p-1" aria-label="Editar competencia" onClick={(e) => { e.stopPropagation(); setCompEdit(c); }}><Pencil className="h-4 w-4" /></button>
+                            </div>
+                          </div>
                         </div>
                       ))}
                     </div>
@@ -181,7 +195,7 @@ export function CompetitionsPage() {
               {createSeason.error && (createSeason.error as any)?.data?.error?.code !== 'SEASON_EXISTS' && <div className="text-sm text-danger">{(createSeason.error as any)?.data?.error?.message ?? 'Error al crear temporada'}</div>}
               <Button className="w-full" disabled={createSeason.isPending || !seasonName.trim() || seasons.some((s) => s.name === seasonName.trim())} onClick={() => createSeason.mutate({ name: seasonName.trim(), startsOn: `${seasonName.trim()}-01-01`, endsOn: `${seasonName.trim()}-12-31` })}>Crear temporada</Button>
             </CardContent></Card>
-            {openSeason && <Card><CardContent className="p-4 space-y-2"><h3 className="font-semibold">Nueva competencia</h3><div className="text-xs text-muted">En temporada {seasons.find((s) => s.id === openSeason)?.name}.</div><Button className="w-full" onClick={() => setCreateFor(openSeason)}>Crear competencia</Button></CardContent></Card>}
+            <Card><CardContent className="p-4 space-y-2"><h3 className="font-semibold">Nueva competencia</h3><Button className="w-full" onClick={() => setCreateFor(openSeason)}>Crear competencia</Button></CardContent></Card>
           </div>
         </div>
       )}
@@ -190,6 +204,20 @@ export function CompetitionsPage() {
         <DialogContent>
           <DialogHeader title="Crear competencia" />
           {createFor && <CompetitionWizard clubId={clubId!} seasonId={createFor} seasons={seasons} divisionId={divisionId} comps={comps} onSaved={() => { setCreateFor(null); qc.invalidateQueries({ queryKey: ['competitions', clubId] }); }} />}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!seasonEdit} onOpenChange={(o) => { if (!o) setSeasonEdit(null); }}>
+        <DialogContent>
+          <DialogHeader title="Editar temporada" />
+          {seasonEdit && <SeasonForm clubId={clubId!} season={seasonEdit} onSaved={() => { setSeasonEdit(null); qc.invalidateQueries({ queryKey: ['seasons', clubId] }); qc.invalidateQueries({ queryKey: ['competitions', clubId] }); }} />}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!compEdit} onOpenChange={(o) => { if (!o) setCompEdit(null); }}>
+        <DialogContent>
+          <DialogHeader title="Editar competencia" />
+          {compEdit && <CompetitionForm clubId={clubId!} comp={compEdit} onSaved={() => { setCompEdit(null); qc.invalidateQueries({ queryKey: ['competitions', clubId] }); detailQ.refetch(); standingsQ.refetch(); }} />}
         </DialogContent>
       </Dialog>
 
@@ -330,11 +358,99 @@ function MatchHistory({ clubId, matchId }: { clubId: string; matchId: string }) 
   );
 }
 
+function SeasonForm({ clubId, season, onSaved }: any) {
+  const [name, setName] = useState(season.name);
+  const [startsOn, setStartsOn] = useState(season.startsOn);
+  const [endsOn, setEndsOn] = useState(season.endsOn);
+  const [status, setStatus] = useState(season.status);
+  const save = useMutation({
+    mutationFn: () => competitionsApi.updateSeason(clubId, season.id, { name: name.trim(), startsOn, endsOn, status }),
+    onSuccess: onSaved,
+  });
+  return (
+    <div className="space-y-3">
+      <div className="space-y-1"><Label>Nombre</Label><Input value={name} onChange={(e) => setName(e.target.value)} /></div>
+      <div className="grid grid-cols-2 gap-2">
+        <div className="space-y-1"><Label>Inicio</Label><Input type="date" value={startsOn} onChange={(e) => setStartsOn(e.target.value)} /></div>
+        <div className="space-y-1"><Label>Fin</Label><Input type="date" value={endsOn} onChange={(e) => setEndsOn(e.target.value)} /></div>
+      </div>
+      <div className="space-y-1"><Label>Estado</Label>
+        <select className="h-11 w-full rounded-sm border border-border bg-white px-2" value={status} onChange={(e) => setStatus(e.target.value)}>
+          <option value="planned">Futura / planificada</option>
+          <option value="active">Activa</option>
+          <option value="closed">Pasada / cerrada</option>
+        </select>
+        {status === 'closed' && season.status !== 'closed' && <div className="text-xs text-warning">Al cerrar se validará que no queden partidos abiertos y se generarán snapshots.</div>}
+      </div>
+      {save.error && <div className="text-sm text-danger">{(save.error as any)?.data?.error?.message}</div>}
+      <div className="flex flex-col sm:flex-row gap-2">
+        <Button className="flex-1" disabled={save.isPending || !name.trim() || endsOn < startsOn} onClick={() => save.mutate()}>{save.isPending ? 'Guardando...' : 'Guardar temporada'}</Button>
+        <Button variant="ghost" onClick={onSaved}>Cancelar</Button>
+      </div>
+    </div>
+  );
+}
+
+function CompetitionForm({ clubId, comp, onSaved }: any) {
+  const [name, setName] = useState(comp.name);
+  const [status, setStatus] = useState(comp.status);
+  const [prizes, setPrizes] = useState<any[]>(() => comp.prizes?.length ? comp.prizes.map((p: any) => ({ ...p, sporting: p.sporting ?? '', economic: p.economic ?? '' })) : [
+    { position: 1, sporting: 'Ascenso', economic: '' },
+    { position: 2, sporting: 'Ascenso indirecto', economic: '' },
+    { position: -2, sporting: 'Descenso indirecto', economic: '' },
+    { position: -1, sporting: 'Descenso directo', economic: '' },
+  ]);
+  const [directTo, setDirectTo] = useState(comp.relegations?.directTo ? String(comp.relegations.directTo) : '');
+  const [indirectTo, setIndirectTo] = useState(comp.relegations?.indirectTo ? String(comp.relegations.indirectTo) : '');
+  const save = useMutation({
+    mutationFn: () => competitionsApi.update(clubId, comp.id, {
+      name: name.trim(), status,
+      prizes: prizes.filter((p) => p.position).map((p) => ({ position: Number(p.position), sporting: p.sporting || null, economic: p.economic || null })),
+      relegations: directTo ? { directTo: Number(directTo), indirectTo: indirectTo ? Number(indirectTo) : null } : null,
+    }),
+    onSuccess: onSaved,
+  });
+  return (
+    <div className="space-y-3">
+      <div className="space-y-1"><Label>Nombre</Label><Input value={name} onChange={(e) => setName(e.target.value)} /></div>
+      <div className="space-y-1"><Label>Estado</Label>
+        <select className="h-11 w-full rounded-sm border border-border bg-white px-2" value={status} onChange={(e) => setStatus(e.target.value)}>
+          <option value="planned">Futura / planificada</option>
+          <option value="in_progress">En curso / activa</option>
+          <option value="finished">Pasada / finalizada</option>
+        </select>
+      </div>
+      <div className="space-y-2">
+        <Label>Premios / ascensos y descensos</Label>
+        <div className="text-xs text-muted">1º ascenso, 2º ascenso indirecto, penúltimo descenso indirecto y último descenso directo. Posiciones negativas: -1 = último, -2 = penúltimo.</div>
+        {prizes.map((p, i) => (
+          <div key={i} className="flex gap-2 items-center">
+            <Input className="h-9 w-16" type="number" value={p.position} onChange={(e) => setPrizes(prizes.map((x, j) => j === i ? { ...x, position: Number(e.target.value) } : x))} />
+            <Input className="h-9" placeholder="Deportivo" value={p.sporting} onChange={(e) => setPrizes(prizes.map((x, j) => j === i ? { ...x, sporting: e.target.value } : x))} />
+            <Input className="h-9" placeholder="Económico" value={p.economic} onChange={(e) => setPrizes(prizes.map((x, j) => j === i ? { ...x, economic: e.target.value } : x))} />
+          </div>
+        ))}
+        <Button type="button" size="sm" variant="outline" onClick={() => setPrizes([...prizes, { position: prizes.length + 1, sporting: '', economic: '' }])}>+ Premio</Button>
+        <div className="grid grid-cols-2 gap-2">
+          <div className="space-y-1"><Label>Descenso directo (desde)</Label><Input className="h-9" type="number" value={directTo} onChange={(e) => setDirectTo(e.target.value)} /></div>
+          <div className="space-y-1"><Label>Indirecto (desde)</Label><Input className="h-9" type="number" value={indirectTo} onChange={(e) => setIndirectTo(e.target.value)} /></div>
+        </div>
+      </div>
+      {save.error && <div className="text-sm text-danger">{(save.error as any)?.data?.error?.message}</div>}
+      <div className="flex flex-col sm:flex-row gap-2">
+        <Button className="flex-1" disabled={save.isPending || !name.trim()} onClick={() => save.mutate()}>{save.isPending ? 'Guardando...' : 'Guardar competencia'}</Button>
+        <Button variant="ghost" onClick={onSaved}>Cancelar</Button>
+      </div>
+    </div>
+  );
+}
+
 function CompetitionWizard({ clubId, seasonId: initialSeasonId, seasons, divisionId, comps, onSaved }: any) {
   const [step, setStep] = useState(1);
   const [seasonId, setSeasonId] = useState(initialSeasonId ?? '');
   const [name, setName] = useState('');
   const [format, setFormat] = useState('league');
+  const [status, setStatus] = useState('planned');
   const [rivals, setRivals] = useState<string[]>(['']);
   const [legs, setLegs] = useState(1);
   const [prizes, setPrizes] = useState<any[]>([
@@ -356,7 +472,7 @@ function CompetitionWizard({ clubId, seasonId: initialSeasonId, seasons, divisio
         opponentIds.push(o.id);
       }
       return competitionsApi.create(clubId, {
-        seasonId, divisionId, name, format, legs, opponentIds, teamCount: opponentIds.length + 1,
+        seasonId, divisionId, name, format, status, legs, opponentIds, teamCount: opponentIds.length + 1,
         prizes: prizes.filter((p) => p.position).map((p) => ({ position: p.position, sporting: p.sporting || null, economic: p.economic || null })),
         relegations: directTo ? { directTo: Number(directTo), indirectTo: indirectTo ? Number(indirectTo) : null } : undefined,
         qualifiers: format === 'league_knockout' ? Number(qualifiers) : undefined,
@@ -380,6 +496,13 @@ function CompetitionWizard({ clubId, seasonId: initialSeasonId, seasons, divisio
         </div>
         <div className="space-y-1"><Label>Nombre</Label><Input value={name} onChange={(e) => setName(e.target.value)} /></div>
         <div className="space-y-1"><Label>Formato</Label><select className="h-11 w-full rounded-sm border border-border bg-white px-2" value={format} onChange={(e) => setFormat(e.target.value)}><option value="league">Liga</option><option value="knockout">Copa</option><option value="league_knockout">Liga + Copa</option><option value="friendly">Amistoso</option></select></div>
+        <div className="space-y-1"><Label>Estado</Label>
+          <select className="h-11 w-full rounded-sm border border-border bg-white px-2" value={status} onChange={(e) => setStatus(e.target.value)}>
+            <option value="planned">Futura / planificada</option>
+            <option value="in_progress">En curso / activa</option>
+            <option value="finished">Pasada / finalizada</option>
+          </select>
+        </div>
         <Button className="w-full" disabled={!name.trim() || !seasonId} onClick={() => setStep(2)}>Continuar</Button>
       </div>}
       {step === 2 && <div className="space-y-3">
@@ -415,7 +538,7 @@ function CompetitionWizard({ clubId, seasonId: initialSeasonId, seasons, divisio
         <div className="flex gap-2"><Button className="flex-1" onClick={() => setStep(4)}>Continuar</Button><Button variant="ghost" onClick={() => setStep(2)}>Atrás</Button></div>
       </div>}
       {step === 4 && <div className="space-y-3">
-        <div className="text-sm">Resumen: <b>{name}</b> · {(seasons ?? []).find((s: any) => s.id === seasonId)?.name ?? ''} · {FORMAT_LABELS[format]}{rivals.some((r) => r.trim()) ? ` · Rivales: ${rivals.filter((r) => r.trim()).join(', ')}` : ''}{directTo ? ` · ${directTo} descensos` : ''}</div>
+        <div className="text-sm">Resumen: <b>{name}</b> · {(seasons ?? []).find((s: any) => s.id === seasonId)?.name ?? ''} · {FORMAT_LABELS[format]} · {status === 'planned' ? 'Futura' : status === 'in_progress' ? 'En curso' : 'Finalizada'}{rivals.some((r) => r.trim()) ? ` · Rivales: ${rivals.filter((r) => r.trim()).join(', ')}` : ''}{directTo ? ` · ${directTo} descensos` : ''}</div>
         {create.error && <div className="text-sm text-danger">{(create.error as any)?.data?.error?.message}</div>}
         <div className="flex gap-2"><Button className="flex-1" disabled={create.isPending} onClick={() => create.mutate()}>{create.isPending ? 'Creando...' : 'Crear competencia'}</Button><Button variant="ghost" onClick={() => setStep(3)}>Atrás</Button></div>
       </div>}

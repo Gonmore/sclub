@@ -361,3 +361,11 @@
 - **Flechas persistentes**: la tabla usa `prevPosition` persistido en backend en vez del estado en memoria del frontend (que se perdía al recargar). Al pasar una jornada a **En progreso** se guarda la posición previa; al completarla entra en vigencia la nueva tabla comparando contra ese snapshot hasta la próxima jornada en progreso. Flecha verde ↑ con cantidad de puestos ganados / roja ↓ con puestos perdidos.
 - **Archivos**: `frontend/src/features/competitions/CompetitionsPage.tsx`, `backend/src/modules/competitions/competitions.routes.ts`.
 - **Verificación**: backend+frontend typecheck/build verdes.
+
+## 2026-12-07 · Competencias — editar temporada/competencia y estado al crear
+- **Temporada editable**: lápiz en la cabecera de cada temporada abre modal con nombre, inicio/fin y estado (**Futura/planificada**, **Activa**, **Pasada/cerrada**). Backend `PATCH /seasons/:id` acepta `status`, valida unicidad de nombre, fechas y al cerrar exige sin partidos abiertos + genera snapshots.
+- **Competencia editable**: lápiz en cada competencia abre modal con nombre, estado (**Futura**, **En curso**, **Finalizada**), premios por puesto y relegations (directo/indirecto). Nuevo `PATCH /competitions/:id`.
+- **Crear competencia con estado**: el paso 1 del wizard incluye selector de estado; backend `POST /competitions` acepta `status` (`planned` por defecto).
+- **Limpieza UI**: quitado el texto “En temporada 2026” sobre el botón Crear competencia (la temporada se elige dentro del wizard).
+- **Archivos**: `backend/src/modules/competitions/competitions.routes.ts`, `frontend/src/api/endpoints/competitions.ts`, `frontend/src/features/competitions/CompetitionsPage.tsx`.
+- **Verificación**: backend+frontend typecheck/build verdes.

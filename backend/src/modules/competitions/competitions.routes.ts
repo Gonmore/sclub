@@ -42,6 +42,7 @@ const competitionSchema = z.object({
   prizes: z.array(z.object({ position: z.number().int(), sporting: z.string().nullable().optional(), economic: z.string().nullable().optional() })).optional(),
   relegations: z.object({ directTo: z.number().int(), indirectTo: z.number().int().nullable().optional() }).optional(),
   qualifiers: z.number().int().optional(),
+  status: z.enum(['planned', 'in_progress', 'finished']).optional(),
   bracketPairs: z.array(z.object({ round: z.string(), pairs: z.array(z.tuple([z.string(), z.string()])) })).optional(),
 });
 
@@ -61,9 +62,26 @@ export const competitionsRoutes: FastifyPluginAsync = async (app) => {
   });
   app.patch('/:clubId/seasons/:id', { preHandler: [authenticate, clubContext, requirePermission('competition.write')] }, async (req) => {
     const ctx = req.ctx!; const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
-    const body = seasonSchema.partial().parse(req.body);
-    const [u] = await db.update(seasons).set({ ...body, updatedAt: new Date() }).where(and(eq(seasons.id, id), eq(seasons.clubId, ctx.clubId))).returning();
+    const body = seasonSchema.partial().extend({ status: z.enum(['planned', 'active', 'closed']).optional() }).parse(req.body);
+    const patch: any = { ...body };
+    if (body.name !== undefined) {
+      patch.name = body.name.trim();
+      const dup = await db.query.seasons.findFirst({ where: and(eq(seasons.clubId, ctx.clubId), eq(seasons.name, patch.name)) });
+      if (dup && dup.id !== id) throw new AppError('SEASON_EXISTS', 409, 'Season already exists', { seasonId: dup.id, name: dup.name });
+    }
+    if (body.startsOn && body.endsOn && body.endsOn < body.startsOn) throw new AppError('VALIDATION_ERROR', 400, 'Invalid dates');
+    if (body.status === 'closed') {
+      const open = await db.select({ total: sql<number>`count(*)::int` }).from(matches).where(and(eq(matches.seasonId, id), inArray(matches.status, ['scheduled', 'live'])));
+      if ((open[0]?.total ?? 0) > 0) throw new AppError('SEASON_HAS_OPEN_MATCHES', 409, 'Season has open matches', { count: open[0]?.total ?? 0 });
+      patch.closedAt = new Date(); patch.closedBy = req.authUser!.id;
+    }
+    if (body.status && body.status !== 'closed') { patch.closedAt = null; patch.closedBy = null; }
+    const [u] = await db.update(seasons).set({ ...patch, updatedAt: new Date() }).where(and(eq(seasons.id, id), eq(seasons.clubId, ctx.clubId))).returning();
     if (!u) throw new AppError('NOT_FOUND', 404, 'Season not found');
+    if (body.status === 'closed') {
+      const { generateSeasonSnapshots } = await import('../sports-history/sports-history.routes.js');
+      await generateSeasonSnapshots(id, req.authUser!.id);
+    }
     return u;
   });
   app.post('/:clubId/seasons/:id/activate', { preHandler: [authenticate, clubContext, requirePermission('competition.write')] }, async (req) => {
@@ -212,7 +230,7 @@ export const competitionsRoutes: FastifyPluginAsync = async (app) => {
         tenantId: ctx.tenantId, clubId: ctx.clubId, seasonId: body.seasonId, divisionId: body.divisionId,
         name: body.name, organizer: body.organizer ?? null, format: body.format,
         pointsWin: body.pointsWin, pointsDraw: body.pointsDraw, pointsLoss: body.pointsLoss, tiebreakers: body.tiebreakers,
-        teamCount: body.teamCount ?? null, groupCount: body.groupCount ?? null,
+        teamCount: body.teamCount ?? null, groupCount: body.groupCount ?? null, status: body.status ?? 'planned',
         prizes: (body.prizes ?? []).map((p) => ({ position: p.position, sporting: p.sporting ?? null, economic: p.economic ?? null })),
         relegations: body.relegations ? { directTo: body.relegations.directTo, indirectTo: body.relegations.indirectTo ?? null } : null,
         qualifiers: body.qualifiers ?? null, bracketPairs: body.bracketPairs ?? [],
@@ -243,6 +261,27 @@ export const competitionsRoutes: FastifyPluginAsync = async (app) => {
       return { competition: comp, stages, teams: teamIds };
     });
     return reply.status(201).send(result);
+  });
+
+  app.patch('/:clubId/competitions/:id', { preHandler: [authenticate, clubContext, requirePermission('competition.write')] }, async (req) => {
+    const ctx = req.ctx!; const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
+    const body = z.object({
+      name: z.string().min(1).max(120).optional(),
+      organizer: z.string().max(120).nullable().optional(),
+      status: z.enum(['planned', 'in_progress', 'finished']).optional(),
+      pointsWin: z.number().int().optional(), pointsDraw: z.number().int().optional(), pointsLoss: z.number().int().optional(),
+      tiebreakers: z.array(z.string()).optional(),
+      prizes: z.array(z.object({ position: z.number().int(), sporting: z.string().nullable().optional(), economic: z.string().nullable().optional() })).optional(),
+      relegations: z.object({ directTo: z.number().int(), indirectTo: z.number().int().nullable().optional() }).nullable().optional(),
+      qualifiers: z.number().int().nullable().optional(),
+    }).parse(req.body);
+    const patch: any = { ...body };
+    if (body.name !== undefined) patch.name = body.name.trim();
+    if (body.prizes) patch.prizes = body.prizes.map((p) => ({ position: p.position, sporting: p.sporting ?? null, economic: p.economic ?? null }));
+    if (body.relegations === null || body.relegations !== undefined) patch.relegations = body.relegations ? { directTo: body.relegations.directTo, indirectTo: body.relegations.indirectTo ?? null } : null;
+    const [u] = await db.update(competitions).set({ ...patch, updatedAt: new Date() }).where(and(eq(competitions.id, id), eq(competitions.clubId, ctx.clubId))).returning();
+    if (!u) throw new AppError('NOT_FOUND', 404, 'Competition not found');
+    return u;
   });
 
   // Fixtures

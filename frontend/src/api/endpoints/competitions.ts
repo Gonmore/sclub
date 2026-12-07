@@ -7,6 +7,7 @@ export type Match = { id: string; competitionId: string; stageId?: string | null
 export const competitionsApi = {
   seasons: (clubId: string) => apiFetch<Season[]>(`/api/v1/clubs/${clubId}/seasons`),
   createSeason: (clubId: string, body: any) => apiFetch<Season>(`/api/v1/clubs/${clubId}/seasons`, { method: 'POST', body: JSON.stringify(body) }),
+  updateSeason: (clubId: string, id: string, body: any) => apiFetch<Season>(`/api/v1/clubs/${clubId}/seasons/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
   activateSeason: (clubId: string, id: string) => apiFetch(`/api/v1/clubs/${clubId}/seasons/${id}/activate`, { method: 'POST' }),
   opponents: (clubId: string) => apiFetch<any[]>(`/api/v1/clubs/${clubId}/opponents`),
   createOpponent: (clubId: string, body: any) => apiFetch(`/api/v1/clubs/${clubId}/opponents`, { method: 'POST', body: JSON.stringify(body) }),
@@ -21,6 +22,7 @@ export const competitionsApi = {
     return apiFetch<Competition[]>(`/api/v1/clubs/${clubId}/competitions?${qs}`);
   },
   create: (clubId: string, body: any) => apiFetch<any>(`/api/v1/clubs/${clubId}/competitions`, { method: 'POST', body: JSON.stringify(body) }),
+  update: (clubId: string, id: string, body: any) => apiFetch<Competition>(`/api/v1/clubs/${clubId}/competitions/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
   detail: (clubId: string, id: string) => apiFetch<{ competition: Competition; stages: any[]; teams: any[] }>(`/api/v1/clubs/${clubId}/competitions/${id}`),
   generateFixtures: (clubId: string, id: string, body: any) => apiFetch<{ created: number }>(`/api/v1/clubs/${clubId}/competitions/${id}/fixtures/generate`, { method: 'POST', body: JSON.stringify(body) }),
   matches: (clubId: string, compId: string) => apiFetch<Match[]>(`/api/v1/clubs/${clubId}/matches?competitionId=${compId}`),
