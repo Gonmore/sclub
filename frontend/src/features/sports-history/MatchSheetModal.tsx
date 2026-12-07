@@ -1,4 +1,5 @@
 ﻿import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Dialog, DialogContent, DialogHeader } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
@@ -305,15 +306,16 @@ function LineupTab({ clubId, matchId, sheet, onSaved }: any) {
         <Button size="sm" disabled={save.isPending || activeCallups.length === 0} onClick={() => save.mutate()}>Guardar alineación</Button>
       </div>
 
-      {drag && drag.moved && dragPlayer && (
-        <div className="fixed z-[80] pointer-events-none" style={{ left: drag.x, top: drag.y, transform: 'translate(-50%, -50%)' }}>
+      {drag && drag.moved && dragPlayer && createPortal(
+        <div className="fixed z-[9999] pointer-events-none" style={{ left: drag.x, top: drag.y, transform: 'translate(-50%, -50%)' }}>
           <div className="relative h-14 w-14 rounded-full border-2 border-white shadow-lg overflow-visible bg-slate-700">
             <div className="h-full w-full rounded-full overflow-hidden flex items-center justify-center text-white font-bold">
               {dragPlayer.avatarUrl ? <img src={dragPlayer.avatarUrl} alt="" className="h-full w-full object-cover" /> : <span>{`${dragPlayer.firstName?.[0] ?? ''}${dragPlayer.lastName?.[0] ?? ''}`.toUpperCase() || '?'}</span>}
             </div>
             <span className="absolute -top-1 -right-1 min-w-[20px] rounded-full bg-amber-400 px-1 text-center text-[10px] font-bold leading-5 text-slate-900 shadow">{dragPlayer.jerseyNumber ?? '-'}</span>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );
