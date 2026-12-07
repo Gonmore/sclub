@@ -335,3 +335,8 @@
 - **Backend**: `PUT /matches/:id/callups` rechaza atletas inactivos (`ATHLETE_INACTIVE` 422); `GET /matches/:id/sheet` excluye de `callups` a atletas ahora inactivos.
 - **Archivos**: `frontend/src/features/roster/RosterPage.tsx`, `frontend/src/features/sports-history/MatchSheetModal.tsx`, `backend/src/modules/sports-history/sports-history.routes.ts`.
 - **Verificación**: backend+frontend typecheck/build verdes.
+
+## 2026-12-07 · Plantilla — Power 30% más pequeño
+- El botón Power por jugador pasó de 36 px a **25 px** (`h-[25px] w-[25px]`) y el icono de 20 px a **14 px** (`h-3.5 w-3.5`), manteniendo borde verde/rojo y la grilla de cuadrantes.
+- **Archivos**: `frontend/src/features/roster/RosterPage.tsx`.
+- **Verificación**: frontend typecheck/build verdes.

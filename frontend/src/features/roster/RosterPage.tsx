@@ -202,9 +202,9 @@ export function RosterPage() {
                     aria-label={isActive ? 'Desactivar atleta' : 'Activar atleta'}
                     title={isActive ? 'Desactivar atleta' : 'Activar atleta'}
                     onClick={() => setAthleteStatus.mutate({ athleteId: a.id, status: isActive ? 'inactive' : 'active' })}
-                    className={`flex h-9 w-9 items-center justify-center rounded-full border-2 bg-white hover:opacity-80 disabled:opacity-50 ${isActive ? 'border-success text-success' : 'border-danger text-danger'}`}
+                    className={`flex h-[25px] w-[25px] items-center justify-center rounded-full border-2 bg-white hover:opacity-80 disabled:opacity-50 ${isActive ? 'border-success text-success' : 'border-danger text-danger'}`}
                   >
-                    <Power className="h-5 w-5" />
+                    <Power className="h-3.5 w-3.5" />
                   </button>
                 </div>
               </div>
