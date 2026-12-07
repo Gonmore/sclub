@@ -39,7 +39,12 @@ export function MatchSheetModal({ clubId, matchId, onClose }: { clubId: string; 
 function CallupTab({ clubId, matchId, sheet, onSaved }: any) {
   const max = sheet.discipline?.maxCallups ?? 18;
   const [count, setCount] = useState(String(Math.min(max, 18)));
-  const [dt, setDt] = useState(() => new Date((sheet.match?.scheduledAt ? new Date(sheet.match.scheduledAt).getTime() - 2 * 3600_000 : Date.now())).toISOString().slice(0, 16));
+  const [dt, setDt] = useState(() => {
+    const d = new Date(sheet.match?.scheduledAt ? new Date(sheet.match.scheduledAt).getTime() - 2 * 3600_000 : Date.now());
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}-${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  });
+  const datePickerRef = useRef<HTMLInputElement>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const q = useQuery({ queryKey: ['roster', clubId, sheet.match?.divisionId], queryFn: () => athletesApi.list(clubId, { divisionId: sheet.match?.divisionId }), enabled: !!sheet.match?.divisionId });
   const activePlayers = useMemo(() => (q.data ?? []).filter((a: any) => a.status !== 'inactive'), [q.data]);
@@ -51,12 +56,34 @@ function CallupTab({ clubId, matchId, sheet, onSaved }: any) {
     onSuccess: onSaved,
   });
   const toggle = (id: string) => setSelected((p) => { const n = new Set(p); if (n.has(id)) n.delete(id); else if (n.size < Number(count)) n.add(id); return n; });
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const onPickDate = (iso: string) => {
+    if (!iso) return;
+    const d = new Date(`${iso}T00:00:00`);
+    const time = dt.includes('-') ? dt.split('-').slice(1).join('-') : '00:00';
+    setDt(`${pad(d.getDate())}/${pad(d.getMonth() + 1)}-${time || '00:00'}`);
+  };
+  const pickerValue = (() => {
+    const m = dt.match(/^(\d{1,2})\/(\d{1,2})/);
+    if (!m) return '';
+    const y = new Date().getFullYear();
+    return `${y}-${pad(Number(m[2]))}-${pad(Number(m[1]))}`;
+  })();
   return (
     <div className="space-y-3">
-      <div className="grid grid-cols-3 gap-2">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
         <div className="space-y-1"><Label>Convocar</Label><Input type="number" value={count} onChange={(e) => setCount(e.target.value)} /></div>
-        <div className="space-y-1"><Label>Fecha/hora</Label><Input type="datetime-local" value={dt} onChange={(e) => setDt(e.target.value)} /></div>
-        <div className="space-y-1"><Label>Lugar</Label><Input defaultValue={sheet.match?.venueText ?? ''} /></div>
+        <div className="space-y-1">
+          <Label>Fecha/hora</Label>
+          <div className="relative">
+            <Input placeholder="DD/MM-hh:mm" value={dt} onChange={(e) => setDt(e.target.value)} className="pr-12" />
+            <button type="button" className="absolute right-1 top-1/2 -translate-y-1/2 flex h-10 w-10 items-center justify-center text-muted" onClick={() => datePickerRef.current?.showPicker?.() ?? datePickerRef.current?.click()} aria-label="Elegir fecha">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+            </button>
+            <input ref={datePickerRef} type="date" className="absolute h-0 w-0 opacity-0 pointer-events-none" tabIndex={-1} value={pickerValue} onChange={(e) => onPickDate(e.target.value)} />
+          </div>
+        </div>
+        <div className="space-y-1"><Label>Lugar</Label><Input placeholder="cancha A" defaultValue={sheet.match?.venueText ?? ''} /></div>
       </div>
       <div className="grid grid-cols-3 sm:grid-cols-4 gap-2 max-h-72 overflow-y-auto">
         {activePlayers.map((a: any) => (
