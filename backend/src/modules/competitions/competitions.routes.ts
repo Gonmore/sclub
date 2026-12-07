@@ -169,17 +169,20 @@ export const competitionsRoutes: FastifyPluginAsync = async (app) => {
     const target = body.status === 'completed' ? 'finished' : body.status === 'in_progress' ? 'live' : 'scheduled';
     const rows = await db.select().from(matches).where(and(eq(matches.competitionId, id), eq(matches.clubId, ctx.clubId), eq(matches.matchday, md)));
     const teamIds = new Set(rows.flatMap((m) => [m.homeTeamId, m.awayTeamId]));
-    if (body.status === 'completed') {
+    if (body.status === 'in_progress') {
       const table = await db.select().from(competitionTeams).where(eq(competitionTeams.competitionId, id));
-      const ids = table.map((t) => t.id);
-      const ms = await db.select().from(matches).where(and(eq(matches.competitionId, id), eq(matches.status, 'finished')));
-      const [comp] = await db.select().from(competitions).where(eq(competitions.id, id));
-      const standings = computeStandings(ids, ms.map((m) => ({ homeTeamId: m.homeTeamId, awayTeamId: m.awayTeamId, homeScore: m.homeScore ?? 0, awayScore: m.awayScore ?? 0, status: m.status })), { pointsWin: comp.pointsWin, pointsDraw: comp.pointsDraw, pointsLoss: comp.pointsLoss, tiebreakers: comp.tiebreakers });
-      for (let i = 0; i < standings.length; i++) {
-        const tid = standings[i].teamId;
-        if (teamIds.has(tid)) await db.update(competitionTeams).set({ prevPosition: i + 1 }).where(eq(competitionTeams.id, tid));
+      const missing = table.filter((t) => teamIds.has(t.id) && t.prevPosition == null);
+      if (missing.length) {
+        const ids = table.map((t) => t.id);
+        const ms = await db.select().from(matches).where(and(eq(matches.competitionId, id), eq(matches.status, 'finished')));
+        const [comp] = await db.select().from(competitions).where(eq(competitions.id, id));
+        const standings = computeStandings(ids, ms.map((m) => ({ homeTeamId: m.homeTeamId, awayTeamId: m.awayTeamId, homeScore: m.homeScore ?? 0, awayScore: m.awayScore ?? 0, status: m.status })), { pointsWin: comp.pointsWin, pointsDraw: comp.pointsDraw, pointsLoss: comp.pointsLoss, tiebreakers: comp.tiebreakers });
+        for (let i = 0; i < standings.length; i++) {
+          const tid = standings[i].teamId;
+          if (teamIds.has(tid)) await db.update(competitionTeams).set({ prevPosition: i + 1 }).where(eq(competitionTeams.id, tid));
+        }
       }
-    } else if (body.status === 'in_progress') {
+    } else if (body.status === 'pending') {
       for (const tid of teamIds) await db.update(competitionTeams).set({ prevPosition: null }).where(eq(competitionTeams.id, tid));
     }
     await db.update(matches).set({ status: target, updatedAt: new Date() }).where(and(eq(matches.competitionId, id), eq(matches.clubId, ctx.clubId), eq(matches.matchday, md)));

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { PageHeader } from '@/components/common/PageHeader';
@@ -72,9 +72,6 @@ export function CompetitionsPage() {
   const genFx = useMutation({ mutationFn: (replace: boolean) => competitionsApi.generateFixtures(clubId!, comp!.id, { stageId: detailQ.data!.stages[0].id, startDate: new Date().toISOString().slice(0, 10), replace }), onSuccess: () => { matchesQ.refetch(); standingsQ.refetch(); } });
   const markDay = useMutation({ mutationFn: ({ md, status }: { md: number; status: string }) => competitionsApi.setMatchdayStatus(clubId!, comp!.id, md, status), onSuccess: () => { matchesQ.refetch(); standingsQ.refetch(); } });
 
-  const prevPos = useRef<Record<string, number>>({});
-  useEffect(() => { const m: Record<string, number> = {}; (standingsQ.data ?? []).forEach((r: any, i: number) => { m[r.teamId] = i + 1; }); prevPos.current = m; }, [standingsQ.data]);
-
   const dayInfo = (d: number) => {
     const ms = grouped.get(d) ?? [];
     const date = ms[0]?.scheduledAt?.slice(0, 10) ?? '—';
@@ -146,12 +143,20 @@ export function CompetitionsPage() {
                 <Card><CardContent className="p-4">
                   <h3 className="font-semibold mb-2">Tabla</h3>
                   {(standingsQ.data ?? []).map((r: any, i: number) => {
-                    const pos = i + 1; const old = prevPos.current[r.teamId]; const prize = prizes.find((p) => p.position === pos); const rel = releg && pos >= releg.directTo;
-                    return <div key={r.teamId} className="text-sm flex items-center justify-between gap-2 border-b border-border py-1">
+                    const pos = i + 1;
+                    const old = r.prevPosition;
+                    const totalTeams = standingsQ.data?.length ?? 0;
+                    const resolved = (p: number) => p > 0 ? p : totalTeams + p + 1;
+                    const prize = prizes.find((p) => resolved(p.position) === pos);
+                    const isDirectReleg = releg ? pos >= resolved(releg.directTo) : false;
+                    const isIndirectReleg = releg?.indirectTo != null ? pos >= resolved(releg.indirectTo) && !isDirectReleg : false;
+                    const rel = isDirectReleg || isIndirectReleg;
+                    const rowBg = prize ? 'bg-success/15' : rel ? 'bg-danger/15' : '';
+                    return <div key={r.teamId} className={`text-sm flex items-center justify-between gap-2 border-b border-border px-2 py-1 ${rowBg}`}>
                       <div className="flex items-center gap-1 min-w-0">
                         <span className="truncate">{pos}. {r.name}</span>
-                        {old == null || old === pos ? <Minus className="h-4 w-4 text-muted shrink-0" /> : pos < old ? <ArrowUp className="h-4 w-4 text-success shrink-0" /> : <ArrowDown className="h-4 w-4 text-danger shrink-0" />}
-                        {prize && <Badge className="bg-accent text-slate-900">Premio</Badge>}{rel && <Badge className="bg-danger text-white">Descenso</Badge>}
+                        {old == null || old === pos ? <Minus className="h-4 w-4 text-muted shrink-0" /> : pos < old ? <span className="inline-flex shrink-0 items-center gap-0.5 text-success"><ArrowUp className="h-4 w-4" />{old - pos}</span> : <span className="inline-flex shrink-0 items-center gap-0.5 text-danger"><ArrowDown className="h-4 w-4" />{pos - old}</span>}
+                        {prize && <Badge className="bg-success/20 text-success border border-success/40">{prize.sporting ?? 'Premio'}</Badge>}{isDirectReleg && <Badge className="bg-danger text-white">Descenso</Badge>}{isIndirectReleg && <Badge className="bg-danger/15 text-danger border border-danger/40">Desc. ind.</Badge>}
                       </div>
                       <span className="shrink-0">PJ {r.played} · DG {r.gd} · Pts {r.points}</span>
                     </div>;

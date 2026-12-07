@@ -355,3 +355,9 @@
 - **Payload**: `seasonId` elegido, `opponentIds` desde todas las filas rival, `prizes` con las 4 filas y `relegations` si se completa directo/indirecto.
 - **Archivos**: `frontend/src/features/competitions/CompetitionsPage.tsx`.
 - **Verificación**: frontend typecheck/build verdes.
+
+## 2026-12-07 · Competencias — tabla con fondos por premio/descenso y flechas persistentes
+- **Fondos por puesto**: filas con premio (incl. posiciones negativas resueltas contra total de equipos: -1 último, -2 penúltimo) con `bg-success/15`; descenso directo/indirecto con `bg-danger/15`. Se mantiene badge: premio deportivo/“Descenso”/“Desc. ind.”.
+- **Flechas persistentes**: la tabla usa `prevPosition` persistido en backend en vez del estado en memoria del frontend (que se perdía al recargar). Al pasar una jornada a **En progreso** se guarda la posición previa; al completarla entra en vigencia la nueva tabla comparando contra ese snapshot hasta la próxima jornada en progreso. Flecha verde ↑ con cantidad de puestos ganados / roja ↓ con puestos perdidos.
+- **Archivos**: `frontend/src/features/competitions/CompetitionsPage.tsx`, `backend/src/modules/competitions/competitions.routes.ts`.
+- **Verificación**: backend+frontend typecheck/build verdes.
