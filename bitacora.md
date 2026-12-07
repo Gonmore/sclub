@@ -327,3 +327,11 @@
 - **Modal de registro**: al tocar "Link de registro" se abre un modal con el link del club y acciones **Copiar al portapapeles** y **Compartir** (Web Share API en móvil; fallback a copiar si no está disponible).
 - **Archivos**: `frontend/src/features/roster/RosterPage.tsx`.
 - **Verificación**: frontend typecheck/build verdes.
+
+## 2026-12-07 · Plantilla/Competencias — cuadrantes por jugador y solo activos en planilla
+- **Plantilla (cuadrantes)**: a la derecha de cada jugador se usa una grilla invisible 2×2: arriba-izquierda dorsal, arriba-derecha editar, abajo-izquierda vacío, abajo-derecha Power compacto (36 px, borde verde activo / rojo inactivo). Reduce el ancho consumido por correo/acciones en móvil.
+- **Mostrar inactivos**: checkbox marcado por defecto; al desmarcar se ocultan los atletas `inactive`.
+- **Competencias (Convocar/Alineación/Planilla)**: solo se muestran atletas activos. En Convocar se filtra el roster; en Alineación/Planilla se filtran las callups activas (y al guardar alineación solo se envían activas).
+- **Backend**: `PUT /matches/:id/callups` rechaza atletas inactivos (`ATHLETE_INACTIVE` 422); `GET /matches/:id/sheet` excluye de `callups` a atletas ahora inactivos.
+- **Archivos**: `frontend/src/features/roster/RosterPage.tsx`, `frontend/src/features/sports-history/MatchSheetModal.tsx`, `backend/src/modules/sports-history/sports-history.routes.ts`.
+- **Verificación**: backend+frontend typecheck/build verdes.

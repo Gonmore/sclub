@@ -42,10 +42,11 @@ function CallupTab({ clubId, matchId, sheet, onSaved }: any) {
   const [dt, setDt] = useState(() => new Date((sheet.match?.scheduledAt ? new Date(sheet.match.scheduledAt).getTime() - 2 * 3600_000 : Date.now())).toISOString().slice(0, 16));
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const q = useQuery({ queryKey: ['roster', clubId, sheet.match?.divisionId], queryFn: () => athletesApi.list(clubId, { divisionId: sheet.match?.divisionId }), enabled: !!sheet.match?.divisionId });
+  const activePlayers = useMemo(() => (q.data ?? []).filter((a: any) => a.status !== 'inactive'), [q.data]);
   const save = useMutation({
     mutationFn: async () => {
       await historyApi.putCallups(clubId, matchId, [...selected].map((id) => ({ athleteId: id })));
-      downloadCallupImage(sheet, q.data ?? [], selected);
+      downloadCallupImage(sheet, activePlayers, selected);
     },
     onSuccess: onSaved,
   });
@@ -58,7 +59,7 @@ function CallupTab({ clubId, matchId, sheet, onSaved }: any) {
         <div className="space-y-1"><Label>Lugar</Label><Input defaultValue={sheet.match?.venueText ?? ''} /></div>
       </div>
       <div className="grid grid-cols-3 sm:grid-cols-4 gap-2 max-h-72 overflow-y-auto">
-        {(q.data ?? []).map((a: any) => (
+        {activePlayers.map((a: any) => (
           <button key={a.id} onClick={() => toggle(a.id)} className={`rounded-sm border p-2 flex flex-col items-center gap-1 ${selected.has(a.id) ? 'border-primary bg-primary/10' : 'border-border'}`}>
             <AvatarName firstName={a.firstName} lastName={a.lastName} avatarUrl={a.avatarUrl} size={36} />
             <span className="text-xs font-medium">#{a.rosterEntry?.jerseyNumber ?? '-'}</span>
@@ -76,9 +77,10 @@ function CallupTab({ clubId, matchId, sheet, onSaved }: any) {
 
 function LineupTab({ clubId, matchId, sheet, onSaved }: any) {
   const [formation, setFormation] = useState(sheet.discipline?.formations?.[0]?.name ?? '');
-  const [starters, setStarters] = useState<Set<string>>(new Set(sheet.callups?.filter((c: any) => c.isStarter).map((c: any) => c.athleteId) ?? []));
+  const activeCallups = useMemo(() => (sheet.callups ?? []).filter((c: any) => c.athleteStatus !== 'inactive'), [sheet.callups]);
+  const [starters, setStarters] = useState<Set<string>>(new Set(activeCallups.filter((c: any) => c.isStarter).map((c: any) => c.athleteId)));
   const save = useMutation({
-    mutationFn: () => historyApi.putCallups(clubId, matchId, (sheet.callups ?? []).map((c: any, i: number) => ({ athleteId: c.athleteId, isStarter: starters.has(c.athleteId), slotIndex: starters.has(c.athleteId) ? i : undefined }))),
+    mutationFn: () => historyApi.putCallups(clubId, matchId, activeCallups.map((c: any, i: number) => ({ athleteId: c.athleteId, isStarter: starters.has(c.athleteId), slotIndex: starters.has(c.athleteId) ? i : undefined }))),
     onSuccess: onSaved,
   });
   const toggle = (id: string) => setStarters((p) => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n; });
@@ -90,13 +92,13 @@ function LineupTab({ clubId, matchId, sheet, onSaved }: any) {
         </select>
       </div>
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-        {(sheet.callups ?? []).map((c: any) => (
+        {activeCallups.map((c: any) => (
           <button key={c.id} onClick={() => toggle(c.athleteId)} className={`rounded-sm border p-2 text-left text-sm ${starters.has(c.athleteId) ? 'border-primary bg-primary/10' : 'border-border'}`}>
             #{c.jerseyNumber ?? '-'} {c.athleteId.slice(0, 8)} {starters.has(c.athleteId) ? '★' : ''}
           </button>
         ))}
       </div>
-      {sheet.callups?.length === 0 && <div className="text-sm text-muted">Convoca jugadores primero.</div>}
+      {activeCallups.length === 0 && <div className="text-sm text-muted">Convoca jugadores activos primero.</div>}
       <div className="flex justify-end"><Button size="sm" disabled={save.isPending} onClick={() => save.mutate()}>Guardar alineación</Button></div>
     </div>
   );
@@ -109,7 +111,7 @@ function PlanillaTab({ clubId, matchId, sheet, onSaved }: any) {
   useEffect(() => { if (running) ref.current = setInterval(() => setSec((s) => s + 1), 1000); return () => clearInterval(ref.current); }, [running]);
   const minute = Math.floor(sec / 60);
   const ev = sheet.discipline?.eventTypes ?? [];
-  const callups = sheet.callups ?? [];
+  const callups = useMemo(() => (sheet.callups ?? []).filter((c: any) => c.athleteStatus !== 'inactive'), [sheet.callups]);
   const add = useMutation({
     mutationFn: (e: any) => historyApi.addEvent(clubId, matchId, { id: crypto.randomUUID(), eventTypeId: e.eventTypeId, period: e.period ?? '1H', minute: e.minute ?? minute, teamSide: e.teamSide ?? 'own', athleteId: e.athleteId, relatedAthleteId: e.relatedAthleteId }),
     onSuccess: onSaved,

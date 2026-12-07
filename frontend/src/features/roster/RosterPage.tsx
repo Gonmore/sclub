@@ -56,7 +56,7 @@ export function RosterPage() {
   const [wizardOpen, setWizardOpen] = useState(false);
   const [registerOpen, setRegisterOpen] = useState(false);
   const [search, setSearch] = useState('');
-  const [showInactive, setShowInactive] = useState(false);
+  const [showInactive, setShowInactive] = useState(true);
   const [eligibleDiv, setEligibleDiv] = useState('');
   const [targetDiv, setTargetDiv] = useState('');
   const [wizardKind, setWizardKind] = useState('senior');
@@ -181,25 +181,32 @@ export function RosterPage() {
                   </div>
                 </div>
               </div>
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  disabled={setAthleteStatus.isPending}
-                  aria-label={isActive ? 'Desactivar atleta' : 'Activar atleta'}
-                  title={isActive ? 'Desactivar atleta' : 'Activar atleta'}
-                  onClick={() => setAthleteStatus.mutate({ athleteId: a.id, status: isActive ? 'inactive' : 'active' })}
-                  className={`flex h-10 w-10 items-center justify-center rounded-full border-2 bg-white hover:opacity-80 disabled:opacity-50 ${isActive ? 'border-success text-success' : 'border-danger text-danger'}`}
-                >
-                  <Power className="h-5 w-5" />
-                </button>
-                {a.rosterEntry?.id ? (
-                  <button aria-label="Cambiar dorsal" className="text-primary hover:opacity-80" onClick={() => { setJerseyRid(a.rosterEntry.id); setJerseyAthleteId(a.id); setJerseyValue(a.rosterEntry.jerseyNumber?.toString() ?? ''); setJerseyOpen(true); setError(null); }}>
+              <div className="grid shrink-0 grid-cols-2 gap-x-1 gap-y-1" aria-label="Acciones del jugador">
+                <div className="flex h-9 items-center justify-start">
+                  {a.rosterEntry?.id ? (
+                    <button aria-label="Cambiar dorsal" className="text-primary hover:opacity-80" onClick={() => { setJerseyRid(a.rosterEntry.id); setJerseyAthleteId(a.id); setJerseyValue(a.rosterEntry.jerseyNumber?.toString() ?? ''); setJerseyOpen(true); setError(null); }}>
+                      <Badge>#{a.rosterEntry?.jerseyNumber ?? '-'}</Badge>
+                    </button>
+                  ) : (
                     <Badge>#{a.rosterEntry?.jerseyNumber ?? '-'}</Badge>
+                  )}
+                </div>
+                <div className="flex h-9 items-center justify-end">
+                  <button className="flex h-9 w-9 items-center justify-center text-primary hover:opacity-80" aria-label="Editar" onClick={() => startEdit(a)}><Pencil className="h-5 w-5" /></button>
+                </div>
+                <div className="h-9" aria-hidden="true" />
+                <div className="flex h-9 items-center justify-end">
+                  <button
+                    type="button"
+                    disabled={setAthleteStatus.isPending}
+                    aria-label={isActive ? 'Desactivar atleta' : 'Activar atleta'}
+                    title={isActive ? 'Desactivar atleta' : 'Activar atleta'}
+                    onClick={() => setAthleteStatus.mutate({ athleteId: a.id, status: isActive ? 'inactive' : 'active' })}
+                    className={`flex h-9 w-9 items-center justify-center rounded-full border-2 bg-white hover:opacity-80 disabled:opacity-50 ${isActive ? 'border-success text-success' : 'border-danger text-danger'}`}
+                  >
+                    <Power className="h-5 w-5" />
                   </button>
-                ) : (
-                  <Badge>#{a.rosterEntry?.jerseyNumber ?? '-'}</Badge>
-                )}
-                <button className="text-primary hover:opacity-80" aria-label="Editar" onClick={() => startEdit(a)}><Pencil className="h-5 w-5" /></button>
+                </div>
               </div>
               </CardContent></Card>
               );

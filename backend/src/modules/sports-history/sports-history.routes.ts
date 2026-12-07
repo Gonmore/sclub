@@ -1,6 +1,6 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
-import { and, eq, isNull, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { db } from '../../db/client.js';
 import { matches, matchCallups, matchEvents, athleteMatchStats, seasonSnapshots, seasons, athletes, rosterEntries, disciplineEventTypes, disciplinePositions, disciplineFormations, disciplines, clubs } from '../../db/schema/index.js';
 import { authenticate } from '../../plugins/auth.js';
@@ -26,7 +26,11 @@ export const sportsHistoryRoutes: FastifyPluginAsync = async (app) => {
     const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
     const [m] = await db.select().from(matches).where(and(eq(matches.id, id), eq(matches.clubId, ctx.clubId)));
     if (!m) throw new AppError('NOT_FOUND', 404, 'Match not found');
-    const callups = await db.select().from(matchCallups).where(eq(matchCallups.matchId, id));
+    const rawCallups = await db.select().from(matchCallups).where(eq(matchCallups.matchId, id));
+    const athleteIds = [...new Set(rawCallups.map((c) => c.athleteId))];
+    const athleteRows = athleteIds.length ? await db.select({ id: athletes.id, status: athletes.status }).from(athletes).where(and(inArray(athletes.id, athleteIds), eq(athletes.tenantId, ctx.tenantId))) : [];
+    const inactiveIds = new Set(athleteRows.filter((r) => r.status === 'inactive').map((r) => r.id));
+    const callups = rawCallups.filter((c) => !inactiveIds.has(c.athleteId));
     const events = await db.select().from(matchEvents).where(and(eq(matchEvents.matchId, id), isNull(matchEvents.deletedAt)));
     const stats = await db.select().from(athleteMatchStats).where(eq(athleteMatchStats.matchId, id));
 const [club] = await db.select().from(clubs).where(eq(clubs.id, m.clubId));
@@ -49,6 +53,12 @@ const [club] = await db.select().from(clubs).where(eq(clubs.id, m.clubId));
     if (body.athletes.length > (disc?.maxCallups ?? 99)) throw new AppError('MAX_CALLUPS_EXCEEDED', 422, 'Max callups exceeded');
     const ids = body.athletes.map((a) => a.athleteId);
     if (new Set(ids).size !== ids.length) throw new AppError('VALIDATION_ERROR', 422, 'Duplicate athletes');
+    if (ids.length) {
+      const rows = await db.select({ id: athletes.id, status: athletes.status }).from(athletes).where(and(inArray(athletes.id, ids), eq(athletes.tenantId, ctx.tenantId)));
+      if (rows.length !== ids.length) throw new AppError('ATHLETE_NOT_FOUND', 422, 'Athlete not found');
+      const inactive = rows.filter((r) => r.status === 'inactive');
+      if (inactive.length) throw new AppError('ATHLETE_INACTIVE', 422, 'Cannot call up inactive athletes', { athleteIds: inactive.map((r) => r.id) });
+    }
     return db.transaction(async (tx) => {
       await tx.delete(matchCallups).where(eq(matchCallups.matchId, id));
       const rows = body.athletes.length ? await tx.insert(matchCallups).values(body.athletes.map((a) => ({ tenantId: ctx.tenantId, matchId: id, athleteId: a.athleteId, jerseyNumber: a.jerseyNumber ?? null, positionId: a.positionId ?? null, isGuest: a.isGuest ?? false }))).returning() : [];
