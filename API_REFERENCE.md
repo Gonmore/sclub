@@ -56,15 +56,15 @@
 ### Fase 3 — Plantillas y Competencias · Estado: Implementado (Fase 3 cerrada 2026-11-30; 32 tests)
 - `GET/POST /clubs/:clubId/athletes`, `GET/PATCH /clubs/:clubId/athletes/:id`, `GET /athletes/lookup`, `POST /athletes/:id/roster` (valida división del club, año de nacimiento y rama/sexo; `allowOutOfCategory`), `PATCH /roster-entries/:rid`, `GET/POST /athletes/:id/guardians`
 - `GET/POST/PATCH /clubs/:clubId/seasons[/:id]`, `POST /seasons/:id/activate|close`
-- `GET/POST /clubs/:clubId/opponents`
+- `GET/POST/PATCH/DELETE /clubs/:clubId/opponents[/:id]` (`logoFileId` soportado)
 - `GET/POST/PATCH /clubs/:clubId/competitions[/:id]`, `POST /competitions/:id/fixtures/generate` (`replace`), `POST /competitions/:id/rivals[/copy|:teamId/relegate|promote]`, `POST /competitions/:id/matchdays/:md/status` (completed/in_progress/pending)
-- `GET /clubs/:clubId/competitions/:id` (detalle con stages/teams, config premios/descensos, `prev_position`)
+- `GET /clubs/:clubId/competitions/:id` (detalle con stages/teams, config premios/descensos, `prev_position`, logo de rival)
 - `GET /clubs/:clubId/matches`, `POST /competitions/:id/matches`, `PATCH /matches/:mid`, `POST /matches/:mid/result|status`
 - `GET /competitions/:id/standings`, `GET /competitions/:id/bracket`
 ### Fase 4 — Inventario y Reportes Base · Estado: Implementado (Fase 4 cerrada 2026-11-30; 38 tests)
 - `GET/POST /clubs/:clubId/inventory/categories`
 - `GET/POST/PATCH /clubs/:clubId/inventory/items[/:id]`
-- `POST /inventory/items/:id/lots|write-offs|loans|permanent-deliveries|adjustments`, `POST /inventory/loans/:lid/returns`, `POST /inventory/bulk-deliveries`
+- `POST /inventory/items/:id/lots|write-offs|loans|permanent-deliveries|adjustments|maintenance`, `POST /inventory/loans/:lid/returns`, `POST /inventory/bulk-deliveries`
 - `GET /inventory/movements`, `GET /inventory/loans?status=open|overdue|returned`
 - `GET /clubs/:clubId/reports/tabs`, `GET /reports/base/:tab?format=csv`
 ### Fase 5 — Asistencia (gestión + pública) · Estado: Implementado (Fase 5 cerrada 2026-11-30; 44 tests; QR estático + ubicación)

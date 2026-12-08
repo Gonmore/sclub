@@ -378,3 +378,10 @@
 - **Corrección visibilidad**: 12% seguía casi imperceptible sobre blanco; se reemplaza por tintes sólidos claros y evidentes `bg-green-100` (premio) / `bg-red-100` (descenso) y leyenda con `bg-green-300`/`bg-red-300`.
 - **Archivos**: `frontend/src/features/competitions/CompetitionsPage.tsx`.
 - **Verificación**: frontend typecheck/build verdes.
+
+## 2026-12-08 · Inventario mantenimiento + logo rival + ajuste planilla
+- **Inventario (mantenimiento)**: nueva acción Mantenimiento en el modal de acciones (rontend/src/features/inventory/InventoryPage.tsx, rontend/src/api/endpoints/inventory.ts) con cantidad, fecha de retorno y nota; retorno máximo 5 días y existencias descontadas de disponibilidad durante el mantenimiento. Backend POST /clubs/:clubId/inventory/items/:id/maintenance (ackend/src/modules/inventory/inventory.routes.ts), schema/enum maintenance_out|maintenance_return + tabla inventory_maintenances (ackend/src/db/schema/inventory.ts, enums.ts), migración  017_inventory_maintenance.sql.
+- **Competencias (rival)**: modal editar rival permite subir logo (S3 opponent_logo) y guardarlo en logoFileId; detalle de competencia expone logo del rival y la grilla lo muestra (rontend/src/features/competitions/CompetitionsPage.tsx, ackend/src/modules/competitions/competitions.routes.ts).
+- **Planilla (ajuste menor)**: ícono de asistencia cambiado a zapatilla SVG lineal (rontend/src/features/sports-history/MatchSheetModal.tsx).
+- **Docs**: API_REFERENCE/ARCHITECTURE/PLAN actualizados (endpoint mantenimiento, oponentes logo, enum/migración 0017).
+- **Verificación**: cambios locales sin suite completa en esta sesión (build/typecheck previos puntuales durante implementación).

@@ -27,7 +27,7 @@ async function teamNames(clubId: string, competitionId: string): Promise<Map<str
 }
 
 const seasonSchema = z.object({ name: z.string().min(1).max(60), startsOn: z.string(), endsOn: z.string() });
-const opponentSchema = z.object({ name: z.string().min(1).max(120), shortName: z.string().max(30).optional(), city: z.string().max(80).optional(), logoFileId: z.string().uuid().optional() });
+const opponentSchema = z.object({ name: z.string().min(1).max(120), shortName: z.string().max(30).optional(), city: z.string().max(80).optional(), logoFileId: z.string().uuid().nullable().optional() });
 const competitionSchema = z.object({
   seasonId: z.string().uuid(), divisionId: z.string().uuid(), name: z.string().min(1).max(120),
   organizer: z.string().max(120).optional(), format: z.enum(['league', 'knockout', 'league_knockout', 'groups_knockout', 'friendly']),
@@ -135,7 +135,13 @@ export const competitionsRoutes: FastifyPluginAsync = async (app) => {
     const stages = await db.select().from(competitionStages).where(eq(competitionStages.competitionId, id));
     const teams = await db.select().from(competitionTeams).where(eq(competitionTeams.competitionId, id));
     const names = await teamNames(ctx.clubId, id);
-    return { competition, stages, teams: teams.map((t) => ({ ...t, name: names.get(t.id) ?? t.id })) };
+    const oppIds = teams.map((t) => t.opponentId).filter(Boolean) as string[];
+    const oppRows = oppIds.length ? await db.select().from(opponents).where(inArray(opponents.id, oppIds as any)) : [];
+    const oppMap = new Map(oppRows.map((o) => [o.id, o]));
+    return { competition, stages, teams: teams.map((t) => {
+      const o = t.opponentId ? oppMap.get(t.opponentId) : null;
+      return { ...t, name: names.get(t.id) ?? t.id, logoFileId: o?.logoFileId ?? null, opponentLogoFileId: o?.logoFileId ?? null, shortName: o?.shortName ?? null };
+    }) };
   });
 
   app.post('/:clubId/competitions/:id/rivals', { preHandler: [authenticate, clubContext, requirePermission('competition.write')] }, async (req, reply) => {

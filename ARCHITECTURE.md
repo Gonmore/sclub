@@ -41,7 +41,7 @@ Implementado F5–F7. `JOBS_ENABLED`. generateSessions, autoClose, generateFeeCh
 
 ## 8. Migraciones y despliegue
 - Drizzle Kit SQL versionado en `backend/drizzle/migrations`.
-- `0000_extensions` (citext, pgcrypto, btree_gist), `0001_core` (F1), `0002`–`0012` (clubes, plantillas, competencias, inventario, asistencia, finanzas, históricos, config competencias, prev_position).
+- `0000_extensions` (citext, pgcrypto, btree_gist), `0001_core` (F1), `0002`–`0017` (clubes, plantillas, competencias, inventario, asistencia, finanzas, históricos, config competencias, prev_position, match clock, athlete register, división fee, payment check, mantenimiento de inventario).
 - `db/migrate.ts` usa advisory lock `sclub:migrations`.
 - `deploy.sh` lee `deploy.env`, build/push, pull remoto, corre `backend-migrate` antes de `up -d`, seed opcional por `RUN_SEED_ON_DEPLOY`.
 - Compose prod usa red externa `red-interna` y profile `tools`.

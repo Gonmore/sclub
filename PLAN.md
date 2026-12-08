@@ -331,7 +331,7 @@ export const snapshotSubjectEnum = pgEnum('snapshot_subject', ['athlete', 'staff
 export const inventoryKindEnum = pgEnum('inventory_kind', ['asset', 'training_material', 'apparel']);
 export const apparelVariantEnum = pgEnum('apparel_variant', ['home', 'away', 'training', 'casual', 'other']);
 export const inventoryMovementTypeEnum = pgEnum('inventory_movement_type', ['initial', 'lot_in', 'write_off',
-  'loan_out', 'loan_return', 'loan_lost', 'permanent_out', 'adjustment_in', 'adjustment_out']);
+  'loan_out', 'loan_return', 'loan_lost', 'permanent_out', 'adjustment_in', 'adjustment_out', 'maintenance_out', 'maintenance_return']);
 export const recipientTypeEnum = pgEnum('recipient_type', ['staff', 'athlete', 'other']);
 export const loanStatusEnum = pgEnum('loan_status', ['open', 'partially_returned', 'returned', 'closed_with_loss']);
 export const attendanceEventTypeEnum = pgEnum('attendance_event_type', ['training', 'match', 'gym', 'other']);

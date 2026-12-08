@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { PageHeader } from '@/components/common/PageHeader';
@@ -12,6 +12,7 @@ import { Dialog, DialogContent, DialogHeader } from '@/components/ui/dialog';
 import { ChevronDown, ChevronRight, Pencil, ArrowUp, ArrowDown, Minus, FileText, Check } from 'lucide-react';
 import { competitionsApi } from '@/api/endpoints/competitions';
 import { historyApi } from '@/api/endpoints/history';
+import { uploadFile, filesApi } from '@/api/endpoints/files';
 import { MatchSheetModal } from '@/features/sports-history/MatchSheetModal';
 import { useCtxStore } from '@/stores/context.store';
 
@@ -306,9 +307,14 @@ function RivalsGrid({ teams, onEdit, onChanged }: any) {
   return (
     <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
       {others.map((t: any) => (
-        <div key={t.id} className="rounded-sm border border-border p-2 flex items-center justify-between gap-1">
-          <span className="text-sm truncate">{t.name}</span>
-          <button className="text-primary" aria-label="Editar" onClick={() => onEdit(t)}><Pencil className="h-4 w-4" /></button>
+        <div key={t.id} className="rounded-sm border border-border p-2 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="h-8 w-8 rounded-sm border border-border bg-slate-50 overflow-hidden flex items-center justify-center shrink-0">
+              <RivalLogo logoFileId={t.logoFileId} name={t.name} />
+            </div>
+            <span className="text-sm truncate">{t.name}</span>
+          </div>
+          <button className="text-primary shrink-0" aria-label="Editar" onClick={() => onEdit(t)}><Pencil className="h-4 w-4" /></button>
         </div>
       ))}
       {others.length === 0 && <div className="text-xs text-muted col-span-2">Sin rivales.</div>}
@@ -328,18 +334,60 @@ function AddRival({ clubId, onChanged }: any) {
   );
 }
 
+
+function RivalLogo({ logoFileId, name }: { logoFileId?: string | null; name: string }) {
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    let alive = true;
+    if (!logoFileId) { setUrl(null); return; }
+    filesApi.url(logoFileId).then((r) => { if (alive) setUrl(r.url); }).catch(() => {});
+    return () => { alive = false; };
+  }, [logoFileId]);
+  if (url) return <img src={url} alt={name} className="h-full w-full object-contain" />;
+  return <span className="text-[10px] text-muted">{(name || '?').slice(0, 2).toUpperCase()}</span>;
+}
 function RivalForm({ clubId, team, onSaved }: any) {
   const [name, setName] = useState(team.name);
   const [active, setActive] = useState(team.isActive);
-  const save = useMutation({ mutationFn: () => competitionsApi.updateOpponent(clubId, team.opponentId, { name, isActive: active }), onSuccess: onSaved });
+  const [logoFileId, setLogoFileId] = useState<string | null>(team.logoFileId ?? team.opponentLogoFileId ?? null);
+  const [logoUrl, setLogoUrl] = useState<string | null>(team.logoUrl ?? team.opponentLogoUrl ?? null);
+  const [uploading, setUploading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    if (!logoFileId || logoUrl) return;
+    filesApi.url(logoFileId).then((r) => setLogoUrl(r.url)).catch(() => {});
+  }, [logoFileId, logoUrl]);
+  const save = useMutation({ mutationFn: () => competitionsApi.updateOpponent(clubId, team.opponentId, { name, isActive: active, logoFileId }), onSuccess: onSaved, onError: (e: any) => setError(e?.data?.error?.message ?? 'Error') });
   const relegate = useMutation({ mutationFn: () => competitionsApi.relegate(clubId, team.competitionId, team.id), onSuccess: onSaved });
+  async function onLogo(e: any) {
+    const f = e.target.files?.[0]; if (!f) return;
+    setUploading(true); setError(null);
+    try {
+      const id = await uploadFile(f, { purpose: 'opponent_logo', clubId });
+      setLogoFileId(id);
+      const u = await filesApi.url(id); setLogoUrl(u.url);
+    } catch (err: any) { setError(err?.data?.error?.message ?? err?.message ?? 'Error subiendo logo'); }
+    finally { setUploading(false); e.target.value = ''; }
+  }
   return (
     <div className="space-y-3">
       <div className="space-y-1"><Label>Nombre</Label><Input value={name} onChange={(e) => setName(e.target.value)} /></div>
+      <div className="space-y-1">
+        <Label>Logo</Label>
+        <div className="flex items-center gap-3">
+          <div className="h-14 w-14 rounded-sm border border-border bg-slate-50 overflow-hidden flex items-center justify-center text-xs text-muted">
+            {logoUrl ? <img src={logoUrl} alt="" className="h-full w-full object-contain" /> : <span>Sin logo</span>}
+          </div>
+          <label className="inline-flex cursor-pointer items-center rounded-sm border border-border px-3 py-2 text-sm hover:bg-slate-50">
+            {uploading ? 'Subiendo...' : 'Subir logo'}
+            <input type="file" accept="image/*" className="sr-only" onChange={onLogo} disabled={uploading} />
+          </label>
+        </div>
+      </div>
       <div className="flex items-center gap-2"><Label>Activo</Label><input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} /></div>
-      {save.error && <div className="text-sm text-danger">{(save.error as any)?.data?.error?.message}</div>}
+      {(error || save.error) && <div className="text-sm text-danger">{error ?? (save.error as any)?.data?.error?.message}</div>}
       <div className="flex flex-col sm:flex-row gap-2">
-        <Button className="flex-1" disabled={save.isPending} onClick={() => save.mutate()}>Guardar</Button>
+        <Button className="flex-1" disabled={save.isPending || uploading} onClick={() => save.mutate()}>Guardar</Button>
         {team.status !== 'relegated' && <Button variant="danger" disabled={relegate.isPending} onClick={() => relegate.mutate()}>Relegar</Button>}
       </div>
     </div>

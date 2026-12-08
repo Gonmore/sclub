@@ -2,7 +2,7 @@ import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
 import { and, desc, eq, gte, inArray, isNull, lt, sql } from 'drizzle-orm';
 import { db } from '../../db/client.js';
-import { inventoryCategories, inventoryItems, inventoryLots, inventoryLoans, inventoryMovements, divisions, tenants, staffMembers, athletes } from '../../db/schema/index.js';
+import { inventoryCategories, inventoryItems, inventoryLots, inventoryLoans, inventoryMaintenances, inventoryMovements, divisions, tenants, staffMembers, athletes } from '../../db/schema/index.js';
 import { authenticate } from '../../plugins/auth.js';
 import { clubContext, requirePermission } from '../../plugins/tenant-context.js';
 import { AppError } from '../../lib/errors.js';
@@ -177,6 +177,27 @@ export const inventoryRoutes: FastifyPluginAsync = async (app) => {
       await tx.insert(inventoryMovements).values({ tenantId: ctx.tenantId, clubId: ctx.clubId, itemId: id, type: body.direction === 'in' ? 'adjustment_in' : 'adjustment_out', quantity: body.quantity, reason: body.reason, createdBy: req.authUser!.id });
     });
     return reply.status(201).send({ ok: true });
+  });
+
+  // Maintenance (temporarily unavailable, max 5 days)
+  app.post('/:clubId/inventory/items/:id/maintenance', { preHandler: [authenticate, clubContext, requirePermission('inventory.write')] }, async (req, reply) => {
+    const ctx = req.ctx!;
+    const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
+    const body = z.object({ quantity: z.number().int().positive(), returnOn: z.string().date(), note: z.string().max(255).optional() }).parse(req.body);
+    const startedOn = new Date().toISOString().slice(0, 10);
+    const start = new Date(startedOn + 'T00:00:00Z').getTime();
+    const ret = new Date(body.returnOn + 'T00:00:00Z').getTime();
+    const diffDays = Math.round((ret - start) / 86400000);
+    if (diffDays < 0 || diffDays > 5) throw new AppError('VALIDATION_ERROR', 422, 'La fecha de retorno debe ser dentro de los próximos 5 días');
+    const result = await db.transaction(async (tx) => {
+      const item = await lockItem(tx, ctx.clubId, id);
+      if (body.quantity > item.qtyAvailable) throw new AppError('INSUFFICIENT_STOCK', 409, 'Insufficient stock');
+      await tx.update(inventoryItems).set({ qtyAvailable: item.qtyAvailable - body.quantity, updatedAt: new Date() }).where(eq(inventoryItems.id, id));
+      const [maint] = await tx.insert(inventoryMaintenances).values({ tenantId: ctx.tenantId, clubId: ctx.clubId, itemId: id, quantity: body.quantity, note: body.note ?? null, startedOn, returnOn: body.returnOn, createdBy: req.authUser!.id }).returning();
+      const [m] = await tx.insert(inventoryMovements).values({ tenantId: ctx.tenantId, clubId: ctx.clubId, itemId: id, type: 'maintenance_out', quantity: body.quantity, maintenanceId: maint.id, reason: body.note ?? null, createdBy: req.authUser!.id }).returning();
+      return { maintenance: maint, movement: m };
+    });
+    return reply.status(201).send(result);
   });
 
   // Bulk delivery (all or nothing)

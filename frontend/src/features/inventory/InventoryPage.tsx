@@ -8,7 +8,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogHeader } from '@/components/ui/dialog';
-import { PackagePlus, Trash2, RefreshCw, Gift, SlidersHorizontal } from 'lucide-react';
+import { PackagePlus, Trash2, RefreshCw, Gift, SlidersHorizontal, Wrench } from 'lucide-react';
 import { inventoryApi } from '@/api/endpoints/inventory';
 import { staffApi } from '@/api/endpoints/staff';
 import { athletesApi } from '@/api/endpoints/athletes';
@@ -147,6 +147,9 @@ function ActionPanel({ clubId, itemId, action, categories, onDone }: { clubId: s
   const [dueOn, setDueOn] = useState(today());
   const [direction, setDirection] = useState('in');
   const [categoryId, setCategoryId] = useState('');
+  const [returnOn, setReturnOn] = useState('');
+  const maxReturn = (() => { const d = new Date(); d.setDate(d.getDate() + 5); return d.toISOString().slice(0, 10); })();
+  const minReturn = today();
   const mut = useMutation({
     mutationFn: async () => {
       const q = Number(quantity);
@@ -154,6 +157,7 @@ function ActionPanel({ clubId, itemId, action, categories, onDone }: { clubId: s
       if (action === 'writeoff') return inventoryApi.writeOff(clubId, itemId, { quantity: q, reason });
       if (action === 'loan') return inventoryApi.loan(clubId, itemId, { quantity: q, recipient: { type: recipientType, id: recipient.id, name: recipient.name }, dueOn: dueOn || undefined });
       if (action === 'permanent') return inventoryApi.permanent(clubId, itemId, { quantity: q, recipient: { type: recipientType, id: recipient.id, name: recipient.name }, reason: reason || undefined });
+      if (action === 'maintenance') return inventoryApi.maintenance(clubId, itemId, { quantity: q, returnOn, note: reason || undefined });
       if (categoryId) {
         const cat = categories.find((c) => c.id === categoryId);
         await inventoryApi.updateItem(clubId, itemId, { categoryId, kind: cat?.kind });
@@ -167,12 +171,13 @@ function ActionPanel({ clubId, itemId, action, categories, onDone }: { clubId: s
     <div className="space-y-2">
       <div className="text-sm font-medium capitalize">{ACTIONS.find((a) => a.key === action)?.label}</div>
       <div className="flex gap-2 items-end flex-wrap">
-        <div className="space-y-1"><Label>Cantidad</Label><Input className="h-9 w-24" type="number" value={quantity} onChange={(e) => setQuantity(e.target.value)} /></div>
+        <div className="space-y-1"><Label>Cantidad</Label><Input className="h-9 w-24" type="number" min={1} value={quantity} onChange={(e) => setQuantity(e.target.value)} /></div>
         {action === 'lot' && <div className="space-y-1"><Label>Precio unitario</Label><Input className="h-9 w-32" type="number" value={unitCost} onChange={(e) => setUnitCost(e.target.value)} placeholder="0.00" /></div>}
         {action === 'adjust' && <div className="space-y-1"><Label>Dirección</Label>
           <select className="h-9 rounded-sm border border-border bg-white px-2" value={direction} onChange={(e) => setDirection(e.target.value)}><option value="in">Entrada</option><option value="out">Salida</option></select></div>}
         {needsRecipient && <div className="space-y-1"><Label>Destinatario</Label>
           <select className="h-9 rounded-sm border border-border bg-white px-2" value={recipientType} onChange={(e) => { setRecipientType(e.target.value); setRecipient({}); }}><option value="other">Otro</option><option value="athlete">Atleta</option><option value="staff">Staff</option></select></div>}
+        {action === 'maintenance' && <div className="space-y-1"><Label>Fecha de retorno</Label><Input className="h-9" type="date" value={returnOn} min={minReturn} max={maxReturn} onChange={(e) => setReturnOn(e.target.value)} /></div>}
       </div>
       {action === 'adjust' && categories.length > 0 && (
         <div className="space-y-1"><Label>Categoría del ítem</Label>
@@ -187,9 +192,10 @@ function ActionPanel({ clubId, itemId, action, categories, onDone }: { clubId: s
       )}
       {needsRecipient && recipientType === 'other' && <div className="space-y-1"><Label>Nombre destinatario</Label><Input className="h-9" value={recipient.name ?? ''} onChange={(e) => setRecipient({ name: e.target.value })} /></div>}
       {action === 'loan' && <div className="space-y-1"><Label>Vence</Label><Input className="h-9" type="date" value={dueOn} onChange={(e) => setDueOn(e.target.value)} /></div>}
-      {(action === 'writeoff' || action === 'permanent' || action === 'adjust') && <div className="space-y-1"><Label>Motivo</Label><Input className="h-9" value={reason} onChange={(e) => setReason(e.target.value)} /></div>}
+      {(action === 'writeoff' || action === 'permanent' || action === 'adjust' || action === 'maintenance') && <div className="space-y-1"><Label>{action === 'maintenance' ? 'Nota' : 'Motivo'}</Label><Input className="h-9" value={reason} onChange={(e) => setReason(e.target.value)} /></div>}
+      {action === 'maintenance' && <div className="text-xs text-muted">Máximo 5 días. Durante el mantenimiento esas existencias quedan fuera de disponibilidad.</div>}
       {mut.error && <div className="text-sm text-danger">{(mut.error as any)?.data?.error?.message ?? 'Error'}</div>}
-      <div className="flex gap-2"><Button size="sm" disabled={mut.isPending} onClick={() => mut.mutate()}>Confirmar</Button><Button size="sm" variant="ghost" onClick={onDone}>Cancelar</Button></div>
+      <div className="flex gap-2"><Button size="sm" disabled={mut.isPending || (action === 'maintenance' && !returnOn)} onClick={() => mut.mutate()}>Confirmar</Button><Button size="sm" variant="ghost" onClick={onDone}>Cancelar</Button></div>
     </div>
   );
 }

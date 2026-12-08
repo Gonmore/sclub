@@ -71,6 +71,23 @@ export const inventoryLoans = pgTable('inventory_loans', {
   ...timestamps,
 }, (t) => [index('inventory_loans_item_idx').on(t.itemId), check('inventory_loans_qty_chk', sql`${t.quantity} > 0 and ${t.quantityReturned} >= 0 and ${t.quantityLost} >= 0 and ${t.quantityReturned} + ${t.quantityLost} <= ${t.quantity}`)]);
 
+export const inventoryMaintenances = pgTable('inventory_maintenances', {
+  id: pk(),
+  tenantId: uuid('tenant_id').notNull().references(() => tenants.id, { onDelete: 'restrict' }),
+  clubId: uuid('club_id').notNull().references(() => clubs.id, { onDelete: 'restrict' }),
+  itemId: uuid('item_id').notNull().references(() => inventoryItems.id, { onDelete: 'restrict' }),
+  quantity: smallint('quantity').notNull(),
+  note: text('note'),
+  startedOn: date('started_on').notNull(),
+  returnOn: date('return_on').notNull(),
+  returnedAt: tstz('returned_at'),
+  createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+  ...timestamps,
+}, (t) => [
+  index('inventory_maint_item_idx').on(t.itemId),
+  check('inventory_maint_qty_chk', sql`${t.quantity} > 0`),
+]);
+
 export const inventoryMovements = pgTable('inventory_movements', {
   id: pk(),
   tenantId: uuid('tenant_id').notNull().references(() => tenants.id, { onDelete: 'restrict' }),
@@ -82,6 +99,7 @@ export const inventoryMovements = pgTable('inventory_movements', {
   recipientId: uuid('recipient_id'),
   divisionId: uuid('division_id').references(() => divisions.id, { onDelete: 'set null' }),
   loanId: uuid('loan_id').references(() => inventoryLoans.id, { onDelete: 'set null' }),
+  maintenanceId: uuid('maintenance_id').references(() => inventoryMaintenances.id, { onDelete: 'set null' }),
   reason: text('reason'),
   createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
   createdAt: tstz('created_at').notNull().defaultNow(),

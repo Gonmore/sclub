@@ -17,6 +17,7 @@ export const inventoryApi = {
   returnLoan: (clubId: string, loanId: string, body: any) => apiFetch(`/api/v1/clubs/${clubId}/inventory/loans/${loanId}/returns`, { method: 'POST', body: JSON.stringify(body) }),
   permanent: (clubId: string, id: string, body: any) => apiFetch(`/api/v1/clubs/${clubId}/inventory/items/${id}/permanent-deliveries`, { method: 'POST', body: JSON.stringify(body) }),
   adjust: (clubId: string, id: string, body: any) => apiFetch(`/api/v1/clubs/${clubId}/inventory/items/${id}/adjustments`, { method: 'POST', body: JSON.stringify(body) }),
+  maintenance: (clubId: string, id: string, body: any) => apiFetch(`/api/v1/clubs/${clubId}/inventory/items/${id}/maintenance`, { method: 'POST', body: JSON.stringify(body) }),
   bulk: (clubId: string, body: any) => apiFetch(`/api/v1/clubs/${clubId}/inventory/bulk-deliveries`, { method: 'POST', body: JSON.stringify(body) }),
   movements: (clubId: string) => apiFetch<any[]>(`/api/v1/clubs/${clubId}/inventory/movements`),
   updateItem: (clubId: string, id: string, body: any) => apiFetch(`/api/v1/clubs/${clubId}/inventory/items/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
