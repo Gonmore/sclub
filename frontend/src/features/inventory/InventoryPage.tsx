@@ -14,13 +14,14 @@ import { staffApi } from '@/api/endpoints/staff';
 import { athletesApi } from '@/api/endpoints/athletes';
 import { useCtxStore } from '@/stores/context.store';
 
-type Action = 'lot' | 'writeoff' | 'loan' | 'permanent' | 'adjust';
+type Action = 'lot' | 'writeoff' | 'loan' | 'permanent' | 'adjust' | 'maintenance';
 const ACTIONS: { key: Action; label: string; icon: typeof PackagePlus }[] = [
   { key: 'lot', label: 'Ingreso lote', icon: PackagePlus },
   { key: 'writeoff', label: 'Baja', icon: Trash2 },
   { key: 'loan', label: 'Préstamo', icon: RefreshCw },
   { key: 'permanent', label: 'Entrega', icon: Gift },
   { key: 'adjust', label: 'Ajuste', icon: SlidersHorizontal },
+  { key: 'maintenance', label: 'Mantenimiento', icon: Wrench },
 ];
 
 function today(): string { return new Date().toISOString().slice(0, 10); }
