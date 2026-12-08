@@ -1,5 +1,5 @@
-import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
-import { Building2, Home, LogOut, Menu, Users, UserCog, ClipboardList, Trophy, Package, BarChart3, CalendarCheck, Wallet, HeartPulse, Layers } from 'lucide-react';
+﻿import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { Building2, Home, LogOut, Menu, Users, UserCog, ClipboardList, Trophy, Package, BarChart3, CalendarCheck, Wallet, HeartPulse, Layers, Activity } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { useAuthStore } from '@/stores/auth.store';
@@ -26,6 +26,7 @@ export function AppShell() {
     nav('/login');
   }
 
+  const showHealth = !!club?.modules.includes('history');
   const navItems = [
     { to: '/', label: 'Inicio', icon: Home, show: true },
     { to: '/clubs', label: 'Clubes', icon: Building2, show: true },
@@ -37,6 +38,7 @@ export function AppShell() {
     { to: '/reports', label: 'Reportes', icon: BarChart3, show: true },
     { to: '/attendance', label: 'Asistencia', icon: CalendarCheck, show: true },
     { to: '/finance', label: 'Finanzas', icon: Wallet, show: true },
+    { to: '/health-progress', label: 'Salud y Progreso', icon: Activity, show: showHealth },
     { to: '/tenant/members', label: 'Miembros', icon: Users, show: true },
     { to: '/platform/tenants', label: 'Tenants', icon: Building2, show: !!user?.isPlatformAdmin },
   ].filter((i) => i.show);

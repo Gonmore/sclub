@@ -29,6 +29,7 @@ import { publicRoutes } from './modules/attendance/public.routes.js';
 import { financeRoutes } from './modules/finance/finance.routes.js';
 import { sportsHistoryRoutes } from './modules/sports-history/sports-history.routes.js';
 import { medicalRoutes } from './modules/medical/medical.routes.js';
+import { healthProgressRoutes } from './modules/health-progress/health-progress.routes.js';
 
 export async function buildApp() {
   const app = Fastify({
@@ -107,6 +108,7 @@ export async function buildApp() {
     await api.register(financeRoutes, { prefix: '/clubs' });
     await api.register(sportsHistoryRoutes, { prefix: '/clubs' });
     await api.register(medicalRoutes, { prefix: '/clubs' });
+    await api.register(healthProgressRoutes, { prefix: '/clubs' });
   }, { prefix: '/api/v1' });
 
   return app;

@@ -1,5 +1,5 @@
-import { sql } from 'drizzle-orm';
-import { check, date, index, numeric, pgTable, smallint, text, uniqueIndex, uuid, varchar } from 'drizzle-orm/pg-core';
+﻿import { sql } from 'drizzle-orm';
+import { check, date, index, numeric, pgTable, smallint, text, uuid, varchar } from 'drizzle-orm/pg-core';
 import { pk, timestamps } from './_shared.js';
 import { conditionStatusEnum, injuryContextEnum, injurySeverityEnum, injuryStatusEnum, medicalDocTypeEnum } from './enums.js';
 import { tenants } from './tenancy.js';
@@ -57,6 +57,10 @@ export const injuries = pgTable('injuries', {
   clearedOn: date('cleared_on'),
   status: injuryStatusEnum('status').notNull().default('active'),
   reportedBy: uuid('reported_by').references(() => users.id, { onDelete: 'set null' }),
+  notes: text('notes'),
+  clearedNotes: text('cleared_notes'),
+  customName: varchar('custom_name', { length: 120 }),
+  catalogKey: varchar('catalog_key', { length: 80 }),
   ...timestamps,
 }, (t) => [index('injuries_athlete_idx').on(t.athleteId)]);
 

@@ -13,7 +13,8 @@ import { athletesApi } from '@/api/endpoints/athletes';
 import { useCtxStore } from '@/stores/context.store';
 import { useMeContext } from '@/hooks/usePermissions';
 import { AvatarName } from '@/components/common/AvatarName';
-import { Link2, Pencil, Power, Share2, Copy } from 'lucide-react';
+import { Link2, Pencil, Power, Share2, Copy, BarChart3 } from 'lucide-react';
+import { AthleteStatsModal } from '@/features/health-progress/AthleteStatsModal';
 
 function ageOn(dateStr: string): number {
   if (!dateStr) return 0;
@@ -60,6 +61,11 @@ export function RosterPage() {
   const [eligibleDiv, setEligibleDiv] = useState('');
   const [targetDiv, setTargetDiv] = useState('');
   const [wizardKind, setWizardKind] = useState('senior');
+  const [statsAthlete, setStatsAthlete] = useState<any | null>(null);
+  const showHealth = !!clubCtx?.modules?.includes('history');
+  const canMedicalRead = !!clubCtx && (clubCtx.isClubAdmin || (clubCtx.clubPerms ?? []).includes('medical.read'));
+  const canMedicalWrite = !!clubCtx && (clubCtx.isClubAdmin || (clubCtx.clubPerms ?? []).includes('medical.write'));
+  const canPhysicalWrite = !!clubCtx && (clubCtx.isClubAdmin || (clubCtx.clubPerms ?? []).includes('physical.write'));
 
   const q = useQuery({ queryKey: ['athletes', clubId, divisionId], queryFn: () => athletesApi.list(clubId!, { divisionId: divisionId ?? undefined }), enabled: !!clubId });
   const allQ = useQuery({ queryKey: ['athletes-all', clubId], queryFn: () => athletesApi.list(clubId!), enabled: !!clubId });
@@ -194,7 +200,13 @@ export function RosterPage() {
                 <div className="flex h-9 items-center justify-end">
                   <button className="flex h-9 w-9 items-center justify-center text-primary hover:opacity-80" aria-label="Editar" onClick={() => startEdit(a)}><Pencil className="h-5 w-5" /></button>
                 </div>
-                <div className="h-9" aria-hidden="true" />
+                <div className="flex h-9 items-center justify-start">
+                  {showHealth && (
+                    <button type="button" className="flex h-9 w-9 items-center justify-center text-primary hover:opacity-80" aria-label="Estadísticas" title="Salud y progreso" onClick={() => setStatsAthlete(a)}>
+                      <BarChart3 className="h-5 w-5" />
+                    </button>
+                  )}
+                </div>
                 <div className="flex h-9 items-center justify-end">
                   <button
                     type="button"
@@ -438,6 +450,18 @@ export function RosterPage() {
           </div>
         </DialogContent>
       </Dialog>
+
+      {statsAthlete && clubId && (
+        <AthleteStatsModal
+          open={!!statsAthlete}
+          onOpenChange={(o) => { if (!o) setStatsAthlete(null); }}
+          clubId={clubId}
+          athlete={statsAthlete}
+          canMedicalRead={canMedicalRead}
+          canMedicalWrite={canMedicalWrite}
+          canPhysicalWrite={canPhysicalWrite}
+        />
+      )}
     </div>
   );
 }

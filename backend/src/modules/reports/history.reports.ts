@@ -1,6 +1,6 @@
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, desc, eq, isNull } from 'drizzle-orm';
 import { db } from '../../db/client.js';
-import { athleteMatchStats, athletes, rosterEntries, divisions, matches, matchStaff, staffMembers, injuries } from '../../db/schema/index.js';
+import { athleteMatchStats, athletes, rosterEntries, divisions, matches, matchStaff, staffMembers, injuries, healthMeasurements, performanceTests } from '../../db/schema/index.js';
 import { registerReportProvider } from '../reports/registry.js';
 
 export function registerHistoryReport() {
@@ -26,6 +26,8 @@ export async function historyReport(ctx: Ctx, q: Q) {
   if (kind === 'injuries') return injuriesReport(ctx, q);
   if (kind === 'availability') return availabilityReport(ctx, q);
   if (kind === 'staff') return staffReport(ctx, q);
+  if (kind === 'health') return healthReport(ctx, q);
+  if (kind === 'performance') return performanceReport(ctx, q);
   return statsReport(ctx, q, kind);
 }
 
@@ -36,7 +38,6 @@ async function statsReport(ctx: Ctx, q: Q, kind: string) {
   const rows = await db.select({ s: athleteMatchStats, a: athletes }).from(athleteMatchStats)
     .innerJoin(athletes, eq(athleteMatchStats.athleteId, athletes.id)).where(and(...where));
 
-  const statKey = kind === 'assists' ? 'assist' : kind === 'cards' ? null : 'goal';
   const agg = new Map<string, { name: string; matches: number; starts: number; minutes: number; goals: number; assists: number; yellow: number; red: number }>();
   for (const { s, a } of rows) {
     const key = a.id;
@@ -44,27 +45,21 @@ async function statsReport(ctx: Ctx, q: Q, kind: string) {
     const o = agg.get(key)!;
     o.matches++; if (s.started) o.starts++;
     o.minutes += s.minutesPlayed ?? 0;
-    o.goals += Number(s.stats?.goal ?? 0);
-    o.assists += Number(s.stats?.assist ?? 0);
-    o.yellow += Number(s.stats?.yellow_card ?? 0);
-    o.red += Number(s.stats?.red_card ?? 0);
+    o.goals += Number((s.stats as any)?.goal ?? 0);
+    o.assists += Number((s.stats as any)?.assist ?? 0);
+    o.yellow += Number((s.stats as any)?.yellow_card ?? 0);
+    o.red += Number((s.stats as any)?.red_card ?? 0);
   }
-  let list = [...agg.values()];
-  if (kind === 'assists') list.sort((x, y) => y.assists - x.assists);
-  else if (kind === 'cards') list.sort((x, y) => (y.yellow + y.red) - (x.yellow + x.red));
-  else if (kind === 'minutes') list.sort((x, y) => y.minutes - x.minutes);
-  else list.sort((x, y) => y.goals - x.goals);
+  const rowsWithId = [...agg.entries()].map(([id, o]) => ({ id, ...o }));
+  if (kind === 'assists') rowsWithId.sort((x, y) => y.assists - x.assists);
+  else if (kind === 'cards') rowsWithId.sort((x, y) => (y.yellow + y.red) - (x.yellow + x.red));
+  else if (kind === 'minutes') rowsWithId.sort((x, y) => y.minutes - x.minutes);
+  else rowsWithId.sort((x, y) => y.goals - x.goals);
 
-  if (kind === 'cards') {
-    return { headers: ['Atleta', 'Partidos', 'Amarillas', 'Rojas', 'Total'], rows: list.map((o) => [o.name, o.matches, o.yellow, o.red, o.yellow + o.red]) };
-  }
-  if (kind === 'minutes') {
-    return { headers: ['Atleta', 'Partidos', 'Titulares', 'Minutos'], rows: list.map((o) => [o.name, o.matches, o.starts, o.minutes]) };
-  }
-  if (kind === 'assists') {
-    return { headers: ['Atleta', 'Partidos', 'Asistencias'], rows: list.map((o) => [o.name, o.matches, o.assists]) };
-  }
-  return { headers: ['Atleta', 'Partidos', 'Goles'], rows: list.map((o) => [o.name, o.matches, o.goals]) };
+  if (kind === 'cards') return { headers: ['Atleta', 'Partidos', 'Amarillas', 'Rojas', 'Total', 'athleteId'], rows: rowsWithId.map((o) => [o.name, o.matches, o.yellow, o.red, o.yellow + o.red, o.id]) };
+  if (kind === 'minutes') return { headers: ['Atleta', 'Partidos', 'Titulares', 'Minutos', 'athleteId'], rows: rowsWithId.map((o) => [o.name, o.matches, o.starts, o.minutes, o.id]) };
+  if (kind === 'assists') return { headers: ['Atleta', 'Partidos', 'Asistencias', 'athleteId'], rows: rowsWithId.map((o) => [o.name, o.matches, o.assists, o.id]) };
+  return { headers: ['Atleta', 'Partidos', 'Goles', 'athleteId'], rows: rowsWithId.map((o) => [o.name, o.matches, o.goals, o.id]) };
 }
 
 async function staffReport(ctx: Ctx, q: Q) {
@@ -92,32 +87,62 @@ async function staffReport(ctx: Ctx, q: Q) {
 
 async function injuriesReport(ctx: Ctx, q: Q) {
   const aids = await clubAthleteIds(ctx);
-  if (!aids.length) return { headers: ['Tipo', 'Zona', 'Casos', 'Días de baja'], rows: [] };
-  const rows = await db.select().from(injuries).where(eq(injuries.tenantId, ctx.tenantId));
-  const filtered = rows.filter((r) => aids.includes(r.athleteId) && inRange(r.occurredOn, q.from, q.to));
-  const agg = new Map<string, { type: string; part: string; cases: number; days: number }>();
-  for (const r of filtered) {
-    const key = `${r.injuryType}|${r.bodyPart}`;
-    if (!agg.has(key)) agg.set(key, { type: r.injuryType, part: r.bodyPart, cases: 0, days: 0 });
-    const o = agg.get(key)!;
-    o.cases++;
-    if (r.clearedOn) o.days += Math.max(0, Math.round((new Date(r.clearedOn).getTime() - new Date(r.occurredOn).getTime()) / 86400000));
-  }
-  const list = [...agg.values()].sort((a, b) => b.cases - a.cases);
-  return { headers: ['Tipo', 'Zona', 'Casos', 'Días de baja'], rows: list.map((o) => [o.type, o.part, o.cases, o.days]) };
+  if (!aids.length) return { headers: ['Atleta', 'Tipo', 'Zona', 'Estado', 'Fecha', 'Días de baja', 'athleteId'], rows: [] };
+  const rows = await db.select({ i: injuries, a: athletes }).from(injuries).innerJoin(athletes, eq(injuries.athleteId, athletes.id)).where(eq(injuries.tenantId, ctx.tenantId));
+  const filtered = rows.filter((r) => aids.includes(r.i.athleteId) && inRange(r.i.occurredOn, q.from, q.to));
+  return { headers: ['Atleta', 'Tipo', 'Zona', 'Estado', 'Fecha', 'Días de baja', 'athleteId'], rows: filtered.map((r) => [`${r.a.firstName} ${r.a.lastName}`, r.i.injuryType, r.i.bodyPart, r.i.status, r.i.occurredOn, r.i.clearedOn ? Math.max(0, Math.round((new Date(r.i.clearedOn).getTime() - new Date(r.i.occurredOn).getTime()) / 86400000)) : '', r.i.athleteId]) };
 }
 
-async function availabilityReport(ctx: Ctx, q: Q) {
+async function availabilityReport(ctx: Ctx, _q: Q) {
   const aids = await clubAthleteIds(ctx);
-  const divs = await db.select().from(divisions).where(eq(divisions.clubId, ctx.clubId));
-  const injuryRows = aids.length ? (await db.select().from(injuries).where(eq(injuries.tenantId, ctx.tenantId))).filter((r) => aids.includes(r.athleteId) && r.status !== 'cleared') : [];
-  const injured = new Set(injuryRows.map((r) => r.athleteId));
-  const out: any[] = [];
-  for (const d of divs) {
-    const entries = await db.select({ aid: rosterEntries.athleteId }).from(rosterEntries).where(and(eq(rosterEntries.clubId, ctx.clubId), eq(rosterEntries.divisionId, d.id), isNull(rosterEntries.leftOn)));
-    const ids = [...new Set(entries.map((e) => e.aid))];
-    const inj = ids.filter((id) => injured.has(id)).length;
-    out.push([d.name, ids.length, ids.length - inj, inj]);
+  if (!aids.length) return { headers: ['Atleta', 'División', 'Disponibilidad', 'Última lesión', 'athleteId'], rows: [] };
+  const entries = await db.select({ a: athletes, d: divisions }).from(rosterEntries).innerJoin(athletes, eq(rosterEntries.athleteId, athletes.id)).innerJoin(divisions, eq(rosterEntries.divisionId, divisions.id)).where(and(eq(rosterEntries.clubId, ctx.clubId), isNull(rosterEntries.leftOn)));
+  const injuryRows = (await db.select().from(injuries).where(eq(injuries.tenantId, ctx.tenantId))).filter((r) => aids.includes(r.athleteId));
+  const byAth = new Map<string, any>();
+  for (const e of entries) {
+    if (!byAth.has(e.a.id)) byAth.set(e.a.id, { name: `${e.a.firstName} ${e.a.lastName}`, division: e.d.name, id: e.a.id });
   }
-  return { headers: ['División', 'Total', 'Disponibles', 'Lesionados'], rows: out };
+  const rows = [...byAth.values()].map((a) => {
+    const active = injuryRows.filter((r) => r.athleteId === a.id && r.status !== 'cleared').sort((x, y) => y.occurredOn.localeCompare(x.occurredOn))[0];
+    return [a.name, a.division, active ? (active.status === 'rehab' ? 'Rehab' : 'Lesionado') : 'Disponible', active?.injuryType ?? '-', a.id];
+  });
+  return { headers: ['Atleta', 'División', 'Disponibilidad', 'Última lesión', 'athleteId'], rows };
+}
+
+async function healthReport(ctx: Ctx, _q: Q) {
+  const aids = await clubAthleteIds(ctx);
+  if (!aids.length) return { headers: ['Atleta', 'Fecha', 'Peso', 'IMC', '% grasa', 'FC reposo', 'Disponibilidad', 'athleteId'], rows: [] };
+  const entries = await db.select({ a: athletes }).from(rosterEntries).innerJoin(athletes, eq(rosterEntries.athleteId, athletes.id)).where(and(eq(rosterEntries.clubId, ctx.clubId), isNull(rosterEntries.leftOn)));
+  const uniq = new Map(entries.map((e) => [e.a.id, e.a]));
+  const rows = [] as any[];
+  for (const a of uniq.values()) {
+    const [m] = await db.select().from(healthMeasurements).where(eq(healthMeasurements.athleteId, a.id)).orderBy(desc(healthMeasurements.measuredOn)).limit(1);
+    const [inj] = await db.select().from(injuries).where(eq(injuries.athleteId, a.id)).orderBy(desc(injuries.occurredOn)).limit(1);
+    const active = inj && inj.status !== 'cleared';
+    rows.push([`${a.firstName} ${a.lastName}`, m?.measuredOn ?? '-', m?.weightKg ?? '-', m?.bmi ?? '-', m?.bodyFatPct ?? '-', m?.restingHrBpm ?? '-', active ? (inj.status === 'rehab' ? 'Rehab' : 'Lesionado') : 'Disponible', a.id]);
+  }
+  return { headers: ['Atleta', 'Fecha', 'Peso', 'IMC', '% grasa', 'FC reposo', 'Disponibilidad', 'athleteId'], rows };
+}
+
+async function performanceReport(ctx: Ctx, _q: Q) {
+  const aids = await clubAthleteIds(ctx);
+  if (!aids.length) return { headers: ['Atleta', 'Métrica', 'Último', 'Mejor', 'Tendencia', 'athleteId'], rows: [] };
+  const entries = await db.select({ a: athletes }).from(rosterEntries).innerJoin(athletes, eq(rosterEntries.athleteId, athletes.id)).where(and(eq(rosterEntries.clubId, ctx.clubId), isNull(rosterEntries.leftOn)));
+  const uniq = new Map(entries.map((e) => [e.a.id, e.a]));
+  const out: any[] = [];
+  for (const a of uniq.values()) {
+    const tests = await db.select().from(performanceTests).where(eq(performanceTests.athleteId, a.id)).orderBy(desc(performanceTests.measuredOn));
+    const byMetric = new Map<string, any[]>();
+    for (const t of tests) { if (!byMetric.has(t.metricKey)) byMetric.set(t.metricKey, []); byMetric.get(t.metricKey)!.push(t); }
+    for (const [k, arr] of byMetric) {
+      const last = arr[0];
+      const prev = arr[1];
+      const dirLower = ['sprint_30m', 'sprint_50m', 'sprint_100m', 'run_2km', 'run_5km', 'run_10km', 'agility'].includes(k) || String(last.unit || '').toLowerCase() === 's';
+      const best = arr.reduce((b, t) => b == null ? t : ((dirLower ? Number(t.valueNumeric) < Number(b.valueNumeric) : Number(t.valueNumeric) > Number(b.valueNumeric)) ? t : b), null as any);
+      let tr = '-';
+      if (prev) { const d = Number(last.valueNumeric) - Number(prev.valueNumeric); const better = dirLower ? d < 0 : d > 0; tr = Math.abs(d) < 0.01 ? 'mantiene' : better ? 'mejora' : 'empeora'; }
+      out.push([`${a.firstName} ${a.lastName}`, k, `${last.valueNumeric} ${last.unit}`, best ? `${best.valueNumeric} ${best.unit}` : '-', tr, a.id]);
+    }
+  }
+  return { headers: ['Atleta', 'Métrica', 'Último', 'Mejor', 'Tendencia', 'athleteId'], rows: out };
 }

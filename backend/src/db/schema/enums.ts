@@ -1,4 +1,4 @@
-import { pgEnum } from 'drizzle-orm/pg-core';
+﻿import { pgEnum } from 'drizzle-orm/pg-core';
 
 export const tenantStatusEnum = pgEnum('tenant_status', ['active', 'suspended', 'archived']);
 export const tenantRoleEnum = pgEnum('tenant_role', ['owner', 'admin', 'member']);
@@ -54,3 +54,5 @@ export const conditionStatusEnum = pgEnum('condition_status', ['active', 'chroni
 export const medicalDocTypeEnum = pgEnum('medical_doc_type', ['xray', 'mri', 'ultrasound', 'ct', 'lab', 'report', 'other']);
 export const competitionTeamStatusEnum = pgEnum('competition_team_status', ['active', 'relegated', 'promoted']);
 export const competitionTeamSourceEnum = pgEnum('competition_team_source', ['manual', 'copied', 'promoted']);
+export const performanceContextEnum = pgEnum('performance_context', ['preseason', 'regular', 'offseason']);
+export const performanceDirectionEnum = pgEnum('performance_direction', ['higher_better', 'lower_better']);

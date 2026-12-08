@@ -25,6 +25,7 @@ import { AthleteRegisterStart } from '@/features/attendance/public/AthleteRegist
 import { AthleteRegisterForm } from '@/features/attendance/public/AthleteRegisterForm';
 import { MatchSheetPage } from '@/features/sports-history/MatchSheetPage';
 import { MedicalPage } from '@/features/medical/MedicalPage';
+import { HealthProgressPage } from '@/features/health-progress/HealthProgressPage';
 
 export const router = createBrowserRouter([
   { path: '/login', element: <LoginPage /> },
@@ -52,6 +53,7 @@ export const router = createBrowserRouter([
         { path: '/reports', element: <ReportsPage /> },
         { path: '/attendance', element: <AttendancePage /> },
         { path: '/finance', element: <FinancePage /> },
+        { path: '/health-progress', element: <HealthProgressPage /> },
         { path: '/matches/:id/sheet', element: <MatchSheetPage /> },
         { path: '/medical/:aid', element: <MedicalPage /> },
         { path: '/tenant/members', element: <MembersPage /> },
