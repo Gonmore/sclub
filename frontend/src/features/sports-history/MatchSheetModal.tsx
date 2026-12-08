@@ -2,6 +2,7 @@
 import { createPortal } from 'react-dom';
 import { filesApi } from '@/api/endpoints/files';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Goal, Footprints, ArrowUp, ArrowDown, RectangleVertical } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -133,11 +134,11 @@ function CallupTab({ clubId, matchId, sheet, onSaved }: any) {
   };
   return (
     <div className="space-y-3">
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+      <div className="grid grid-cols-2 gap-2">
         <div className="space-y-1"><Label>Convocar</Label><Input type="number" value={count} onChange={(e) => setCount(e.target.value)} /></div>
         <div className="space-y-1"><Label>Lugar</Label><Input placeholder="cancha A" value={venue} onChange={(e) => setVenue(e.target.value)} /></div>
       </div>
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+      <div className="grid grid-cols-2 gap-2">
         <div className="space-y-1">
           <Label>Fecha</Label>
           <div className="relative">
@@ -436,7 +437,7 @@ function PlanillaTab({ clubId, matchId, sheet, onSaved }: any) {
     setModal(null);
   };
 
-  const PlayerPick = ({ value, onChange, list, label, marker, markerBg }: { value: string; onChange: (v: string) => void; list: any[]; label: string; marker?: string; markerBg?: string }) => (
+  const PlayerPick = ({ value, onChange, list, label, marker }: { value: string; onChange: (v: string) => void; list: any[]; label: string; marker?: any }) => (
     <div className="space-y-1">
       <Label>{label}</Label>
       <div className="grid grid-cols-3 sm:grid-cols-4 gap-2 max-h-56 overflow-y-auto">
@@ -450,7 +451,7 @@ function PlanillaTab({ clubId, matchId, sheet, onSaved }: any) {
                   {c.avatarUrl ? <img src={c.avatarUrl} alt="" className="h-full w-full object-cover" /> : <span>{`${c.firstName?.[0] ?? ''}${c.lastName?.[0] ?? ''}`.toUpperCase() || '?'}</span>}
                 </div>
                 <span className="absolute -top-1 -left-1 min-w-[18px] rounded-full bg-amber-400 px-1 text-[9px] font-bold leading-4 text-slate-900 shadow">{c.jerseyNumber ?? '-'}</span>
-                {sel && marker && <span className="absolute -top-2 -right-2 flex h-5 w-5 items-center justify-center rounded-full text-[12px] shadow ring-2 ring-white" style={{ background: markerBg ?? '#fff' }}>{marker}</span>}
+                {sel && marker}
               </div>
               <span className="w-full truncate text-[10px] leading-tight">{name}</span>
             </button>
@@ -461,7 +462,7 @@ function PlanillaTab({ clubId, matchId, sheet, onSaved }: any) {
     </div>
   );
 
-  const PlayerPickMulti = ({ values, onChange, list, label, max, marker, markerBg }: { values: string[]; onChange: (v: string[]) => void; list: any[]; label: string; max?: number; marker?: string; markerBg?: string }) => (
+  const PlayerPickMulti = ({ values, onChange, list, label, max, marker }: { values: string[]; onChange: (v: string[]) => void; list: any[]; label: string; max?: number; marker?: any }) => (
     <div className="space-y-1">
       <Label>{label}{max ? ` (máx ${max})` : ''}</Label>
       <div className="grid grid-cols-3 sm:grid-cols-4 gap-2 max-h-44 overflow-y-auto">
@@ -476,7 +477,7 @@ function PlanillaTab({ clubId, matchId, sheet, onSaved }: any) {
                   {c.avatarUrl ? <img src={c.avatarUrl} alt="" className="h-full w-full object-cover" /> : <span>{`${c.firstName?.[0] ?? ''}${c.lastName?.[0] ?? ''}`.toUpperCase() || '?'}</span>}
                 </div>
                 <span className="absolute -top-1 -left-1 min-w-[18px] rounded-full bg-amber-400 px-1 text-[9px] font-bold leading-4 text-slate-900 shadow">{c.jerseyNumber ?? '-'}</span>
-                {sel && marker && <span className="absolute -top-2 -right-2 flex h-5 w-5 items-center justify-center rounded-full text-[12px] shadow ring-2 ring-white" style={{ background: markerBg ?? '#fff', color: markerBg ? '#fff' : undefined }}>{marker}</span>}
+                {sel && marker}
               </div>
               <span className="w-full truncate text-[10px] leading-tight">{name}</span>
             </button>
@@ -556,8 +557,8 @@ function PlanillaTab({ clubId, matchId, sheet, onSaved }: any) {
                             {c.avatarUrl ? <img src={c.avatarUrl} alt="" className="h-full w-full object-cover" /> : <span>{`${c.firstName?.[0] ?? ''}${c.lastName?.[0] ?? ''}`.toUpperCase() || '?'}</span>}
                           </div>
                           <span className="absolute -top-1 -left-1 min-w-[18px] rounded-full bg-amber-400 px-1 text-[9px] font-bold leading-4 text-slate-900 shadow">{c.jerseyNumber ?? '-'}</span>
-                          {isScorer && <span className="absolute -top-2 -right-2 flex h-5 w-5 items-center justify-center rounded-full text-[11px] shadow ring-2 ring-white" style={{ background: clubColor }} title="Goleador">⚽</span>}
-                          {isAssist && <span className="absolute -top-2 -right-2 flex h-5 w-5 items-center justify-center rounded-full text-[11px] shadow ring-2 ring-white" style={{ background: clubColor2 }} title="Asistencia">👟</span>}
+                          {isScorer && <span className="absolute -top-1 -right-1" style={{ color: clubColor }} title="Goleador"><Goal className="h-4 w-4" /></span>}
+                          {isAssist && <span className="absolute -top-1 -right-1" style={{ color: clubColor2 }} title="Asistencia"><Footprints className="h-4 w-4" /></span>}
                         </div>
                         <span className="w-full truncate text-[10px] leading-tight">{name}</span>
                         {(isScorer || isAssist) && <span className="text-[9px] font-semibold" style={{ color: isScorer ? clubColor : clubColor2 }}>{isScorer ? 'Gol' : 'Asistencia'}</span>}
@@ -584,13 +585,13 @@ function PlanillaTab({ clubId, matchId, sheet, onSaved }: any) {
             </>}
 
             {modal === 'sub' && <>
-              <PlayerPickMulti label="Entran (banquillo)" values={ins} onChange={setIns} list={bench} max={3} marker="↑" markerBg="#16A34A" />
-              <PlayerPickMulti label="Salen (en cancha)" values={outs} onChange={setOuts} list={onField} max={Math.max(1, ins.length || 3)} marker="↓" markerBg="#DC2626" />
+              <PlayerPickMulti label="Entran (banquillo)" values={ins} onChange={setIns} list={bench} max={3} marker={<span className="absolute -top-1 -right-1 text-green-600" title="Entra"><ArrowUp className="h-4 w-4" /></span>} />
+              <PlayerPickMulti label="Salen (en cancha)" values={outs} onChange={setOuts} list={onField} max={Math.max(1, ins.length || 3)} marker={<span className="absolute -top-1 -right-1 text-red-600" title="Sale"><ArrowDown className="h-4 w-4" /></span>} />
               {ins.length !== outs.length && <div className="text-xs text-danger">Debe salir la misma cantidad que entra ({ins.length}).</div>}
             </>}
 
             {(modal === 'yellow' || modal === 'red') && <>
-              <PlayerPick label="Jugador" value={player} onChange={setPlayer} list={onField} marker={modal === 'yellow' ? '▭' : '▭'} markerBg={modal === 'yellow' ? '#FACC15' : '#EF4444'} />
+              <PlayerPick label="Jugador" value={player} onChange={setPlayer} list={onField} marker={<span className="absolute -top-1 -right-1" title={modal === 'yellow' ? 'Amarilla' : 'Roja'}><RectangleVertical className="h-4 w-4" style={{ color: modal === 'yellow' ? '#EAB308' : '#DC2626', fill: modal === 'yellow' ? '#FACC15' : '#EF4444' }} /></span>} />
             </>}
 
             <div className="flex gap-2 justify-end">
