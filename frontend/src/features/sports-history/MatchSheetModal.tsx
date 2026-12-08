@@ -2,7 +2,7 @@
 import { createPortal } from 'react-dom';
 import { filesApi } from '@/api/endpoints/files';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Goal, Footprints, ArrowUp, ArrowDown, RectangleVertical } from 'lucide-react';
+import { ArrowUp, ArrowDown, RectangleVertical } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -548,8 +548,7 @@ function PlanillaTab({ clubId, matchId, sheet, onSaved }: any) {
                     const name = `${c.firstName ?? ''} ${c.lastName ?? ''}`.trim() || c.athleteId.slice(0, 6);
                     const isScorer = scorer === c.athleteId;
                     const isAssist = assist === c.athleteId;
-                    const clubColor = sheet.club?.primaryColor || '#0f766e';
-                    const clubColor2 = sheet.club?.secondaryColor || '#334155';
+                    const clubColor = sheet.club?.primaryColor || sheet.club?.secondaryColor || '#0f172a';
                     return (
                       <button type="button" key={c.athleteId} onClick={() => pickGoalPlayer(c.athleteId)} className={`flex flex-col items-center gap-1 rounded-sm border p-2 ${(isScorer || isAssist) ? 'border-primary bg-primary/10 ring-1 ring-primary' : 'border-border'}`}>
                         <div className="relative">
@@ -557,11 +556,11 @@ function PlanillaTab({ clubId, matchId, sheet, onSaved }: any) {
                             {c.avatarUrl ? <img src={c.avatarUrl} alt="" className="h-full w-full object-cover" /> : <span>{`${c.firstName?.[0] ?? ''}${c.lastName?.[0] ?? ''}`.toUpperCase() || '?'}</span>}
                           </div>
                           <span className="absolute -top-1 -left-1 min-w-[18px] rounded-full bg-amber-400 px-1 text-[9px] font-bold leading-4 text-slate-900 shadow">{c.jerseyNumber ?? '-'}</span>
-                          {isScorer && <span className="absolute -top-1 -right-1" style={{ color: clubColor }} title="Goleador"><Goal className="h-4 w-4" /></span>}
-                          {isAssist && <span className="absolute -top-1 -right-1" style={{ color: clubColor2 }} title="Asistencia"><Footprints className="h-4 w-4" /></span>}
+                          {isScorer && <span className="absolute -top-1 -right-1" style={{ color: clubColor }} title="Goleador"><svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7l2 2.5 3 .5-2 2.5.5 3L12 14l-3.5 1.5.5-3L7 10l3-.5z"/><path d="M12 3v4M7 10l-3.5 1M9 15.5 7 19M15 15.5 17 19M17 10l3.5 1"/></svg></span>}
+                          {isAssist && <span className="absolute -top-1 -right-1" style={{ color: clubColor }} title="Asistencia"><svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 15.5h11l1.5-2.5-3.5-1.5L11 7.5 9 6 7 9l-3 2z"/><path d="M6 15.5V18M10 15.5V18M14 15.5V18"/><path d="M4 15.5h13"/></svg></span>}
                         </div>
                         <span className="w-full truncate text-[10px] leading-tight">{name}</span>
-                        {(isScorer || isAssist) && <span className="text-[9px] font-semibold" style={{ color: isScorer ? clubColor : clubColor2 }}>{isScorer ? 'Gol' : 'Asistencia'}</span>}
+                        {(isScorer || isAssist) && <span className="text-[9px] font-semibold" style={{ color: clubColor }}>{isScorer ? 'Gol' : 'Asistencia'}</span>}
                       </button>
                     );
                   })}
