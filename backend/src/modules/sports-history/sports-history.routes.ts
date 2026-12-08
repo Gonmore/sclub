@@ -95,9 +95,12 @@ export const sportsHistoryRoutes: FastifyPluginAsync = async (app) => {
     const [et] = await db.select().from(disciplineEventTypes).where(eq(disciplineEventTypes.id, body.eventTypeId));
     if (!et || !et.isActive) throw new AppError('VALIDATION_ERROR', 422, 'Invalid event type');
     if (body.teamSide === 'opponent' && (body.athleteId || body.relatedAthleteId)) throw new AppError('VALIDATION_ERROR', 422, 'Opponent events cannot reference athletes');
-    if (body.teamSide === 'own' && body.athleteId) {
-      const callup = await db.query.matchCallups.findFirst({ where: and(eq(matchCallups.matchId, id), eq(matchCallups.athleteId, body.athleteId)) });
-      if (!callup) throw new AppError('ATHLETE_NOT_CALLED_UP', 422, 'Athlete not called up');
+    if (body.teamSide === 'own') {
+      const ids = [body.athleteId, body.relatedAthleteId].filter((v): v is string => !!v);
+      for (const aid of ids) {
+        const [callup] = await db.select({ id: matchCallups.id }).from(matchCallups).where(and(eq(matchCallups.matchId, id), eq(matchCallups.athleteId, aid)));
+        if (!callup) throw new AppError('ATHLETE_NOT_CALLED_UP', 422, 'Athlete not called up');
+      }
     }
     const [ev] = await db.insert(matchEvents).values({ id: body.id, tenantId: ctx.tenantId, matchId: id, eventTypeId: body.eventTypeId, period: body.period, minute, addedMinute: body.addedMinute ?? null, teamSide: body.teamSide, athleteId: body.athleteId ?? null, relatedAthleteId: body.relatedAthleteId ?? null, notes: body.notes ?? null, createdBy: req.authUser!.id }).returning();
     return reply.status(201).send(ev);

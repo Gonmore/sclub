@@ -356,14 +356,16 @@ function PlanillaTab({ clubId, matchId, sheet, onSaved }: any) {
     if (Number.isFinite(scheduledAt) && Date.now() >= scheduledAt) return Math.min(3 * 60 * 60, Math.floor((Date.now() - scheduledAt) / 1000));
     return 0;
   });
+  const finished = Number.isFinite(scheduledAt) && (Date.now() - scheduledAt) / 1000 >= 3 * 60 * 60;
   useEffect(() => {
-    if (matchStarted && !running) {
+    if (matchStarted && !running && !finished) {
       if (Number.isFinite(scheduledAt) && Date.now() >= scheduledAt && !sheet.match?.clockStartedAt) {
-        setSec(Math.max(0, Math.floor((Date.now() - scheduledAt) / 1000)));
+        setSec(Math.min(3 * 60 * 60, Math.max(0, Math.floor((Date.now() - scheduledAt) / 1000))));
       }
       setRunning(true);
     }
-  }, [matchStarted, running, scheduledAt, sheet.match?.clockStartedAt]);
+  }, [matchStarted, running, scheduledAt, sheet.match?.clockStartedAt, finished]);
+  useEffect(() => { if (finished && running) setRunning(false); }, [finished, running]);
   useEffect(() => { if (!running) return; const t = setInterval(() => setSec((s) => s + 1), 1000); return () => clearInterval(t); }, [running]);
   const minute = Math.floor(sec / 60);
 
@@ -396,6 +398,13 @@ function PlanillaTab({ clubId, matchId, sheet, onSaved }: any) {
   const openOwn = () => { setPlay('balon parado'); setModal('own'); };
   const openSub = () => { setIns([]); setOuts([]); setModal('sub'); };
   const openCard = (k: 'yellow' | 'red') => { setPlayer(''); setModal(k); };
+  const pickGoalPlayer = (id: string) => {
+    if (scorer === id) { setScorer(''); return; }
+    if (assist === id) { setAssist(''); return; }
+    if (!scorer) { setScorer(id); return; }
+    if (!assist) { setAssist(id); return; }
+    setScorer(id); setAssist('');
+  };
 
   const submit = () => {
     if (modal === 'goal') {
@@ -472,7 +481,8 @@ function PlanillaTab({ clubId, matchId, sheet, onSaved }: any) {
         {kickoffIn != null && kickoffIn > 0 && (
           <div className="mt-1 text-lg font-mono text-primary">Comienza en {fmtCountdown(kickoffIn)}</div>
         )}
-        {kickoffIn === 0 && <div className="mt-1 text-xs text-success">Partido en curso</div>}
+        {kickoffIn === 0 && !finished && <div className="mt-1 text-xs text-success">Partido en curso</div>}
+        {finished && <div className="mt-1 text-xs text-muted">Partido finalizado (cronómetro inactivo)</div>}
         {!Number.isFinite(scheduledAt) && <div className="mt-1 text-xs text-muted">Sin hora programada</div>}
       </div>
 
@@ -484,7 +494,7 @@ function PlanillaTab({ clubId, matchId, sheet, onSaved }: any) {
         </svg>
       </div>
       <div className="flex justify-center gap-2">
-        <Button size="sm" onClick={() => { setRunning(true); historyApi.startClock(clubId, matchId, 'start').catch(() => {}); competitionsApi.setMatchdayStatus(clubId, sheet.match?.competitionId, sheet.match?.matchday ?? 0, 'in_progress').catch(() => {}); }}>Iniciar</Button>
+        <Button size="sm" disabled={finished} onClick={() => { if (finished) return; setRunning(true); historyApi.startClock(clubId, matchId, 'start').catch(() => {}); competitionsApi.setMatchdayStatus(clubId, sheet.match?.competitionId, sheet.match?.matchday ?? 0, 'in_progress').catch(() => {}); }}>Iniciar</Button>
         <Button size="sm" variant="outline" onClick={() => { setRunning(false); historyApi.startClock(clubId, matchId, 'pause').catch(() => {}); }}>Pausar</Button>
       </div>
       <div className="grid grid-cols-2 gap-2 text-xs">
@@ -515,8 +525,31 @@ function PlanillaTab({ clubId, matchId, sheet, onSaved }: any) {
             </div>
 
             {modal === 'goal' && <>
-              <PlayerPick label="Goleador" value={scorer} onChange={setScorer} list={onField} />
-              <PlayerPick label="Asistencia (opcional)" value={assist} onChange={setAssist} list={onField.filter((c: any) => c.athleteId !== scorer)} />
+              <div className="space-y-1">
+                <Label>Goleador y asistencia</Label>
+                <div className="text-[11px] text-muted">1er toque: goleador (⚽). 2do toque: asistidor (👟). Toca de nuevo para quitar.</div>
+                <div className="grid grid-cols-3 sm:grid-cols-4 gap-2 max-h-56 overflow-y-auto">
+                  {onField.map((c: any) => {
+                    const name = `${c.firstName ?? ''} ${c.lastName ?? ''}`.trim() || c.athleteId.slice(0, 6);
+                    const isScorer = scorer === c.athleteId;
+                    const isAssist = assist === c.athleteId;
+                    return (
+                      <button type="button" key={c.athleteId} onClick={() => pickGoalPlayer(c.athleteId)} className={`flex flex-col items-center gap-1 rounded-sm border p-2 ${(isScorer || isAssist) ? 'border-primary bg-primary/10 ring-1 ring-primary' : 'border-border'}`}>
+                        <div className="relative">
+                          <div className="h-10 w-10 rounded-full overflow-hidden bg-slate-200 flex items-center justify-center text-xs font-semibold text-slate-700">
+                            {c.avatarUrl ? <img src={c.avatarUrl} alt="" className="h-full w-full object-cover" /> : <span>{`${c.firstName?.[0] ?? ''}${c.lastName?.[0] ?? ''}`.toUpperCase() || '?'}</span>}
+                          </div>
+                          <span className="absolute -top-1 -left-1 min-w-[18px] rounded-full bg-amber-400 px-1 text-[9px] font-bold leading-4 text-slate-900 shadow">{c.jerseyNumber ?? '-'}</span>
+                          {isScorer && <span className="absolute -top-1 -right-1 text-[14px] leading-none" title="Goleador">⚽</span>}
+                          {isAssist && <span className="absolute -top-1 -right-1 text-[14px] leading-none" title="Asistencia">👟</span>}
+                        </div>
+                        <span className="w-full truncate text-[10px] leading-tight">{name}</span>
+                      </button>
+                    );
+                  })}
+                  {onField.length === 0 && <div className="col-span-full text-xs text-muted py-2 text-center">Sin jugadores disponibles.</div>}
+                </div>
+              </div>
               <div className="space-y-1"><Label>Jugada</Label>
                 <select className="h-11 w-full rounded-sm border border-border bg-white px-2" value={play} onChange={(e) => setPlay(e.target.value)}>
                   {['contragolpe', 'presion', 'balon parado', 'penal', 'situacion creada'].map((o) => <option key={o} value={o}>{o}</option>)}
