@@ -16,6 +16,7 @@ type Tab = 'callup' | 'lineup' | 'sheet';
 const DAYS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
 const pad = (n: number) => String(n).padStart(2, '0');
 const fmtWhen = (d: Date) => `${DAYS[d.getDay()]} ${pad(d.getDate())}/${pad(d.getMonth() + 1)} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+const isoDate = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const toDateValue = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const toTimeValue = (d: Date) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 
@@ -136,17 +137,28 @@ function CallupTab({ clubId, matchId, sheet, onSaved }: any) {
         <div className="space-y-1"><Label>Convocar</Label><Input type="number" value={count} onChange={(e) => setCount(e.target.value)} /></div>
         <div className="space-y-1"><Label>Lugar</Label><Input placeholder="cancha A" value={venue} onChange={(e) => setVenue(e.target.value)} /></div>
       </div>
-      <div className="space-y-1">
-        <Label>Fecha y hora</Label>
-        <div className="flex gap-2">
-          <div className="relative flex-1">
-            <Input readOnly value={fmtWhen(when)} className="pr-12 cursor-pointer capitalize" onClick={() => datePickerRef.current?.showPicker?.() ?? datePickerRef.current?.click()} />
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+        <div className="space-y-1">
+          <Label>Fecha</Label>
+          <div className="relative">
+            <Input readOnly value={`${String(when.getDate()).padStart(2, '0')}/${String(when.getMonth() + 1).padStart(2, '0')}/${when.getFullYear()}`} className="pr-12 cursor-pointer" onClick={() => datePickerRef.current?.showPicker?.() ?? datePickerRef.current?.click()} />
             <button type="button" className="absolute right-1 top-1/2 -translate-y-1/2 flex h-10 w-10 items-center justify-center text-muted" onClick={() => datePickerRef.current?.showPicker?.() ?? datePickerRef.current?.click()} aria-label="Elegir fecha">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
             </button>
-            <input ref={datePickerRef} type="date" className="absolute h-0 w-0 opacity-0 pointer-events-none" tabIndex={-1} value={toDateValue(when)} onChange={(e) => onPickDate(e.target.value)} />
+            <input ref={datePickerRef} type="date" className="sr-only" value={isoDate(when)} onChange={(e) => onPickDate(e.target.value)} />
           </div>
-          <Input type="time" value={toTimeValue(when)} onChange={(e) => onPickTime(e.target.value)} className="w-[120px] shrink-0" aria-label="Hora" />
+        </div>
+        <div className="space-y-1">
+          <Label>Hora</Label>
+          <div className="flex items-center gap-2">
+            <select className="h-11 w-full rounded-sm border border-border bg-white px-2 text-sm" value={String(when.getHours()).padStart(2, '0')} onChange={(e) => { const h = Number(e.target.value); setWhen((prev) => new Date(prev.getFullYear(), prev.getMonth(), prev.getDate(), h, prev.getMinutes(), 0, 0)); }}>
+              {Array.from({ length: 24 }, (_, i) => String(i).padStart(2, '0')).map((h) => <option key={h} value={h}>{h}</option>)}
+            </select>
+            <span className="text-muted font-semibold">:</span>
+            <select className="h-11 w-full rounded-sm border border-border bg-white px-2 text-sm" value={['00','15','30','45'].reduce((a,b)=> Math.abs(Number(b)-when.getMinutes()) < Math.abs(Number(a)-when.getMinutes()) ? b : a, '00')} onChange={(e) => { const mi = Number(e.target.value); setWhen((prev) => new Date(prev.getFullYear(), prev.getMonth(), prev.getDate(), prev.getHours(), mi, 0, 0)); }}>
+              {['00','15','30','45'].map((m) => <option key={m} value={m}>{m}</option>)}
+            </select>
+          </div>
         </div>
       </div>
       <div className="grid grid-cols-3 sm:grid-cols-4 gap-2 max-h-72 overflow-y-auto">
@@ -424,7 +436,7 @@ function PlanillaTab({ clubId, matchId, sheet, onSaved }: any) {
     setModal(null);
   };
 
-  const PlayerPick = ({ value, onChange, list, label }: { value: string; onChange: (v: string) => void; list: any[]; label: string }) => (
+  const PlayerPick = ({ value, onChange, list, label, marker, markerBg }: { value: string; onChange: (v: string) => void; list: any[]; label: string; marker?: string; markerBg?: string }) => (
     <div className="space-y-1">
       <Label>{label}</Label>
       <div className="grid grid-cols-3 sm:grid-cols-4 gap-2 max-h-56 overflow-y-auto">
@@ -437,7 +449,8 @@ function PlanillaTab({ clubId, matchId, sheet, onSaved }: any) {
                 <div className="h-10 w-10 rounded-full overflow-hidden bg-slate-200 flex items-center justify-center text-xs font-semibold text-slate-700">
                   {c.avatarUrl ? <img src={c.avatarUrl} alt="" className="h-full w-full object-cover" /> : <span>{`${c.firstName?.[0] ?? ''}${c.lastName?.[0] ?? ''}`.toUpperCase() || '?'}</span>}
                 </div>
-                <span className="absolute -top-1 -right-1 min-w-[18px] rounded-full bg-amber-400 px-1 text-[9px] font-bold leading-4 text-slate-900 shadow">{c.jerseyNumber ?? '-'}</span>
+                <span className="absolute -top-1 -left-1 min-w-[18px] rounded-full bg-amber-400 px-1 text-[9px] font-bold leading-4 text-slate-900 shadow">{c.jerseyNumber ?? '-'}</span>
+                {sel && marker && <span className="absolute -top-2 -right-2 flex h-5 w-5 items-center justify-center rounded-full text-[12px] shadow ring-2 ring-white" style={{ background: markerBg ?? '#fff' }}>{marker}</span>}
               </div>
               <span className="w-full truncate text-[10px] leading-tight">{name}</span>
             </button>
@@ -448,7 +461,7 @@ function PlanillaTab({ clubId, matchId, sheet, onSaved }: any) {
     </div>
   );
 
-  const PlayerPickMulti = ({ values, onChange, list, label, max }: { values: string[]; onChange: (v: string[]) => void; list: any[]; label: string; max?: number }) => (
+  const PlayerPickMulti = ({ values, onChange, list, label, max, marker, markerBg }: { values: string[]; onChange: (v: string[]) => void; list: any[]; label: string; max?: number; marker?: string; markerBg?: string }) => (
     <div className="space-y-1">
       <Label>{label}{max ? ` (máx ${max})` : ''}</Label>
       <div className="grid grid-cols-3 sm:grid-cols-4 gap-2 max-h-44 overflow-y-auto">
@@ -462,7 +475,8 @@ function PlanillaTab({ clubId, matchId, sheet, onSaved }: any) {
                 <div className="h-10 w-10 rounded-full overflow-hidden bg-slate-200 flex items-center justify-center text-xs font-semibold text-slate-700">
                   {c.avatarUrl ? <img src={c.avatarUrl} alt="" className="h-full w-full object-cover" /> : <span>{`${c.firstName?.[0] ?? ''}${c.lastName?.[0] ?? ''}`.toUpperCase() || '?'}</span>}
                 </div>
-                <span className="absolute -top-1 -right-1 min-w-[18px] rounded-full bg-amber-400 px-1 text-[9px] font-bold leading-4 text-slate-900 shadow">{c.jerseyNumber ?? '-'}</span>
+                <span className="absolute -top-1 -left-1 min-w-[18px] rounded-full bg-amber-400 px-1 text-[9px] font-bold leading-4 text-slate-900 shadow">{c.jerseyNumber ?? '-'}</span>
+                {sel && marker && <span className="absolute -top-2 -right-2 flex h-5 w-5 items-center justify-center rounded-full text-[12px] shadow ring-2 ring-white" style={{ background: markerBg ?? '#fff', color: markerBg ? '#fff' : undefined }}>{marker}</span>}
               </div>
               <span className="w-full truncate text-[10px] leading-tight">{name}</span>
             </button>
@@ -527,12 +541,14 @@ function PlanillaTab({ clubId, matchId, sheet, onSaved }: any) {
             {modal === 'goal' && <>
               <div className="space-y-1">
                 <Label>Goleador y asistencia</Label>
-                <div className="text-[11px] text-muted">1er toque: goleador (⚽). 2do toque: asistidor (👟). Toca de nuevo para quitar.</div>
+                <div className="text-[11px] text-muted">1er toque: goleador. 2do toque: asistidor. Toca de nuevo para quitar.</div>
                 <div className="grid grid-cols-3 sm:grid-cols-4 gap-2 max-h-56 overflow-y-auto">
                   {onField.map((c: any) => {
                     const name = `${c.firstName ?? ''} ${c.lastName ?? ''}`.trim() || c.athleteId.slice(0, 6);
                     const isScorer = scorer === c.athleteId;
                     const isAssist = assist === c.athleteId;
+                    const clubColor = sheet.club?.primaryColor || '#0f766e';
+                    const clubColor2 = sheet.club?.secondaryColor || '#334155';
                     return (
                       <button type="button" key={c.athleteId} onClick={() => pickGoalPlayer(c.athleteId)} className={`flex flex-col items-center gap-1 rounded-sm border p-2 ${(isScorer || isAssist) ? 'border-primary bg-primary/10 ring-1 ring-primary' : 'border-border'}`}>
                         <div className="relative">
@@ -540,10 +556,11 @@ function PlanillaTab({ clubId, matchId, sheet, onSaved }: any) {
                             {c.avatarUrl ? <img src={c.avatarUrl} alt="" className="h-full w-full object-cover" /> : <span>{`${c.firstName?.[0] ?? ''}${c.lastName?.[0] ?? ''}`.toUpperCase() || '?'}</span>}
                           </div>
                           <span className="absolute -top-1 -left-1 min-w-[18px] rounded-full bg-amber-400 px-1 text-[9px] font-bold leading-4 text-slate-900 shadow">{c.jerseyNumber ?? '-'}</span>
-                          {isScorer && <span className="absolute -top-1 -right-1 text-[14px] leading-none" title="Goleador">⚽</span>}
-                          {isAssist && <span className="absolute -top-1 -right-1 text-[14px] leading-none" title="Asistencia">👟</span>}
+                          {isScorer && <span className="absolute -top-2 -right-2 flex h-5 w-5 items-center justify-center rounded-full text-[11px] shadow ring-2 ring-white" style={{ background: clubColor }} title="Goleador">⚽</span>}
+                          {isAssist && <span className="absolute -top-2 -right-2 flex h-5 w-5 items-center justify-center rounded-full text-[11px] shadow ring-2 ring-white" style={{ background: clubColor2 }} title="Asistencia">👟</span>}
                         </div>
                         <span className="w-full truncate text-[10px] leading-tight">{name}</span>
+                        {(isScorer || isAssist) && <span className="text-[9px] font-semibold" style={{ color: isScorer ? clubColor : clubColor2 }}>{isScorer ? 'Gol' : 'Asistencia'}</span>}
                       </button>
                     );
                   })}
@@ -567,13 +584,13 @@ function PlanillaTab({ clubId, matchId, sheet, onSaved }: any) {
             </>}
 
             {modal === 'sub' && <>
-              <PlayerPickMulti label="Entran (banquillo)" values={ins} onChange={setIns} list={bench} max={3} />
-              <PlayerPickMulti label="Salen (en cancha)" values={outs} onChange={setOuts} list={onField} max={Math.max(1, ins.length || 3)} />
+              <PlayerPickMulti label="Entran (banquillo)" values={ins} onChange={setIns} list={bench} max={3} marker="↑" markerBg="#16A34A" />
+              <PlayerPickMulti label="Salen (en cancha)" values={outs} onChange={setOuts} list={onField} max={Math.max(1, ins.length || 3)} marker="↓" markerBg="#DC2626" />
               {ins.length !== outs.length && <div className="text-xs text-danger">Debe salir la misma cantidad que entra ({ins.length}).</div>}
             </>}
 
             {(modal === 'yellow' || modal === 'red') && <>
-              <PlayerPick label="Jugador" value={player} onChange={setPlayer} list={onField} />
+              <PlayerPick label="Jugador" value={player} onChange={setPlayer} list={onField} marker={modal === 'yellow' ? '▭' : '▭'} markerBg={modal === 'yellow' ? '#FACC15' : '#EF4444'} />
             </>}
 
             <div className="flex gap-2 justify-end">
