@@ -9,7 +9,6 @@ import { TenantsPage } from '@/features/platform/TenantsPage';
 import { ClubsPage } from '@/features/clubs/ClubsPage';
 import { DivisionsPage } from '@/features/divisions/DivisionsPage';
 import { StaffPage } from '@/features/staff/StaffPage';
-import { MembersPage } from '@/features/tenant/MembersPage';
 import { RosterPage } from '@/features/roster/RosterPage';
 import { CompetitionsPage } from '@/features/competitions/CompetitionsPage';
 import { InventoryPage } from '@/features/inventory/InventoryPage';
@@ -56,7 +55,7 @@ export const router = createBrowserRouter([
         { path: '/health-progress', element: <HealthProgressPage /> },
         { path: '/matches/:id/sheet', element: <MatchSheetPage /> },
         { path: '/medical/:aid', element: <MedicalPage /> },
-        { path: '/tenant/members', element: <MembersPage /> },
+        { path: '/tenant/members', element: <Navigate to="/staff" replace /> },
         { element: <RequirePlatformAdmin />, children: [{ path: '/platform/tenants', element: <TenantsPage /> }] },
         { path: '*', element: <Navigate to="/" replace /> },
       ],

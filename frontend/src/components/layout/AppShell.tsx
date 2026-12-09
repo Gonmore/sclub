@@ -1,5 +1,5 @@
 ﻿import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
-import { Building2, Home, LogOut, Menu, Users, UserCog, ClipboardList, Trophy, Package, BarChart3, CalendarCheck, Wallet, HeartPulse, Layers, Activity } from 'lucide-react';
+import { Building2, Home, LogOut, Menu, UserCog, ClipboardList, Trophy, Package, BarChart3, CalendarCheck, Wallet, Layers, Activity } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { useAuthStore } from '@/stores/auth.store';
@@ -39,7 +39,6 @@ export function AppShell() {
     { to: '/attendance', label: 'Asistencia', icon: CalendarCheck, show: true },
     { to: '/finance', label: 'Finanzas', icon: Wallet, show: true },
     { to: '/health-progress', label: 'Salud y Progreso', icon: Activity, show: showHealth },
-    { to: '/tenant/members', label: 'Miembros', icon: Users, show: true },
     { to: '/platform/tenants', label: 'Tenants', icon: Building2, show: !!user?.isPlatformAdmin },
   ].filter((i) => i.show);
 

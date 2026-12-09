@@ -8,7 +8,9 @@ export type StaffMember = {
 
 export const staffApi = {
   roles: (tenantId: string) => apiFetch<StaffRole[]>(`/api/v1/tenants/${tenantId}/staff-roles`),
+  updateRole: (tenantId: string, id: string, body: any) => apiFetch<StaffRole>(`/api/v1/tenants/${tenantId}/staff-roles/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
   list: (clubId: string) => apiFetch<StaffMember[]>(`/api/v1/clubs/${clubId}/staff`),
   create: (clubId: string, body: any) => apiFetch<StaffMember>(`/api/v1/clubs/${clubId}/staff`, { method: 'POST', body: JSON.stringify(body) }),
+  update: (clubId: string, id: string, body: any) => apiFetch<StaffMember>(`/api/v1/clubs/${clubId}/staff/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
   deactivate: (clubId: string, id: string) => apiFetch(`/api/v1/clubs/${clubId}/staff/${id}/deactivate`, { method: 'POST' }),
 };
