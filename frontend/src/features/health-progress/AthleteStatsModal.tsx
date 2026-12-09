@@ -8,13 +8,14 @@ import { medicalApi } from '@/api/endpoints/medical';
 import { HealthModal } from './HealthModal';
 import { PerformanceModal } from './PerformanceModal';
 
-export function AthleteStatsModal({ open, onOpenChange, clubId, athlete, canMedicalRead, canMedicalWrite, canPhysicalWrite }: { open: boolean; onOpenChange: (o:boolean)=>void; clubId:string; athlete:any; canMedicalRead:boolean; canMedicalWrite:boolean; canPhysicalWrite:boolean; }) {
+export function AthleteStatsModal({ open, onOpenChange, clubId, athlete, canMedicalRead, canMedicalWrite, canPhysicalRead, canPhysicalWrite }: { open: boolean; onOpenChange: (o:boolean)=>void; clubId:string; athlete:any; canMedicalRead:boolean; canMedicalWrite:boolean; canPhysicalRead:boolean; canPhysicalWrite:boolean; }) {
   const [healthOpen, setHealthOpen] = useState<false | 'data' | 'injury' | 'history'>(false);
   const [perfOpen, setPerfOpen] = useState<false | 'tests' | 'progress'>(false);
+  const canPhysical = canPhysicalRead || canPhysicalWrite;
   const summaryQ = useQuery({ queryKey: ['med-summary', clubId, athlete?.id], queryFn: () => medicalApi.summary(clubId, athlete.id), enabled: open && !!clubId && !!athlete?.id && canMedicalRead });
   const sportsQ = useQuery({ queryKey: ['sports-summary', clubId, athlete?.id], queryFn: () => healthApi.sportsSummary(clubId, athlete.id), enabled: open && !!clubId && !!athlete?.id });
   const measQ = useQuery({ queryKey: ['health-meas', clubId, athlete?.id], queryFn: () => healthApi.measurements(clubId, athlete.id), enabled: open && !!clubId && !!athlete?.id && canMedicalRead });
-  const progQ = useQuery({ queryKey: ['perf-progress', clubId, athlete?.id], queryFn: () => healthApi.progress(clubId, athlete.id), enabled: open && !!clubId && !!athlete?.id && canPhysicalWrite });
+  const progQ = useQuery({ queryKey: ['perf-progress', clubId, athlete?.id], queryFn: () => healthApi.progress(clubId, athlete.id), enabled: open && !!clubId && !!athlete?.id && canPhysical });
 
   const last = measQ.data?.items?.[0];
   const s = sportsQ.data?.totals;
@@ -54,14 +55,14 @@ export function AthleteStatsModal({ open, onOpenChange, clubId, athlete, canMedi
           <div className="flex flex-wrap gap-2 pt-2">
             <Button size="sm" variant="outline" disabled={!canMedicalRead} onClick={()=>setHealthOpen('data')}>Datos de salud</Button>
             <Button size="sm" variant="outline" disabled={!canMedicalRead} onClick={()=>setHealthOpen('injury')}>Lesión / Historia</Button>
-            <Button size="sm" variant="outline" disabled={!canPhysicalWrite && !canMedicalRead} onClick={()=>setPerfOpen('tests')}>Rendimiento</Button>
-            <Button size="sm" variant="outline" disabled={!canPhysicalWrite && !canMedicalRead} onClick={()=>setPerfOpen('progress')}>Progreso</Button>
+            <Button size="sm" variant="outline" disabled={!canPhysical} onClick={()=>setPerfOpen('tests')}>Rendimiento</Button>
+            <Button size="sm" variant="outline" disabled={!canPhysical} onClick={()=>setPerfOpen('progress')}>Progreso</Button>
           </div>
           <div className="text-[11px] text-muted">Editable según permisos. Referencias orientativas, no diagnóstico.</div>
         </DialogContent>
       </Dialog>
-      {healthOpen && athlete?.id && <HealthModal open={!!healthOpen} onOpenChange={(o)=>!o&&setHealthOpen(false)} clubId={clubId} athleteId={athlete.id} canWrite={canMedicalWrite} initialTab={healthOpen} />}
-      {perfOpen && athlete?.id && <PerformanceModal open={!!perfOpen} onOpenChange={(o)=>!o&&setPerfOpen(false)} clubId={clubId} athleteId={athlete.id} canWrite={canPhysicalWrite} initialTab={perfOpen} />}
+      {healthOpen && athlete?.id && <HealthModal open={!!healthOpen} onOpenChange={(o)=>!o&&setHealthOpen(false)} clubId={clubId} athleteId={athlete.id} canRead={canMedicalRead} canWrite={canMedicalWrite} initialTab={healthOpen} />}
+      {perfOpen && athlete?.id && <PerformanceModal open={!!perfOpen} onOpenChange={(o)=>!o&&setPerfOpen(false)} clubId={clubId} athleteId={athlete.id} canRead={canPhysical} canWrite={canPhysicalWrite} initialTab={perfOpen} />}
     </>
   );
 }

@@ -41,7 +41,7 @@ Implementado F5–F7. `JOBS_ENABLED`. generateSessions, autoClose, generateFeeCh
 
 ## 8. Migraciones y despliegue
 - Drizzle Kit SQL versionado en `backend/drizzle/migrations`.
-- `0000_extensions` (citext, pgcrypto, btree_gist), `0001_core` (F1), `0002`–`0017` (clubes, plantillas, competencias, inventario, asistencia, finanzas, históricos, config competencias, prev_position, match clock, athlete register, división fee, payment check, mantenimiento de inventario).
+- `0000_extensions` (citext, pgcrypto, btree_gist), `0001_core` (F1), `0002`–`0018` (clubes, plantillas, competencias, inventario, asistencia, finanzas, históricos, config competencias, prev_position, match clock, athlete register, división fee, payment check, mantenimiento de inventario, salud/progreso).
 - `db/migrate.ts` usa advisory lock `sclub:migrations`.
 - `deploy.sh` lee `deploy.env`, build/push, pull remoto, corre `backend-migrate` antes de `up -d`, seed opcional por `RUN_SEED_ON_DEPLOY`.
 - Compose prod usa red externa `red-interna` y profile `tools`.
@@ -79,5 +79,12 @@ Implementado F5–F7. `JOBS_ENABLED`. generateSessions, autoClose, generateFeeCh
 - **Config de competencia**: `team_count`, `group_count`, `prizes[{position,sporting,economic}]`, `relegations{directTo,indirectTo}`, `qualifiers`, `bracket_pairs`.
 - **Rivales**: `competition_teams.status(active/relegated/promoted)`, `source(manual/copied/promoted)`, `carried_from_id`, `prev_position` (flechas persistentes).
 - **Jornadas**: `matchday` por ronda (1–18 para 10 equipos ida/vuelta, 5 partidos/jornada); `POST /competitions/:id/matchdays/:md/status` (completed/in_progress/pending) actualiza `prev_position` al completar.
+
+## 14. Salud y Progreso (módulo history) — 2026-12-08
+- **Vista** `/health-progress` (nav visible solo con módulo `history`): listado por jugador (fila) con disponibilidad derivada de lesiones activas/rehab, última medición y acciones ❤️ (salud/lesión/historia) / ⏱ (rendimiento/progreso) / Ver resumen. Deep-link `?athleteId=&tab=`.
+- **Plantilla**: botón de estadísticas en cuadrante inferior-izquierdo (solo módulo `history`) abre modal resumen deportivo+salud+progreso con acceso a los mismos modales editables.
+- **Datos**: `health_measurements` (snapshot antropométrico/FC/PA), extensiones de `injuries` + `injury_attachments` + catálogo `injury_catalog`, `performance_metric_definitions` (sistema/custom por club) y `performance_tests` (sesión, contexto `preseason|regular|offseason`).
+- **Reglas**: mediciones/tests son append-only; POST de medición/test devuelve resumen (deltas/tendencia, referencia orientativa no diagnóstica). Disponibilidad médica se deriva de lesiones (no usa `athletes.status` admin). Reportes `history` incluyen `health`/`performance` y `athleteId` para drill-down a la vista individual.
+- **Permisos**: lecturas gated por módulo `history`; escrituras `medical.write` (salud/lesiones) y `physical.write` (rendimiento/métricas).
 - **UI**: selector `< Jornada X / N >` centrado con fecha/estado; partido 1 fila `H h : a A (OK)`; completado propio → nota (historial), ajeno → editar; propio borde sólido + Preparar abajo; tabla con flechas a la derecha del nombre; rivales grid con lápiz (modal activar/desactivar/relegar/nombre/logo).
 - **Seed demo**: `Liga Clausura 2026` (10 equipos, 18 jornadas, md1–4 completadas, md5 en progreso, resto pendiente).

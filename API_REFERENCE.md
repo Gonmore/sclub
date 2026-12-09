@@ -81,4 +81,14 @@
 ### Fase 7 — Históricos (deportiva + clínica) · Estado: Implementado (Fase 7 cerrada 2026-12-01; tests 3; build front OK)
 - `GET /clubs/:clubId/matches/:id/sheet`, `PUT .../callups`, `POST .../events`, `DELETE .../events/:eid`, `GET /athletes/:aid/history`, `POST /seasons/:sid/snapshots`
 - `GET/PUT /clubs/:clubId/athletes/:aid/medical/profile`, `.../conditions`, `.../injuries`, `.../documents`, `.../anthropometrics`, `.../summary`
-- `GET /clubs/:clubId/reports/history?kind=scorers|assists|minutes|cards|staff|injuries|availability&seasonId&divisionId&from&to&format=csv`
+- `GET /clubs/:clubId/reports/history?kind=scorers|assists|minutes|cards|staff|injuries|availability|health|performance&seasonId&divisionId&from&to&format=csv` (filas de atleta incluyen `athleteId` al final para drill-down)
+
+### Extensión Salud y Progreso (módulo history) · Estado: Implementado (2026-12-08)
+- `GET /clubs/:clubId/health/athletes-overview?divisionId&search` — lista por jugador (disponibilidad derivada de lesión activa/rehab, última medición).
+- `GET /clubs/:clubId/health/catalog/injuries` · `GET/POST /clubs/:clubId/health/metrics` (métricas personalizadas por club).
+- `GET/POST /clubs/:clubId/athletes/:aid/health/measurements` — medición snapshot (IMC calculado); POST devuelve `summary` con deltas/referencias orientativas.
+- `GET/POST /clubs/:clubId/athletes/:aid/health/injuries` · `PATCH /clubs/:clubId/athletes/:aid/health/injuries/:injuryId` (estado/alta, notas; adjuntos por `fileIds`).
+- `GET /clubs/:clubId/athletes/:aid/health/history` — timeline combinado (mediciones, lesiones, condiciones, documentos).
+- `GET/POST /clubs/:clubId/athletes/:aid/performance/tests` — batch por sesión (`preseason|regular|offseason`); POST devuelve resumen tendencia/contexto.
+- `GET /clubs/:clubId/athletes/:aid/performance/progress?metricKeys=` · `GET /clubs/:clubId/athletes/:aid/sports-summary`.
+- Permisos: lecturas gated por módulo `history`; escrituras salud `medical.write`, rendimiento/métricas `physical.write`.

@@ -63,9 +63,12 @@ export function RosterPage() {
   const [wizardKind, setWizardKind] = useState('senior');
   const [statsAthlete, setStatsAthlete] = useState<any | null>(null);
   const showHealth = !!clubCtx?.modules?.includes('history');
-  const canMedicalRead = !!clubCtx && (clubCtx.isClubAdmin || (clubCtx.clubPerms ?? []).includes('medical.read'));
-  const canMedicalWrite = !!clubCtx && (clubCtx.isClubAdmin || (clubCtx.clubPerms ?? []).includes('medical.write'));
-  const canPhysicalWrite = !!clubCtx && (clubCtx.isClubAdmin || (clubCtx.clubPerms ?? []).includes('physical.write'));
+  const hasPerm = (p: string) => !!clubCtx && (clubCtx.isClubAdmin || (clubCtx.clubPerms ?? []).includes(p) || (clubCtx.clubPerms ?? []).includes('*'));
+  const canViewHistory = showHealth && hasPerm('history.read');
+  const canMedicalRead = canViewHistory || hasPerm('medical.read');
+  const canMedicalWrite = hasPerm('medical.write');
+  const canPhysicalRead = canViewHistory || hasPerm('physical.read') || hasPerm('physical.write');
+  const canPhysicalWrite = hasPerm('physical.write');
 
   const q = useQuery({ queryKey: ['athletes', clubId, divisionId], queryFn: () => athletesApi.list(clubId!, { divisionId: divisionId ?? undefined }), enabled: !!clubId });
   const allQ = useQuery({ queryKey: ['athletes-all', clubId], queryFn: () => athletesApi.list(clubId!), enabled: !!clubId });
@@ -459,6 +462,7 @@ export function RosterPage() {
           athlete={statsAthlete}
           canMedicalRead={canMedicalRead}
           canMedicalWrite={canMedicalWrite}
+          canPhysicalRead={canPhysicalRead}
           canPhysicalWrite={canPhysicalWrite}
         />
       )}

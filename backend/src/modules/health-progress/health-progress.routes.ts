@@ -71,7 +71,7 @@ async function ensureAthlete(ctx: any, aid: string) {
 }
 
 export const healthProgressRoutes: FastifyPluginAsync = async (app) => {
-  app.get('/:clubId/health/catalog/injuries', { preHandler: [authenticate, clubContext, requireModule('history'), requirePermission('medical.read')] }, async () => {
+  app.get('/:clubId/health/catalog/injuries', { preHandler: [authenticate, clubContext, requireModule('history')] }, async () => {
     const rows = await db.select().from(injuryCatalog).where(isNull(injuryCatalog.clubId));
     return rows.length ? rows : [
       { code:'ankle_sprain',name:'Esguince de tobillo',bodyPart:'tobillo' }, { code:'hamstring_strain',name:'Distension isquiotibial',bodyPart:'muslo posterior' },
@@ -83,7 +83,7 @@ export const healthProgressRoutes: FastifyPluginAsync = async (app) => {
     ];
   });
 
-  app.get('/:clubId/health/metrics', { preHandler: [authenticate, clubContext, requireModule('history'), requirePermission('physical.write')] }, async (req) => {
+  app.get('/:clubId/health/metrics', { preHandler: [authenticate, clubContext, requireModule('history')] }, async (req) => {
     const ctx = req.ctx!;
     const rows = await db.select().from(performanceMetricDefinitions).where(and(isNull(performanceMetricDefinitions.clubId)));
     const clubRows = await db.select().from(performanceMetricDefinitions).where(eq(performanceMetricDefinitions.clubId, ctx.clubId));
@@ -103,7 +103,7 @@ export const healthProgressRoutes: FastifyPluginAsync = async (app) => {
     return reply.status(201).send(row);
   });
 
-  app.get('/:clubId/athletes/:aid/health/measurements', { preHandler: [authenticate, clubContext, requireModule('history'), requirePermission('medical.read')] }, async (req) => {
+  app.get('/:clubId/athletes/:aid/health/measurements', { preHandler: [authenticate, clubContext, requireModule('history')] }, async (req) => {
     const ctx = req.ctx!; const { aid } = z.object({ aid: z.string().uuid() }).parse(req.params);
     const a = await ensureAthlete(ctx, aid);
     const rows = await db.select().from(healthMeasurements).where(eq(healthMeasurements.athleteId, aid)).orderBy(desc(healthMeasurements.measuredOn), desc(healthMeasurements.createdAt));
@@ -137,7 +137,7 @@ export const healthProgressRoutes: FastifyPluginAsync = async (app) => {
     return { item: row, summary: { reference: refHealth(ageOn(a.birthDate), a.sex), deltas: [delta('weightKg','Peso', 'lower_better'), bmiDelta(), delta('bodyFatPct','% grasa', 'lower_better'), delta('restingHrBpm','FC reposo', 'lower_better')], message: 'Guardado. Comparacion orientativa vs medicion anterior.' } };
   });
 
-  app.get('/:clubId/athletes/:aid/health/injuries', { preHandler: [authenticate, clubContext, requireModule('history'), requirePermission('medical.read')] }, async (req) => {
+  app.get('/:clubId/athletes/:aid/health/injuries', { preHandler: [authenticate, clubContext, requireModule('history')] }, async (req) => {
     const ctx = req.ctx!; const { aid } = z.object({ aid: z.string().uuid() }).parse(req.params);
     await ensureAthlete(ctx, aid);
     const rows = await db.select().from(injuries).where(eq(injuries.athleteId, aid)).orderBy(desc(injuries.occurredOn), desc(injuries.createdAt));
@@ -164,7 +164,7 @@ export const healthProgressRoutes: FastifyPluginAsync = async (app) => {
     return row;
   });
 
-  app.get('/:clubId/athletes/:aid/health/history', { preHandler: [authenticate, clubContext, requireModule('history'), requirePermission('medical.read')] }, async (req) => {
+  app.get('/:clubId/athletes/:aid/health/history', { preHandler: [authenticate, clubContext, requireModule('history')] }, async (req) => {
     const ctx = req.ctx!; const { aid } = z.object({ aid: z.string().uuid() }).parse(req.params);
     await ensureAthlete(ctx, aid);
     const [ms, inj, conds, docs] = await Promise.all([
@@ -182,7 +182,7 @@ export const healthProgressRoutes: FastifyPluginAsync = async (app) => {
     return { items };
   });
 
-  app.get('/:clubId/athletes/:aid/performance/tests', { preHandler: [authenticate, clubContext, requireModule('history'), requirePermission('physical.write')] }, async (req) => {
+  app.get('/:clubId/athletes/:aid/performance/tests', { preHandler: [authenticate, clubContext, requireModule('history')] }, async (req) => {
     const ctx = req.ctx!; const { aid } = z.object({ aid: z.string().uuid() }).parse(req.params);
     await ensureAthlete(ctx, aid);
     const rows = await db.select().from(performanceTests).where(eq(performanceTests.athleteId, aid)).orderBy(desc(performanceTests.measuredOn), desc(performanceTests.createdAt));
@@ -208,7 +208,7 @@ export const healthProgressRoutes: FastifyPluginAsync = async (app) => {
     return reply.status(201).send({ items: inserted, summary });
   });
 
-  app.get('/:clubId/athletes/:aid/performance/progress', { preHandler: [authenticate, clubContext, requireModule('history'), requirePermission('physical.write')] }, async (req) => {
+  app.get('/:clubId/athletes/:aid/performance/progress', { preHandler: [authenticate, clubContext, requireModule('history')] }, async (req) => {
     const ctx = req.ctx!; const { aid } = z.object({ aid: z.string().uuid() }).parse(req.params);
     const q = z.object({ metricKeys: z.string().optional() }).parse(req.query);
     await ensureAthlete(ctx, aid);
@@ -237,7 +237,7 @@ export const healthProgressRoutes: FastifyPluginAsync = async (app) => {
     return { athleteId: aid, categories, totals };
   });
 
-  app.get('/:clubId/health/athletes-overview', { preHandler: [authenticate, clubContext, requireModule('history'), requirePermission('medical.read')] }, async (req) => {
+  app.get('/:clubId/health/athletes-overview', { preHandler: [authenticate, clubContext, requireModule('history')] }, async (req) => {
     const ctx = req.ctx!;
     const q = z.object({ divisionId: z.string().uuid().optional(), search: z.string().optional() }).parse(req.query);
     const where = [eq(rosterEntries.clubId, ctx.clubId), isNull(rosterEntries.leftOn)];
