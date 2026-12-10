@@ -53,13 +53,13 @@ export const meRoutes: FastifyPluginAsync = async (app) => {
         let logoUrl: string | null = null;
         if (c.logoFileId) { const f = await db.query.files.findFirst({ where: eq(files.id, c.logoFileId) }); if (f) logoUrl = await presignGet(f.bucket, f.objectKey); }
         clubOut.push({
-          id: c.id, name: c.name, slug: c.slug, logoUrl, primaryColor: c.primaryColor, secondaryColor: c.secondaryColor, discipline: c.disciplineId,
+          id: c.id, name: c.name, slug: c.slug, logoUrl, primaryColor: c.primaryColor, secondaryColor: c.secondaryColor, city: c.city, discipline: c.disciplineId,
           modules: mods.map((x) => x.module), isClubAdmin,
           clubPerms: [...clubPerms],
           divisions: divs.map((d) => ({ id: d.id, name: d.name, branch: d.branch, kind: d.kind, birthYearFrom: d.birthYearFrom, birthYearTo: d.birthYearTo, isPaid: d.isPaid, monthlyFee: d.monthlyFee, perms: (divPerms.find((x) => x.divisionId === d.id)?.perms ?? []) })),
         });
       }
-      out.push({ id: tenant.id, name: tenant.name, slug: tenant.slug, role: m.role, status: tenant.status, clubs: clubOut });
+      out.push({ id: tenant.id, name: tenant.name, slug: tenant.slug, role: m.role, status: tenant.status, locale: tenant.locale, currency: tenant.currency, timezone: tenant.timezone, clubs: clubOut });
     }
     return { tenants: out };
   });

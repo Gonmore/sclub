@@ -20,6 +20,7 @@ type Props = {
   initialLng?: string | number | null;
   radiusMeters?: number | null;
   title?: string;
+  searchContext?: string;
   onSave: (v: { lat: number; lng: number; radiusMeters: number }) => void;
   saving?: boolean;
 };
@@ -31,7 +32,7 @@ function num(v: any): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
-export function LocationPickerModal({ open, onOpenChange, initialLat, initialLng, radiusMeters, title, onSave, saving }: Props) {
+export function LocationPickerModal({ open, onOpenChange, initialLat, initialLng, radiusMeters, title, searchContext, onSave, saving }: Props) {
   const mapRef = useRef<HTMLDivElement | null>(null);
   const mapObj = useRef<L.Map | null>(null);
   const markerRef = useRef<L.Marker | null>(null);
@@ -111,10 +112,23 @@ export function LocationPickerModal({ open, onOpenChange, initialLat, initialLng
     if (!q) return;
     setSearching(true);
     try {
-      const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&q=${encodeURIComponent(q)}`;
-      const res = await fetch(url, { headers: { 'Accept': 'application/json' } });
-      const data = (await res.json()) as SearchResult[];
-      setResults(Array.isArray(data) ? data : []);
+      const ctx = (searchContext ?? '').trim();
+      const parts = ctx.split(',').map((p) => p.trim()).filter(Boolean);
+      const city = parts[0] ?? '';
+      const countryCode = (parts[1] ?? '').toLowerCase();
+      const qWithCtx = city && !q.toLowerCase().includes(city.toLowerCase()) ? `${q}, ${city}` : q;
+      const run = async (term: string, cc?: string) => {
+        const params = new URLSearchParams({ format: 'jsonv2', limit: '6', q: term, addressdetails: '0' });
+        if (cc) params.set('countrycodes', cc);
+        const res = await fetch(`https://nominatim.openstreetmap.org/search?${params.toString()}`, { headers: { 'Accept': 'application/json', 'Accept-Language': 'es' } });
+        const data = (await res.json()) as SearchResult[];
+        return Array.isArray(data) ? data : [];
+      };
+      let data = await run(qWithCtx, countryCode || undefined);
+      if (!data.length && countryCode) data = await run(qWithCtx);
+      if (!data.length && qWithCtx !== q) data = await run(q, countryCode || undefined);
+      if (!data.length && qWithCtx !== q) data = await run(q);
+      setResults(data);
     } catch {
       setResults([]);
     } finally {

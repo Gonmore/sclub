@@ -176,7 +176,10 @@ export const attendanceRoutes: FastifyPluginAsync = async (app) => {
     }).parse(req.body);
     const [s] = await db.select().from(attendanceSessions).where(and(eq(attendanceSessions.id, id), eq(attendanceSessions.clubId, ctx.clubId)));
     if (!s) throw new AppError('NOT_FOUND', 404, 'Session not found');
-    if (s.status === 'closed' || s.status === 'cancelled') throw new AppError('SESSION_NOT_EDITABLE', 409, 'Session not editable');
+    if (s.status === 'cancelled') throw new AppError('SESSION_NOT_EDITABLE', 409, 'Session not editable');
+    const keys = Object.keys(body).filter((k) => (body as any)[k] !== undefined);
+    const locationOnly = keys.length > 0 && keys.every((k) => ['locationLat', 'locationLng', 'geofenceRadiusMeters', 'locationRequired', 'venueId'].includes(k));
+    if (s.status === 'closed' && !locationOnly) throw new AppError('SESSION_NOT_EDITABLE', 409, 'Session closed: only location can be updated');
     const patch: any = { ...body, updatedAt: new Date() };
     if (body.scheduledStart) patch.scheduledStart = new Date(body.scheduledStart);
     if (body.scheduledEnd) patch.scheduledEnd = new Date(body.scheduledEnd);
@@ -184,7 +187,8 @@ export const attendanceRoutes: FastifyPluginAsync = async (app) => {
     const end = patch.scheduledEnd ?? s.scheduledEnd;
     if (end <= start) throw new AppError('VALIDATION_ERROR', 400, 'Invalid range');
     if (body.opensMinutesBefore !== undefined) patch.checkinOpensAt = new Date(start.getTime() - body.opensMinutesBefore * 60_000);
-    if (body.scheduledEnd) patch.checkinClosesAt = end;
+    if (body.scheduledStart !== undefined && body.opensMinutesBefore === undefined) patch.checkinOpensAt = new Date(start.getTime() - (s.toleranceMinutes ? (s.checkinOpensAt ? Math.round((start.getTime() - s.checkinOpensAt.getTime()) / 60000) : 30) : 30) * 60_000);
+    if (body.scheduledEnd !== undefined) patch.checkinClosesAt = end;
     if (body.locationLat !== undefined) patch.locationLat = body.locationLat == null ? null : String(body.locationLat);
     if (body.locationLng !== undefined) patch.locationLng = body.locationLng == null ? null : String(body.locationLng);
     if (body.divisionIds) {
@@ -198,7 +202,7 @@ export const attendanceRoutes: FastifyPluginAsync = async (app) => {
       await db.delete(attendanceSessionDivisions).where(eq(attendanceSessionDivisions.sessionId, id));
       await db.insert(attendanceSessionDivisions).values(body.divisionIds.map((divisionId) => ({ sessionId: id, divisionId }))).onConflictDoNothing();
     }
-    return u;
+    return { ...u, divisionIds: body.divisionIds ?? (await db.select().from(attendanceSessionDivisions).where(eq(attendanceSessionDivisions.sessionId, id))).map((r) => r.divisionId) };
   });
 
   app.post('/:clubId/attendance/sessions/:id/cancel', { preHandler: [authenticate, clubContext, requireModule('attendance'), requirePermission('attendance.manage')] }, async (req) => {

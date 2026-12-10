@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { QRCodeSVG } from 'qrcode.react';
-import { Eye, QrCode, Cone } from 'lucide-react';
+import { Eye, QrCode, Cone, MapPin } from 'lucide-react';
 import { PageHeader } from '@/components/common/PageHeader';
 import { EmptyState } from '@/components/common/states';
 import { Button } from '@/components/ui/button';
@@ -202,13 +202,17 @@ export function AttendancePage() {
                       <div className="text-xs text-muted">{s.locationLat && s.locationLng ? `Ubicación: ${Number(s.locationLat).toFixed(5)}, ${Number(s.locationLng).toFixed(5)} · radio ${s.geofenceRadiusMeters ?? 1000}m` : 'Ubicación: por definir (se resolverá por mayoría al cerrar)'}</div>
                     </div>
                     <div className="flex items-center gap-2 flex-wrap">
-                      <button className="inline-flex h-9 w-9 items-center justify-center text-primary hover:opacity-80" aria-label="Ver asistencia" title="Ver asistencia" onClick={() => setHistoryId(s.id)}><Eye className="h-5 w-5" /></button>
-                      <button className="inline-flex h-9 w-9 items-center justify-center hover:opacity-80" aria-label="Ubicación" title={s.locationLat && s.locationLng ? 'Ver/editar ubicación' : 'Definir ubicación'} onClick={() => {
-                        if (canWrite && s.status !== 'closed' && s.status !== 'cancelled') { setEditSession(s); setLocLat(s.locationLat != null ? String(s.locationLat) : ''); setLocLng(s.locationLng != null ? String(s.locationLng) : ''); setRadiusM(String(s.geofenceRadiusMeters ?? 1000)); setMapTarget('session'); setEditOpen(false); setMapOpen(true); }
-                        else if (s.locationLat && s.locationLng) window.open(`https://www.google.com/maps/search/?api=1&query=${s.locationLat},${s.locationLng}`, '_blank');
-                        else { setEditSession(s); setLocLat(''); setLocLng(''); setRadiusM(String(s.geofenceRadiusMeters ?? 1000)); setMapTarget('session'); setEditOpen(false); setMapOpen(true); }
-                      }}>📍</button>
-                      {canWrite && s.status !== 'closed' && s.status !== 'cancelled' && <button className="inline-flex h-9 px-2 items-center justify-center text-primary hover:opacity-80 text-xs border border-border rounded-sm" onClick={() => { setEditSession(s); setLocLat(s.locationLat != null ? String(s.locationLat) : ''); setLocLng(s.locationLng != null ? String(s.locationLng) : ''); setRadiusM(String(s.geofenceRadiusMeters ?? 1000)); setEditOpen(true); }}>Editar</button>}
+                      <button type="button" className="inline-flex h-9 w-9 items-center justify-center text-primary hover:opacity-80" aria-label="Ver asistencia" title="Ver asistencia" onClick={() => setHistoryId(s.id)}><Eye className="h-5 w-5" /></button>
+                      <button type="button" className="inline-flex h-9 w-9 items-center justify-center hover:opacity-80" aria-label="Ubicación" title={s.locationLat && s.locationLng ? 'Ver/editar ubicación' : 'Definir ubicación'} onClick={() => {
+                        setEditSession(s);
+                        setLocLat(s.locationLat != null ? String(s.locationLat) : '');
+                        setLocLng(s.locationLng != null ? String(s.locationLng) : '');
+                        setRadiusM(String(s.geofenceRadiusMeters ?? 1000));
+                        setMapTarget('session');
+                        setEditOpen(false);
+                        setMapOpen(true);
+                      }}><MapPin className="h-5 w-5 text-primary" /></button>
+                      {canWrite && s.status !== 'closed' && s.status !== 'cancelled' && <button type="button" className="inline-flex h-9 px-2 items-center justify-center text-primary hover:opacity-80 text-xs border border-border rounded-sm" onClick={() => { setEditSession(s); setLocLat(s.locationLat != null ? String(s.locationLat) : ''); setLocLng(s.locationLng != null ? String(s.locationLng) : ''); setRadiusM(String(s.geofenceRadiusMeters ?? 1000)); setEditOpen(true); }}>Editar</button>}
                       <Badge>{s.status}</Badge>
                       {s.status === 'scheduled' && <Button size="sm" disabled={!canWrite} onClick={() => open.mutate(s.id)}>Abrir</Button>}
                       {s.status === 'open' && <><Link to={`/live/${s.id}`}><Button size="sm" variant="outline">En vivo</Button></Link><Button size="sm" variant="danger" disabled={!canWrite} onClick={() => close.mutate(s.id)}>Cerrar</Button></>}
@@ -270,12 +274,17 @@ export function AttendancePage() {
             initialLng={locLng}
             radiusMeters={Number(radiusM) || 1000}
             title={mapTarget === 'session' ? 'Ubicación de la sesión (este día)' : 'Ubicación predeterminada de la sesión'}
+            searchContext={[club?.city, (tenant as any)?.locale?.split('-')?.[1]].filter(Boolean).join(', ')}
             saving={saveSession.isPending && mapTarget === 'session'}
-            onSave={({ lat, lng, radiusMeters }) => {
+            onSave={async ({ lat, lng, radiusMeters }) => {
               setLocLat(String(lat)); setLocLng(String(lng)); setRadiusM(String(radiusMeters));
               if (mapTarget === 'session' && editSession?.id) {
-                saveSession.mutate({ id: editSession.id, body: { locationLat: lat, locationLng: lng, geofenceRadiusMeters: radiusMeters } });
-                setMapOpen(false);
+                try {
+                  await saveSession.mutateAsync({ id: editSession.id, body: { locationLat: lat, locationLng: lng, geofenceRadiusMeters: radiusMeters } });
+                  setMapOpen(false);
+                } catch (e: any) {
+                  alert(e?.data?.error?.message ?? e?.message ?? 'No se pudo guardar la ubicación');
+                }
               } else {
                 setMapOpen(false);
               }
