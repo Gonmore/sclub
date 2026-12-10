@@ -193,6 +193,8 @@ export function RosterPage() {
                     <Badge className="px-1.5 py-0 text-[10px] bg-muted text-white">{a.age ?? ageOn(a.birthDate)} años</Badge>
                     {a.googleSub && <Badge className="px-1.5 py-0 text-[10px] bg-success text-white">Registrado</Badge>}
                     {!isActive && <Badge className="px-1.5 py-0 text-[10px] bg-danger text-white">Inactivo</Badge>}
+                    {a.injuryStatus === 'active' && <span className="inline-flex items-center justify-center h-5 w-5 rounded-full bg-danger/10 text-danger text-[11px] font-bold" title={`Lesionado${a.injuryLabel ? `: ${a.injuryLabel}` : ''}. No convocable.`} aria-label="Lesionado">+</span>}
+                    {a.injuryStatus === 'recovery' && <span className="inline-flex items-center justify-center h-5 w-5 rounded-full bg-success/10 text-success text-[11px] font-bold" title={`En rehabilitación${a.injuryLabel ? `: ${a.injuryLabel}` : ''}. Convocable, no recomendado.`} aria-label="En rehabilitación">+</span>}
                   </div>
                 </div>
               </div>

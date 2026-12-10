@@ -2,7 +2,7 @@ import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { db } from '../../db/client.js';
-import { matches, matchCallups, matchEvents, athleteMatchStats, seasonSnapshots, seasons, athletes, rosterEntries, disciplineEventTypes, disciplinePositions, disciplineFormations, disciplines, clubs } from '../../db/schema/index.js';
+import { matches, matchCallups, matchEvents, athleteMatchStats, seasonSnapshots, seasons, athletes, rosterEntries, disciplineEventTypes, disciplinePositions, disciplineFormations, disciplines, clubs, injuries } from '../../db/schema/index.js';
 import { authenticate } from '../../plugins/auth.js';
 import { clubContext, requireModule, requirePermission } from '../../plugins/tenant-context.js';
 import { AppError } from '../../lib/errors.js';
@@ -72,6 +72,8 @@ export const sportsHistoryRoutes: FastifyPluginAsync = async (app) => {
       if (rows.length !== ids.length) throw new AppError('ATHLETE_NOT_FOUND', 422, 'Athlete not found');
       const inactive = rows.filter((r) => r.status === 'inactive');
       if (inactive.length) throw new AppError('ATHLETE_INACTIVE', 422, 'Cannot call up inactive athletes', { athleteIds: inactive.map((r) => r.id) });
+      const injRows = await db.select({ athleteId: injuries.athleteId }).from(injuries).where(and(eq(injuries.tenantId, ctx.tenantId), inArray(injuries.athleteId, ids), eq(injuries.status, 'active')));
+      if (injRows.length) throw new AppError('ATHLETE_INJURED', 422, 'Cannot call up injured athletes', { athleteIds: injRows.map((r) => r.athleteId) });
     }
     return db.transaction(async (tx) => {
       await tx.delete(matchCallups).where(eq(matchCallups.matchId, id));

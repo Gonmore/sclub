@@ -2,7 +2,8 @@ import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
 import { and, eq, inArray, isNull } from 'drizzle-orm';
 import { db } from '../../db/client.js';
-import { athletes, athleteGuardians, rosterEntries, divisions } from '../../db/schema/index.js';
+import { athletes, athleteGuardians, rosterEntries, divisions, injuries } from '../../db/schema/index.js';
+import { desc } from 'drizzle-orm';
 import { authenticate } from '../../plugins/auth.js';
 import { clubContext, requirePermission } from '../../plugins/tenant-context.js';
 import { AppError } from '../../lib/errors.js';
@@ -64,7 +65,19 @@ export const athletesRoutes: FastifyPluginAsync = async (app) => {
     const rows = await db.select({ entry: rosterEntries, athlete: athletes }).from(rosterEntries)
       .innerJoin(athletes, eq(rosterEntries.athleteId, athletes.id))
       .where(and(...where)).limit(limit).offset(offset);
-    return rows.map((r) => ({ ...r.athlete, rosterEntry: r.entry, age: ageOn(r.athlete.birthDate) }));
+    const ids = rows.map((r) => r.athlete.id);
+    const injuryRows = ids.length
+      ? await db.select({ athleteId: injuries.athleteId, status: injuries.status, injuryType: injuries.injuryType, customName: injuries.customName, catalogKey: injuries.catalogKey, occurredOn: injuries.occurredOn })
+          .from(injuries)
+          .where(and(eq(injuries.tenantId, ctx.tenantId), inArray(injuries.athleteId, ids), inArray(injuries.status, ['active', 'rehab'])))
+          .orderBy(desc(injuries.occurredOn))
+      : [];
+    const injuryByAthlete = new Map<string, { status: string; label: string }>();
+    for (const inj of injuryRows) {
+      if (injuryByAthlete.has(inj.athleteId)) continue;
+      injuryByAthlete.set(inj.athleteId, { status: inj.status, label: inj.customName || inj.injuryType || inj.catalogKey || 'Lesión' });
+    }
+    return rows.map((r) => ({ ...r.athlete, rosterEntry: r.entry, age: ageOn(r.athlete.birthDate), injuryStatus: injuryByAthlete.get(r.athlete.id)?.status ?? null, injuryLabel: injuryByAthlete.get(r.athlete.id)?.label ?? null }));
   });
 
   app.get('/:clubId/athletes/lookup', { preHandler: [authenticate, clubContext, requirePermission('roster.write')] }, async (req) => {

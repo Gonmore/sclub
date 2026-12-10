@@ -110,6 +110,8 @@ function CallupTab({ clubId, matchId, sheet, onSaved }: any) {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const q = useQuery({ queryKey: ['roster', clubId, sheet.match?.divisionId], queryFn: () => athletesApi.list(clubId, { divisionId: sheet.match?.divisionId }), enabled: !!sheet.match?.divisionId });
   const activePlayers = useMemo(() => (q.data ?? []).filter((a: any) => a.status !== 'inactive'), [q.data]);
+  const isInjured = (a: any) => a.injuryStatus === 'active';
+  const isRehab = (a: any) => a.injuryStatus === 'rehab';
   const save = useMutation({
     mutationFn: async () => {
       const rosterById = new Map(activePlayers.map((a: any) => [a.id, a]));
@@ -121,7 +123,11 @@ function CallupTab({ clubId, matchId, sheet, onSaved }: any) {
     },
     onSuccess: onSaved,
   });
-  const toggle = (id: string) => setSelected((p) => { const n = new Set(p); if (n.has(id)) n.delete(id); else if (n.size < Number(count)) n.add(id); return n; });
+  const toggle = (id: string) => {
+    const a = activePlayers.find((x: any) => x.id === id);
+    if (a && isInjured(a)) return;
+    setSelected((p) => { const n = new Set(p); if (n.has(id)) n.delete(id); else if (n.size < Number(count)) n.add(id); return n; });
+  };
   const onPickDate = (iso: string) => {
     if (!iso) return;
     const [y, m, d] = iso.split('-').map(Number);
@@ -163,16 +169,22 @@ function CallupTab({ clubId, matchId, sheet, onSaved }: any) {
         </div>
       </div>
       <div className="grid grid-cols-3 sm:grid-cols-4 gap-2 max-h-72 overflow-y-auto">
-        {activePlayers.map((a: any) => (
-          <button key={a.id} onClick={() => toggle(a.id)} className={`rounded-sm border p-2 flex flex-col items-center gap-1 ${selected.has(a.id) ? 'border-primary bg-primary/10' : 'border-border'}`}>
+        {activePlayers.map((a: any) => {
+          const injured = isInjured(a);
+          const rehab = isRehab(a);
+          return (
+          <button key={a.id} onClick={() => toggle(a.id)} disabled={injured} title={injured ? `Lesionado${a.injuryLabel ? `: ${a.injuryLabel}` : ''}. No convocable.` : rehab ? `En rehabilitación${a.injuryLabel ? `: ${a.injuryLabel}` : ''}. Convocable, no recomendado.` : undefined} className={`relative rounded-sm border p-2 flex flex-col items-center gap-1 ${selected.has(a.id) ? 'border-primary bg-primary/10' : 'border-border'} ${injured ? 'opacity-50 cursor-not-allowed' : ''}`}>
+            {(injured || rehab) && <span className={`absolute top-1 right-1 inline-flex h-4 w-4 items-center justify-center rounded-full text-[10px] font-bold ${injured ? 'bg-danger/15 text-danger' : 'bg-success/15 text-success'}`}>+</span>}
             <AvatarName firstName={a.firstName} lastName={a.lastName} avatarUrl={a.avatarUrl} size={36} />
             <span className="text-xs font-medium">#{a.rosterEntry?.jerseyNumber ?? '-'}</span>
             <span className="text-[10px] truncate w-full text-center">{a.firstName} {a.lastName}</span>
+            {rehab && <span className="text-[9px] text-success">Rehab</span>}
           </button>
-        ))}
+          );
+        })}
       </div>
-      <div className="flex items-center justify-between">
-        <span className="text-xs text-muted">{selected.size}/{count} convocados</span>
+      <div className="flex items-center justify-between gap-2 flex-wrap">
+        <span className="text-xs text-muted">{selected.size}/{count} convocados · <span className="text-danger">+ roja</span> no convocable · <span className="text-success">+ verde</span> rehab (no recomendado)</span>
         <Button size="sm" disabled={save.isPending || selected.size === 0} onClick={() => save.mutate()}>Guardar convocatoria</Button>
       </div>
     </div>
