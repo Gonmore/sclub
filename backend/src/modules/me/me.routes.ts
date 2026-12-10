@@ -59,7 +59,7 @@ export const meRoutes: FastifyPluginAsync = async (app) => {
           divisions: divs.map((d) => ({ id: d.id, name: d.name, branch: d.branch, kind: d.kind, birthYearFrom: d.birthYearFrom, birthYearTo: d.birthYearTo, isPaid: d.isPaid, monthlyFee: d.monthlyFee, perms: (divPerms.find((x) => x.divisionId === d.id)?.perms ?? []) })),
         });
       }
-      out.push({ id: tenant.id, name: tenant.name, role: m.role, status: tenant.status, clubs: clubOut });
+      out.push({ id: tenant.id, name: tenant.name, slug: tenant.slug, role: m.role, status: tenant.status, clubs: clubOut });
     }
     return { tenants: out };
   });

@@ -24,10 +24,11 @@ async function refreshAccessToken(): Promise<string | null> {
 export async function apiFetch<T>(path: string, init: RequestInit = {}, retry = true): Promise<T> {
   const token = useAuthStore.getState().accessToken;
   const headers = new Headers(init.headers);
+  const hasAuth = headers.has('Authorization');
   if (!headers.has('Content-Type') && init.body) headers.set('Content-Type', 'application/json');
-  if (token) headers.set('Authorization', `Bearer ${token}`);
+  if (token && !hasAuth) headers.set('Authorization', `Bearer ${token}`);
   const res = await fetch(`${env.VITE_API_BASE_URL}${path}`, { ...init, headers, credentials: 'include' });
-  if (res.status === 401 && retry) {
+  if (res.status === 401 && retry && !hasAuth) {
     const next = await refreshAccessToken();
     if (next) return apiFetch<T>(path, init, false);
     useAuthStore.getState().clear();

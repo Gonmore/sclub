@@ -26,7 +26,7 @@ export function LiveSessionPage() {
     return () => { alive = false; clearInterval(t); };
   }, [clubId, id]);
 
-  const qrUrl = club && tenant ? `${window.location.origin}/api/v1/public/attendance/checkin?c=${encodeURIComponent(`${tenant.slug}.${club.slug}`)}` : `${env.VITE_API_BASE_URL}/api/v1/public/attendance/checkin`;
+  const qrUrl = data?.qr?.url || (club && tenant?.slug ? `${window.location.origin}/api/v1/public/attendance/checkin?c=${encodeURIComponent(`${tenant.slug}.${club.slug}`)}` : '');
 
   return (
     <div className="min-h-screen bg-secondary text-white flex flex-col items-center justify-center p-6 gap-6">

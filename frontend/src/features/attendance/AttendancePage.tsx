@@ -96,7 +96,7 @@ export function AttendancePage() {
   const close = useMutation({ mutationFn: (id: string) => attendanceApi.close(clubId!, id), onSuccess: () => qc.invalidateQueries({ queryKey: ['attendance', clubId] }) });
 
   const tenant = me.data?.tenants.find((t) => t.clubs.some((c) => c.id === clubId));
-  const qrUrl = club && tenant ? `${window.location.origin}/api/v1/public/attendance/checkin?c=${encodeURIComponent(`${tenant.slug}.${club.slug}`)}` : '';
+  const qrUrl = club && tenant?.slug ? `${window.location.origin}/api/v1/public/attendance/checkin?c=${encodeURIComponent(`${tenant.slug}.${club.slug}`)}` : '';
   const selectedType = TYPE_OPTIONS.find((t) => t.value === sessionType);
   const realType = (selectedType as any)?.map ?? selectedType?.value ?? 'training';
   const customTypeValue = sessionType === 'custom' ? (customType.trim() || 'Entrenamiento') : null;
