@@ -139,7 +139,20 @@ export const attendanceRoutes: FastifyPluginAsync = async (app) => {
     const eligible = await eligibleAthleteIds(id, new Date());
     const recs = await db.select().from(attendanceRecords).where(eq(attendanceRecords.sessionId, id));
     const map = new Map(recs.map((r) => [r.athleteId, r]));
-    return eligible.map((a) => map.get(a) ?? { athleteId: a, status: 'pending' });
+    const { athletes } = await import('../../db/schema/index.js');
+    const rows = eligible.length ? await db.select({ id: athletes.id, firstName: athletes.firstName, lastName: athletes.lastName }).from(athletes).where(inArray(athletes.id, eligible)) : [];
+    const nameById = new Map(rows.map((r) => [r.id, `${r.firstName} ${r.lastName}`.trim()]));
+    return eligible.map((a) => {
+      const rec: any = map.get(a);
+      return {
+        athleteId: a,
+        athleteName: nameById.get(a) ?? a.slice(0, 8),
+        status: rec?.status ?? 'pending',
+        checkedInAt: rec?.checkedInAt ?? null,
+        source: rec?.source ?? null,
+        reason: rec?.reason ?? null,
+      };
+    });
   });
   app.put('/:clubId/attendance/sessions/:id/records/:athleteId', { preHandler: [authenticate, clubContext, requireModule('attendance'), requirePermission('attendance.manage')] }, async (req) => {
     const ctx = req.ctx!; const { id, athleteId } = z.object({ id: z.string().uuid(), athleteId: z.string().uuid() }).parse(req.params);

@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { QRCodeSVG } from 'qrcode.react';
+import { Eye, QrCode, Cone } from 'lucide-react';
 import { PageHeader } from '@/components/common/PageHeader';
 import { EmptyState } from '@/components/common/states';
 import { Button } from '@/components/ui/button';
@@ -11,31 +13,148 @@ import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogHeader } from '@/components/ui/dialog';
 import { attendanceApi } from '@/api/endpoints/attendance';
 import { useCtxStore } from '@/stores/context.store';
-import { useClubPerms } from '@/hooks/usePermissions';
+import { useClubPerms, useMeContext } from '@/hooks/usePermissions';
+import { env } from '@/config/env';
 import { ManualMarkSheet } from './ManualMarkSheet';
 import { RequestsPanel } from './RequestsPanel';
 import { SchedulesPanel } from './SchedulesPanel';
+
+const TYPE_OPTIONS = [
+  { value: 'training', label: 'Físico' },
+  { value: 'training_tactical', label: 'Táctico', map: 'training' },
+  { value: 'training_technical', label: 'Técnico', map: 'training' },
+  { value: 'training_practice', label: 'Práctica', map: 'training' },
+  { value: 'match', label: 'Partido' },
+  { value: 'gym', label: 'Gimnasio' },
+  { value: 'other', label: 'Otro' },
+  { value: 'custom', label: 'Agregar tipo...', map: 'training' },
+];
+const DAY_NAMES = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+const STATUS_LABEL: Record<string, string> = { present: 'Presente', late: 'Tarde', absent: 'Ausente', justified: 'Justificado', pending: 'Pendiente' };
+
+function toIsoLocal(date: string, time: string) {
+  return new Date(`${date}T${time}:00`).toISOString();
+}
+function addMinutes(time: string, mins: number) {
+  const [h, m] = time.split(':').map(Number);
+  const d = new Date(2000, 0, 1, h || 0, (m || 0) + mins);
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+function fmtTime(v?: string | null) {
+  if (!v) return '-';
+  const d = new Date(v);
+  if (Number.isNaN(d.getTime())) return '-';
+  return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+}
 
 export function AttendancePage() {
   const qc = useQueryClient();
   const clubId = useCtxStore((s) => s.clubId);
   const divisionId = useCtxStore((s) => s.divisionId);
+  const me = useMeContext();
+  const club = me.data?.tenants.flatMap((t) => t.clubs).find((c) => c.id === clubId);
+  const divisions = club?.divisions ?? [];
   const perms = useClubPerms(clubId);
   const canRead = perms.can('attendance.read') || perms.can('attendance.manage');
   const canWrite = perms.can('attendance.manage');
   const [tab, setTab] = useState('sessions');
-  const [title, setTitle] = useState('');
-  const [start, setStart] = useState('');
-  const [end, setEnd] = useState('');
   const [markId, setMarkId] = useState<string | null>(null);
-  const q = useQuery({ queryKey: ['attendance', clubId], queryFn: () => attendanceApi.sessions(clubId!), enabled: !!clubId });
-  const create = useMutation({ mutationFn: (body: any) => attendanceApi.createSession(clubId!, body), onSuccess: () => { setTitle(''); setStart(''); setEnd(''); qc.invalidateQueries({ queryKey: ['attendance', clubId] }); } });
+  const [historyId, setHistoryId] = useState<string | null>(null);
+  const [qrOpen, setQrOpen] = useState(false);
+  const [createOpen, setCreateOpen] = useState(false);
+
+  const [mode, setMode] = useState<'once' | 'recurring'>('once');
+  const [title, setTitle] = useState('');
+  const [sessionType, setSessionType] = useState('training');
+  const [customType, setCustomType] = useState('');
+  const [sessionDivision, setSessionDivision] = useState('');
+  const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
+  const [startTime, setStartTime] = useState('18:00');
+  const [endTime, setEndTime] = useState('19:30');
+  const [recName, setRecName] = useState('entrenamiento fijo');
+  const [validFrom, setValidFrom] = useState(new Date().toISOString().slice(0, 10));
+  const [validTo, setValidTo] = useState('');
+  const [untilDisabled, setUntilDisabled] = useState(true);
+  const [days, setDays] = useState(() => DAY_NAMES.map((_, i) => ({ enabled: i < 5, start: '18:00', end: '19:30', type: 'training' })));
+
+  const q = useQuery({ queryKey: ['attendance', clubId], queryFn: () => attendanceApi.sessions(clubId!), enabled: !!clubId && canRead });
+  const historyQ = useQuery({ queryKey: ['attendance-records', clubId, historyId], queryFn: () => attendanceApi.records(clubId!, historyId!), enabled: !!clubId && !!historyId });
+  const createSession = useMutation({
+    mutationFn: async (payload: any) => {
+      if (payload.kind === 'once') return attendanceApi.createSession(clubId!, payload.body);
+      for (const body of payload.bodies) await attendanceApi.createSchedule(clubId!, body);
+      return null;
+    },
+    onSuccess: (_r, payload: any) => {
+      qc.invalidateQueries({ queryKey: ['attendance', clubId] });
+      qc.invalidateQueries({ queryKey: ['schedules', clubId] });
+      setCreateOpen(false);
+    },
+  });
+  const createSchedule = { isPending: false, error: null as any };
   const open = useMutation({ mutationFn: (id: string) => attendanceApi.open(clubId!, id), onSuccess: () => qc.invalidateQueries({ queryKey: ['attendance', clubId] }) });
   const close = useMutation({ mutationFn: (id: string) => attendanceApi.close(clubId!, id), onSuccess: () => qc.invalidateQueries({ queryKey: ['attendance', clubId] }) });
 
+  const qrUrl = `${env.VITE_API_BASE_URL}/api/v1/public/attendance/checkin`;
+  const selectedType = TYPE_OPTIONS.find((t) => t.value === sessionType);
+  const realType = (selectedType as any)?.map ?? selectedType?.value ?? 'training';
+  const customTypeValue = sessionType === 'custom' ? (customType.trim() || 'Entrenamiento') : null;
+  const sessionTitle = (title.trim() || (mode === 'recurring' ? recName.trim() : '') || customTypeValue || selectedType?.label || 'Sesión').trim();
+  const createError = (createSession.error as any)?.data?.error?.message;
+
+  function openCreate() {
+    setSessionDivision(divisionId ?? divisions[0]?.id ?? '');
+    setDate(new Date().toISOString().slice(0, 10));
+    setValidFrom(new Date().toISOString().slice(0, 10));
+    createSession.reset();
+    setCreateOpen(true);
+  }
+
+  async function submitCreate() {
+    const divId = sessionDivision || divisionId;
+    if (!divId) return;
+    if (mode === 'once') {
+      const st = startTime || '18:00';
+      const et = endTime || addMinutes(st, 90);
+      await createSession.mutateAsync({
+        kind: 'once',
+        body: {
+          title: sessionTitle,
+          eventType: realType,
+          divisionIds: [divId],
+          scheduledStart: toIsoLocal(date, st),
+          scheduledEnd: toIsoLocal(date, et),
+        },
+      });
+      return;
+    }
+    const selectedDays = days.map((d, i) => ({ ...d, weekday: i + 1 })).filter((d) => d.enabled);
+    const bodies = selectedDays.map((d) => {
+      const t = TYPE_OPTIONS.find((x) => x.value === d.type);
+      const mapped = (t as any)?.map ?? t?.value ?? 'training';
+      return {
+        title: (recName.trim() || 'entrenamiento fijo') + (selectedDays.length > 1 ? ` (${DAY_NAMES[d.weekday - 1]})` : ''),
+        eventType: mapped,
+        divisionIds: [divId],
+        weekdays: [d.weekday],
+        startTime: d.start,
+        endTime: d.end || addMinutes(d.start, 90),
+        validFrom,
+        ...(untilDisabled || !validTo ? {} : { validTo }),
+      };
+    });
+    await createSession.mutateAsync({ kind: 'recurring', bodies });
+  }
+
+  const historyRows = (historyQ.data ?? []) as any[];
+  const historySession = (q.data ?? []).find((s: any) => s.id === historyId);
+
   return (
     <div>
-      <PageHeader title="Asistencia" description="Sesiones, QR estático + ubicación, justificaciones" />
+      <PageHeader title="Asistencia" />
+      <div className="mb-4">
+        <Button variant="outline" onClick={() => setQrOpen(true)}><QrCode className="h-4 w-4 mr-2" />QR estático</Button>
+      </div>
       {!clubId && <EmptyState title="Selecciona un club" description="Elige un club en la barra de contexto." />}
       {clubId && !canRead && <EmptyState title="Sin permiso" description="No tienes permiso para ver asistencia." />}
       {clubId && canRead && (
@@ -46,45 +165,134 @@ export function AttendancePage() {
           </div>
 
           {tab === 'sessions' && (
-            <div className="grid gap-4 lg:grid-cols-[1fr_360px]">
-              <div className="space-y-3">
-                {q.isLoading && <div className="text-muted">Cargando...</div>}
-                {q.data?.length === 0 && <EmptyState title="Sin sesiones" description="Crea una sesión ocasional o usa horarios." />}
-                {q.data?.map((s) => (
-                  <Card key={s.id}><CardContent className="p-4 space-y-2">
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                      <div><div className="font-semibold">{s.title}</div><div className="text-sm text-muted">{s.scheduledStart} · {s.eventType}</div></div>
-                      <div className="flex items-center gap-2">
-                        <Badge>{s.status}</Badge>
-                        {s.status === 'scheduled' && <Button size="sm" disabled={!canWrite} onClick={() => open.mutate(s.id)}>Abrir</Button>}
-                        {s.status === 'open' && <><Link to={`/live/${s.id}`}><Button size="sm" variant="outline">En vivo</Button></Link><Button size="sm" variant="danger" disabled={!canWrite} onClick={() => close.mutate(s.id)}>Cerrar</Button></>}
-                      </div>
-                    </div>
-                    {s.status === 'open' && <Button size="sm" variant="ghost" onClick={() => setMarkId(s.id)}>Marcación manual</Button>}
-                    <Dialog open={markId === s.id} onOpenChange={(o) => { if (!o) setMarkId(null); }}>
-                      <DialogContent>
-                        <DialogHeader title="Marcación manual" />
-                        <ManualMarkSheet clubId={clubId!} sessionId={s.id} />
-                      </DialogContent>
-                    </Dialog>
-                  </CardContent></Card>
-                ))}
+            <div className="space-y-3">
+              <div className="flex justify-end">
+                <Button disabled={!canWrite} onClick={openCreate}><Cone className="h-4 w-4 mr-2" />Crear sesión</Button>
               </div>
-              <Card><CardContent className="p-4 space-y-3">
-                <h3 className="font-semibold">Sesión ocasional</h3>
-                <div className="space-y-1"><Label>Título</Label><Input value={title} onChange={(e) => setTitle(e.target.value)} /></div>
-                <div className="space-y-1"><Label>Inicio</Label><Input type="datetime-local" value={start} onChange={(e) => setStart(e.target.value)} /></div>
-                <div className="space-y-1"><Label>Fin</Label><Input type="datetime-local" value={end} onChange={(e) => setEnd(e.target.value)} /></div>
-                {create.error && <div className="text-sm text-danger">{(create.error as any)?.data?.error?.message ?? 'Error'}</div>}
-                <Button className="w-full" disabled={!canWrite || create.isPending || !title || !start || !end || !divisionId}
-                  onClick={() => create.mutate({ title, eventType: 'training', divisionIds: [divisionId], scheduledStart: new Date(start).toISOString(), scheduledEnd: new Date(end).toISOString() })}>
-                  {create.isPending ? 'Creando...' : 'Crear sesión'}
-                </Button>
-              </CardContent></Card>
+              {q.isLoading && <div className="text-muted">Cargando...</div>}
+              {q.data?.length === 0 && <EmptyState title="Sin sesiones" description="Crea una sesión ocasional o recurrente." />}
+              {q.data?.map((s: any) => (
+                <Card key={s.id}><CardContent className="p-4 space-y-2">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div><div className="font-semibold">{s.title}</div><div className="text-sm text-muted">{new Date(s.scheduledStart).toLocaleString()} · {s.eventType}</div></div>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <button className="inline-flex h-9 w-9 items-center justify-center text-primary hover:opacity-80" aria-label="Ver asistencia" title="Ver asistencia" onClick={() => setHistoryId(s.id)}><Eye className="h-5 w-5" /></button>
+                      <Badge>{s.status}</Badge>
+                      {s.status === 'scheduled' && <Button size="sm" disabled={!canWrite} onClick={() => open.mutate(s.id)}>Abrir</Button>}
+                      {s.status === 'open' && <><Link to={`/live/${s.id}`}><Button size="sm" variant="outline">En vivo</Button></Link><Button size="sm" variant="danger" disabled={!canWrite} onClick={() => close.mutate(s.id)}>Cerrar</Button></>}
+                    </div>
+                  </div>
+                  {s.status === 'open' && <Button size="sm" variant="ghost" onClick={() => setMarkId(s.id)}>Marcación manual</Button>}
+                  <Dialog open={markId === s.id} onOpenChange={(o) => { if (!o) setMarkId(null); }}>
+                    <DialogContent>
+                      <DialogHeader title="Marcación manual" />
+                      <ManualMarkSheet clubId={clubId!} sessionId={s.id} />
+                    </DialogContent>
+                  </Dialog>
+                </CardContent></Card>
+              ))}
             </div>
           )}
           {tab === 'schedules' && <SchedulesPanel clubId={clubId} divisionId={divisionId} />}
           {tab === 'requests' && <RequestsPanel clubId={clubId} />}
+
+          <Dialog open={qrOpen} onOpenChange={setQrOpen}>
+            <DialogContent>
+              <DialogHeader title="QR estático de asistencia" />
+              <div className="flex flex-col items-center gap-3">
+                <div className="bg-white p-3 rounded-md border border-border"><QRCodeSVG value={qrUrl} size={220} level="M" /></div>
+                <div className="text-xs text-muted text-center break-all">{qrUrl}</div>
+                <p className="text-xs text-muted text-center">Los atletas escanean este QR, inician sesión con Google y comparten su ubicación para marcar asistencia.</p>
+                <Button size="sm" variant="outline" onClick={() => navigator.clipboard?.writeText(qrUrl)}>Copiar link</Button>
+              </div>
+            </DialogContent>
+          </Dialog>
+
+          <Dialog open={!!historyId} onOpenChange={(o) => { if (!o) setHistoryId(null); }}>
+            <DialogContent className="max-w-lg">
+              <DialogHeader title={`Asistencia${historySession ? ` · ${historySession.title}` : ''}`} />
+              <div className="text-xs text-muted mb-2">Amarillo: tarde · Azul: justificado · Rojo: ausente/pendiente</div>
+              <div className="grid grid-cols-2 gap-2 text-xs font-semibold text-muted border-b border-border pb-1">
+                <div>Atleta</div><div>Ingreso</div>
+              </div>
+              <div className="max-h-[60vh] overflow-y-auto divide-y divide-border">
+                {historyQ.isLoading && <div className="text-sm text-muted py-3">Cargando...</div>}
+                {!historyQ.isLoading && historyRows.length === 0 && <div className="text-sm text-muted py-3">Sin registros.</div>}
+                {historyRows.map((r: any) => {
+                  const color = r.status === 'late' ? 'text-warning' : r.status === 'justified' ? 'text-info' : (r.status === 'absent' || r.status === 'pending') ? 'text-danger' : 'text-foreground';
+                  return (
+                    <div key={r.athleteId} className={`grid grid-cols-2 gap-2 py-2 text-sm ${color}`}>
+                      <div className="truncate">{r.athleteName ?? r.athleteId?.slice(0, 8)}</div>
+                      <div>{r.status === 'present' || r.status === 'late' ? fmtTime(r.checkedInAt) : STATUS_LABEL[r.status] ?? r.status}</div>
+                    </div>
+                  );
+                })}
+              </div>
+            </DialogContent>
+          </Dialog>
+
+          <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+            <DialogContent className="max-w-lg">
+              <DialogHeader title="Crear sesión" />
+              <div className="space-y-3">
+                <div className="space-y-1"><Label>División</Label>
+                  <select className="h-11 w-full rounded-sm border border-border bg-white px-2" value={sessionDivision} onChange={(e) => setSessionDivision(e.target.value)}>
+                    <option value="">Selecciona...</option>
+                    {divisions.map((d: any) => <option key={d.id} value={d.id}>{d.name}</option>)}
+                  </select>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <Button type="button" variant={mode === 'once' ? 'default' : 'outline'} onClick={() => setMode('once')}>Ocasional</Button>
+                  <Button type="button" variant={mode === 'recurring' ? 'default' : 'outline'} onClick={() => setMode('recurring')}>Recurrente</Button>
+                </div>
+
+                {mode === 'once' && (<>
+                  <div className="space-y-1"><Label>Título</Label><Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder={selectedType?.label ?? 'Sesión'} /></div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="space-y-1"><Label>Fecha</Label><Input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></div>
+                    <div className="space-y-1"><Label>Tipo</Label>
+                      <select className="h-11 w-full rounded-sm border border-border bg-white px-2" value={sessionType} onChange={(e) => setSessionType(e.target.value)}>
+                        {TYPE_OPTIONS.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
+                      </select>
+                    </div>
+                  </div>
+                  {sessionType === 'custom' && <div className="space-y-1"><Label>Tipo personalizado</Label><Input value={customType} onChange={(e) => setCustomType(e.target.value)} placeholder="Ej: video, recuperación..." /></div>}
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="space-y-1"><Label>Inicio</Label><Input type="time" value={startTime} onChange={(e) => setStartTime(e.target.value)} /></div>
+                    <div className="space-y-1"><Label>Fin (opcional)</Label><Input type="time" value={endTime} onChange={(e) => setEndTime(e.target.value)} /></div>
+                  </div>
+                </>)}
+
+                {mode === 'recurring' && (<>
+                  <div className="space-y-1"><Label>Nombre</Label><Input value={recName} onChange={(e) => setRecName(e.target.value)} placeholder="entrenamiento fijo" /></div>
+                  <div className="space-y-2">
+                    <Label>Días y horarios</Label>
+                    <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
+                      {DAY_NAMES.map((name, i) => (
+                        <div key={name} className="grid grid-cols-[52px_1fr_1fr] gap-2 items-center">
+                          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={days[i].enabled} onChange={(e) => setDays((prev) => prev.map((d, idx) => idx === i ? { ...d, enabled: e.target.checked } : d))} />{name}</label>
+                          <Input type="time" value={days[i].start} disabled={!days[i].enabled} onChange={(e) => setDays((prev) => prev.map((d, idx) => idx === i ? { ...d, start: e.target.value } : d))} />
+                          <select className="h-11 w-full rounded-sm border border-border bg-white px-2 text-sm" disabled={!days[i].enabled} value={days[i].type} onChange={(e) => setDays((prev) => prev.map((d, idx) => idx === i ? { ...d, type: e.target.value } : d))}>
+                            {TYPE_OPTIONS.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
+                          </select>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="space-y-1"><Label>Desde</Label><Input type="date" value={validFrom} onChange={(e) => setValidFrom(e.target.value)} /></div>
+                    <div className="space-y-1"><Label>Hasta</Label><Input type="date" value={validTo} disabled={untilDisabled} onChange={(e) => setValidTo(e.target.value)} /></div>
+                  </div>
+                  <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={untilDisabled} onChange={(e) => setUntilDisabled(e.target.checked)} />Hasta desactivar manualmente</label>
+                </>)}
+
+                {createError && <div className="text-sm text-danger">{createError}</div>}
+                <Button className="w-full" disabled={!canWrite || createSession.isPending || createSchedule.isPending || !(sessionDivision || divisionId) || (mode === 'once' ? !date || !startTime : !days.some((d) => d.enabled) || !validFrom)} onClick={() => void submitCreate()}>
+                  {createSession.isPending || createSchedule.isPending ? 'Guardando...' : 'Guardar'}
+                </Button>
+              </div>
+            </DialogContent>
+          </Dialog>
         </>
       )}
     </div>
