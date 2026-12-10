@@ -19,7 +19,7 @@ export function CheckinPage() {
           method: 'POST', headers: { Authorization: `Bearer ${token}` },
           body: JSON.stringify({ lat: pos.coords.latitude, lng: pos.coords.longitude, accuracy: pos.coords.accuracy }),
         });
-        setResults(r.results); setState('done');
+        setResults((r.results ?? []).map((x: any) => ({ ...x, scannedAt: r.scannedAt }))); setState('done');
       } catch (e: any) {
         const code = e?.data?.error?.code;
         const msg = e?.data?.error?.message ?? e.message;
@@ -40,7 +40,11 @@ export function CheckinPage() {
         {state === 'done' ? (
           <>
             <div className="text-5xl">✅</div>
-            {results.map((r) => <div key={r.sessionId} className="text-lg font-medium capitalize">{r.status}{typeof r.distance === 'number' ? ` · ${Math.round(r.distance)} m` : ''}</div>)}
+            {results.map((r) => <div key={r.sessionId} className="space-y-1">
+              <div className="text-lg font-medium capitalize">{r.status}{typeof r.distance === 'number' ? ` · ${Math.round(r.distance)} m` : ''}</div>
+              <div className="text-xs text-muted">{r.scannedAt ? new Date(r.scannedAt).toLocaleString() : ''}{(r.lat != null && r.lng != null) ? ` · ${Number(r.lat).toFixed(5)}, ${Number(r.lng).toFixed(5)}` : ''}</div>
+              {r.needsLocationResolution && <div className="text-xs text-warning">Ubicación de sesión pendiente: se confirmará por mayoría o por el entrenador.</div>}
+            </div>)}
             <p className="text-muted text-sm">Tu asistencia quedó registrada.</p>
           </>
         ) : (

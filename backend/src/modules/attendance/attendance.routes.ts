@@ -16,6 +16,8 @@ const scheduleSchema = z.object({
   weekdays: z.array(z.number().int().min(1).max(7)).min(1), startTime: z.string(), endTime: z.string(),
   validFrom: z.string(), validTo: z.string().optional(), toleranceMinutes: z.number().int().min(0).default(10),
   opensMinutesBefore: z.number().int().min(0).default(30),
+  locationLat: z.number().min(-90).max(90).optional(), locationLng: z.number().min(-180).max(180).optional(),
+  geofenceRadiusMeters: z.number().int().min(50).max(1000).optional(),
 });
 
 function combine(dateStr: string, timeStr: string): Date {
@@ -34,14 +36,23 @@ export const attendanceRoutes: FastifyPluginAsync = async (app) => {
       const [div] = await db.select().from(divisions).where(and(eq(divisions.id, d), eq(divisions.clubId, ctx.clubId)));
       if (!div) throw new AppError('DIVISION_NOT_IN_CLUB', 422, 'Division not in club');
     }
-    const [s] = await db.insert(attendanceSchedules).values({ tenantId: ctx.tenantId, clubId: ctx.clubId, ...rest, venueId: rest.venueId ?? null, validTo: rest.validTo ?? null }).returning();
+    const [s] = await db.insert(attendanceSchedules).values({
+      tenantId: ctx.tenantId, clubId: ctx.clubId, ...rest,
+      venueId: rest.venueId ?? null, validTo: rest.validTo ?? null,
+      locationLat: rest.locationLat != null ? String(rest.locationLat) : null,
+      locationLng: rest.locationLng != null ? String(rest.locationLng) : null,
+      geofenceRadiusMeters: rest.geofenceRadiusMeters ?? null,
+    }).returning();
     await db.insert(attendanceSessionDivisions).values(divisionIds.map((divisionId) => ({ sessionId: s.id, divisionId }))).onConflictDoNothing();
     return reply.status(201).send(s);
   });
   app.patch('/:clubId/attendance/schedules/:id', { preHandler: [authenticate, clubContext, requireModule('attendance'), requirePermission('attendance.manage')] }, async (req) => {
     const ctx = req.ctx!; const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
-    const body = scheduleSchema.partial().parse(req.body);
-    const [u] = await db.update(attendanceSchedules).set({ ...body, updatedAt: new Date() }).where(and(eq(attendanceSchedules.id, id), eq(attendanceSchedules.clubId, ctx.clubId))).returning();
+    const body = scheduleSchema.partial().extend({ isActive: z.boolean().optional() }).parse(req.body);
+    const patch: any = { ...body, updatedAt: new Date() };
+    if (body.locationLat !== undefined) patch.locationLat = body.locationLat == null ? null : String(body.locationLat);
+    if (body.locationLng !== undefined) patch.locationLng = body.locationLng == null ? null : String(body.locationLng);
+    const [u] = await db.update(attendanceSchedules).set(patch).where(and(eq(attendanceSchedules.id, id), eq(attendanceSchedules.clubId, ctx.clubId))).returning();
     if (!u) throw new AppError('NOT_FOUND', 404, 'Schedule not found');
     return u;
   });
@@ -54,7 +65,12 @@ export const attendanceRoutes: FastifyPluginAsync = async (app) => {
 
   // Sessions
   app.get('/:clubId/attendance/sessions', { preHandler: [authenticate, clubContext, requireModule('attendance')] }, async (req) => {
-    return db.select().from(attendanceSessions).where(eq(attendanceSessions.clubId, req.ctx!.clubId));
+    const rows = await db.select().from(attendanceSessions).where(eq(attendanceSessions.clubId, req.ctx!.clubId));
+    const ids = rows.map((r) => r.id);
+    const divRows = ids.length ? await db.select().from(attendanceSessionDivisions).where(inArray(attendanceSessionDivisions.sessionId, ids)) : [];
+    const by = new Map<string, string[]>();
+    for (const r of divRows) { const arr = by.get(r.sessionId) ?? []; arr.push(r.divisionId); by.set(r.sessionId, arr); }
+    return rows.map((r) => ({ ...r, divisionIds: by.get(r.id) ?? [] }));
   });
   app.post('/:clubId/attendance/sessions', { preHandler: [authenticate, clubContext, requireModule('attendance'), requirePermission('attendance.manage')] }, async (req, reply) => {
     const ctx = req.ctx!;
@@ -63,7 +79,8 @@ export const attendanceRoutes: FastifyPluginAsync = async (app) => {
       divisionIds: z.array(z.string().uuid()).min(1), venueId: z.string().uuid().optional(),
       scheduledStart: z.string(), scheduledEnd: z.string(), toleranceMinutes: z.number().int().min(0).default(10),
       opensMinutesBefore: z.number().int().min(0).default(30), matchId: z.string().uuid().optional(),
-      geofenceRadiusMeters: z.number().int().min(10).optional(), locationRequired: z.boolean().optional(),
+      geofenceRadiusMeters: z.number().int().min(50).max(1000).optional(), locationRequired: z.boolean().optional(),
+      locationLat: z.number().min(-90).max(90).optional(), locationLng: z.number().min(-180).max(180).optional(),
     }).parse(req.body);
     const start = new Date(body.scheduledStart); const end = new Date(body.scheduledEnd);
     if (end <= start) throw new AppError('VALIDATION_ERROR', 400, 'Invalid range');
@@ -81,7 +98,11 @@ export const attendanceRoutes: FastifyPluginAsync = async (app) => {
       tenantId: ctx.tenantId, clubId: ctx.clubId, title: body.title, eventType: body.eventType,
       venueId: body.venueId ?? null, matchId: body.matchId ?? null, scheduledStart: start, scheduledEnd: end,
       toleranceMinutes: body.toleranceMinutes, checkinOpensAt: new Date(start.getTime() - body.opensMinutesBefore * 60_000),
-      checkinClosesAt: end, geofenceRadiusMeters: body.geofenceRadiusMeters ?? null, locationRequired: body.locationRequired ?? env.ATTENDANCE_LOCATION_REQUIRED,
+      checkinClosesAt: end,
+      geofenceRadiusMeters: body.geofenceRadiusMeters ?? 1000,
+      locationLat: body.locationLat != null ? String(body.locationLat) : null,
+      locationLng: body.locationLng != null ? String(body.locationLng) : null,
+      locationRequired: body.locationRequired ?? env.ATTENDANCE_LOCATION_REQUIRED,
     }).returning();
     await db.insert(attendanceSessionDivisions).values(body.divisionIds.map((divisionId) => ({ sessionId: s.id, divisionId }))).onConflictDoNothing();
     return reply.status(201).send(s);
@@ -110,9 +131,76 @@ export const attendanceRoutes: FastifyPluginAsync = async (app) => {
       await db.insert(attendanceRecords).values({ tenantId: ctx.tenantId, clubId: ctx.clubId, sessionId: id, athleteId, status, source: reqRow ? 'justification' : 'system_close', createdBy: req.authUser!.id });
       if (status === 'absent') absent++; else justified++;
     }
-    await db.update(attendanceSessions).set({ status: 'closed', closedAt: new Date(), closedBy: req.authUser!.id, updatedAt: new Date() }).where(eq(attendanceSessions.id, id));
-    return { absent, justified };
+    // auto-resolve session location by majority when coach didn't define it
+    let resolvedLocation: any = null;
+    if (s.locationLat == null || s.locationLng == null) {
+      const pts = existing.filter((r) => r.locationLat != null && r.locationLng != null).map((r) => ({ lat: Number(r.locationLat), lng: Number(r.locationLng) }));
+      if (pts.length) {
+        // simple majority: pick point with most neighbors within 200m, use its centroid neighborhood
+        let best: { lat: number; lng: number; count: number } | null = null;
+        for (const p of pts) {
+          const neighbors = pts.filter((q) => {
+            const dLat = (p.lat - q.lat) * 111320;
+            const dLng = (p.lng - q.lng) * 111320 * Math.cos((p.lat * Math.PI) / 180);
+            return Math.sqrt(dLat*dLat + dLng*dLng) <= 250;
+          });
+          if (!best || neighbors.length > best.count) {
+            const lat = neighbors.reduce((a,n)=>a+n.lat,0)/neighbors.length;
+            const lng = neighbors.reduce((a,n)=>a+n.lng,0)/neighbors.length;
+            best = { lat, lng, count: neighbors.length };
+          }
+        }
+        if (best && best.count >= Math.ceil(pts.length / 2)) {
+          resolvedLocation = { locationLat: String(best.lat.toFixed(6)), locationLng: String(best.lng.toFixed(6)) };
+        }
+      }
+    }
+    await db.update(attendanceSessions).set({ status: 'closed', closedAt: new Date(), closedBy: req.authUser!.id, ...(resolvedLocation ?? {}), updatedAt: new Date() }).where(eq(attendanceSessions.id, id));
+    return { absent, justified, resolvedLocation };
   });
+  app.patch('/:clubId/attendance/sessions/:id', { preHandler: [authenticate, clubContext, requireModule('attendance'), requirePermission('attendance.manage')] }, async (req) => {
+    const ctx = req.ctx!; const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
+    const body = z.object({
+      title: z.string().min(1).max(120).optional(),
+      eventType: z.enum(['training', 'match', 'gym', 'other']).optional(),
+      venueId: z.string().uuid().nullable().optional(),
+      scheduledStart: z.string().optional(),
+      scheduledEnd: z.string().optional(),
+      toleranceMinutes: z.number().int().min(0).optional(),
+      opensMinutesBefore: z.number().int().min(0).optional(),
+      geofenceRadiusMeters: z.number().int().min(50).max(1000).nullable().optional(),
+      locationLat: z.number().min(-90).max(90).nullable().optional(),
+      locationLng: z.number().min(-180).max(180).nullable().optional(),
+      locationRequired: z.boolean().optional(),
+      divisionIds: z.array(z.string().uuid()).min(1).optional(),
+    }).parse(req.body);
+    const [s] = await db.select().from(attendanceSessions).where(and(eq(attendanceSessions.id, id), eq(attendanceSessions.clubId, ctx.clubId)));
+    if (!s) throw new AppError('NOT_FOUND', 404, 'Session not found');
+    if (s.status === 'closed' || s.status === 'cancelled') throw new AppError('SESSION_NOT_EDITABLE', 409, 'Session not editable');
+    const patch: any = { ...body, updatedAt: new Date() };
+    if (body.scheduledStart) patch.scheduledStart = new Date(body.scheduledStart);
+    if (body.scheduledEnd) patch.scheduledEnd = new Date(body.scheduledEnd);
+    const start = patch.scheduledStart ?? s.scheduledStart;
+    const end = patch.scheduledEnd ?? s.scheduledEnd;
+    if (end <= start) throw new AppError('VALIDATION_ERROR', 400, 'Invalid range');
+    if (body.opensMinutesBefore !== undefined) patch.checkinOpensAt = new Date(start.getTime() - body.opensMinutesBefore * 60_000);
+    if (body.scheduledEnd) patch.checkinClosesAt = end;
+    if (body.locationLat !== undefined) patch.locationLat = body.locationLat == null ? null : String(body.locationLat);
+    if (body.locationLng !== undefined) patch.locationLng = body.locationLng == null ? null : String(body.locationLng);
+    if (body.divisionIds) {
+      for (const d of body.divisionIds) {
+        const [div] = await db.select().from(divisions).where(and(eq(divisions.id, d), eq(divisions.clubId, ctx.clubId)));
+        if (!div) throw new AppError('DIVISION_NOT_IN_CLUB', 422, 'Division not in club');
+      }
+    }
+    const [u] = await db.update(attendanceSessions).set(patch).where(eq(attendanceSessions.id, id)).returning();
+    if (body.divisionIds) {
+      await db.delete(attendanceSessionDivisions).where(eq(attendanceSessionDivisions.sessionId, id));
+      await db.insert(attendanceSessionDivisions).values(body.divisionIds.map((divisionId) => ({ sessionId: id, divisionId }))).onConflictDoNothing();
+    }
+    return u;
+  });
+
   app.post('/:clubId/attendance/sessions/:id/cancel', { preHandler: [authenticate, clubContext, requireModule('attendance'), requirePermission('attendance.manage')] }, async (req) => {
     const ctx = req.ctx!; const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
     const body = z.object({ reason: z.string().min(1) }).parse(req.body);

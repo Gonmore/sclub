@@ -143,15 +143,18 @@ export const publicRoutes: FastifyPluginAsync = async (app) => {
       const status = computeStatus(scanAt, s);
       if (status === 'closed') { results.push({ sessionId: s.id, status: 'closed' }); continue; }
       const [existing] = await db.select().from(attendanceRecords).where(and(eq(attendanceRecords.sessionId, s.id), eq(attendanceRecords.athleteId, payload.athleteId)));
-      if (existing) { results.push({ sessionId: s.id, status: existing.status, already: true, distance: m.distance }); continue; }
+      if (existing) {
+        results.push({ sessionId: s.id, status: existing.status, already: true, distance: m.distance, checkedInAt: existing.checkedInAt, lat: existing.locationLat, lng: existing.locationLng });
+        continue;
+      }
       const [rec] = await db.insert(attendanceRecords).values({
         tenantId: payload.tenantId, clubId: s.clubId, sessionId: s.id, athleteId: payload.athleteId,
         status, source: 'qr', checkedInAt: scanAt, locationLat: String(body.lat), locationLng: String(body.lng), locationAccuracy: Math.round(body.accuracy),
       }).returning();
-      results.push({ sessionId: s.id, status: rec.status, already: false });
+      results.push({ sessionId: s.id, status: rec.status, already: false, distance: m.distance, checkedInAt: rec.checkedInAt, lat: body.lat, lng: body.lng, needsLocationResolution: !!m.needsLocationResolution, primary: !!m.primary });
     }
-    const resultToken = await signPublicToken({ scope: 'attendance_locate', athleteId: payload.athleteId, tenantId: payload.tenantId, scanAt: scanAt.toISOString() });
-    return reply.status(201).send({ results, resultToken });
+    const resultToken = await signPublicToken({ scope: 'attendance_locate', athleteId: payload.athleteId, tenantId: payload.tenantId, clubId: payload.clubId, scanAt: scanAt.toISOString() });
+    return reply.status(201).send({ ok: true, scannedAt: scanAt.toISOString(), athleteId: payload.athleteId, results, resultToken });
   });
 
   app.get('/attendance/result', async (req) => {

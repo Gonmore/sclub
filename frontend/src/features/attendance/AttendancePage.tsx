@@ -62,6 +62,10 @@ export function AttendancePage() {
   const [historyId, setHistoryId] = useState<string | null>(null);
   const [qrOpen, setQrOpen] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
+  const [editSession, setEditSession] = useState<any | null>(null);
+  const [locLat, setLocLat] = useState('');
+  const [locLng, setLocLng] = useState('');
+  const [radiusM, setRadiusM] = useState('1000');
 
   const [mode, setMode] = useState<'once' | 'recurring'>('once');
   const [title, setTitle] = useState('');
@@ -94,6 +98,7 @@ export function AttendancePage() {
   const createSchedule = { isPending: false, error: null as any };
   const open = useMutation({ mutationFn: (id: string) => attendanceApi.open(clubId!, id), onSuccess: () => qc.invalidateQueries({ queryKey: ['attendance', clubId] }) });
   const close = useMutation({ mutationFn: (id: string) => attendanceApi.close(clubId!, id), onSuccess: () => qc.invalidateQueries({ queryKey: ['attendance', clubId] }) });
+  const saveSession = useMutation({ mutationFn: ({ id, body }: { id: string; body: any }) => attendanceApi.updateSession(clubId!, id, body), onSuccess: () => { qc.invalidateQueries({ queryKey: ['attendance', clubId] }); setEditSession(null); } });
 
   const tenant = me.data?.tenants.find((t) => t.clubs.some((c) => c.id === clubId));
   const qrUrl = club && tenant?.slug ? `${window.location.origin}/api/v1/public/attendance/checkin?c=${encodeURIComponent(`${tenant.slug}.${club.slug}`)}` : '';
@@ -107,6 +112,7 @@ export function AttendancePage() {
     setSessionDivision(divisionId ?? divisions[0]?.id ?? '');
     setDate(new Date().toISOString().slice(0, 10));
     setValidFrom(new Date().toISOString().slice(0, 10));
+    setLocLat(''); setLocLng(''); setRadiusM('1000');
     createSession.reset();
     setCreateOpen(true);
   }
@@ -114,6 +120,7 @@ export function AttendancePage() {
   async function submitCreate() {
     const divId = sessionDivision || divisionId;
     if (!divId) return;
+    const locationBody = locLat && locLng ? { locationLat: Number(locLat), locationLng: Number(locLng), geofenceRadiusMeters: Math.min(1000, Math.max(50, Number(radiusM) || 1000)) } : {};
     if (mode === 'once') {
       const st = startTime || '18:00';
       const et = endTime || addMinutes(st, 90);
@@ -125,6 +132,7 @@ export function AttendancePage() {
           divisionIds: [divId],
           scheduledStart: toIsoLocal(date, st),
           scheduledEnd: toIsoLocal(date, et),
+          ...locationBody,
         },
       });
       return;
@@ -142,6 +150,7 @@ export function AttendancePage() {
         endTime: d.end || addMinutes(d.start, 90),
         validFrom,
         ...(untilDisabled || !validTo ? {} : { validTo }),
+        ...locationBody,
       };
     });
     await createSession.mutateAsync({ kind: 'recurring', bodies });
@@ -175,9 +184,14 @@ export function AttendancePage() {
               {q.data?.map((s: any) => (
                 <Card key={s.id}><CardContent className="p-4 space-y-2">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                    <div><div className="font-semibold">{s.title}</div><div className="text-sm text-muted">{new Date(s.scheduledStart).toLocaleString()} · {s.eventType}</div></div>
+                    <div>
+                      <div className="font-semibold">{s.title}</div>
+                      <div className="text-sm text-muted">{new Date(s.scheduledStart).toLocaleString()} · {s.eventType}</div>
+                      <div className="text-xs text-muted">{s.locationLat && s.locationLng ? `Ubicación: ${Number(s.locationLat).toFixed(5)}, ${Number(s.locationLng).toFixed(5)} · radio ${s.geofenceRadiusMeters ?? 1000}m` : 'Ubicación: por definir (se resolverá por mayoría al cerrar)'}</div>
+                    </div>
                     <div className="flex items-center gap-2 flex-wrap">
                       <button className="inline-flex h-9 w-9 items-center justify-center text-primary hover:opacity-80" aria-label="Ver asistencia" title="Ver asistencia" onClick={() => setHistoryId(s.id)}><Eye className="h-5 w-5" /></button>
+                      {canWrite && s.status !== 'closed' && s.status !== 'cancelled' && <button className="inline-flex h-9 px-2 items-center justify-center text-primary hover:opacity-80 text-xs border border-border rounded-sm" onClick={() => { setEditSession(s); setLocLat(s.locationLat != null ? String(s.locationLat) : ''); setLocLng(s.locationLng != null ? String(s.locationLng) : ''); setRadiusM(String(s.geofenceRadiusMeters ?? 1000)); }}>Editar</button>}
                       <Badge>{s.status}</Badge>
                       {s.status === 'scheduled' && <Button size="sm" disabled={!canWrite} onClick={() => open.mutate(s.id)}>Abrir</Button>}
                       {s.status === 'open' && <><Link to={`/live/${s.id}`}><Button size="sm" variant="outline">En vivo</Button></Link><Button size="sm" variant="danger" disabled={!canWrite} onClick={() => close.mutate(s.id)}>Cerrar</Button></>}
@@ -229,6 +243,35 @@ export function AttendancePage() {
                   );
                 })}
               </div>
+            </DialogContent>
+          </Dialog>
+
+          <Dialog open={!!editSession} onOpenChange={(o) => { if (!o) setEditSession(null); }}>
+            <DialogContent className="max-w-lg">
+              <DialogHeader title="Editar sesión" />
+              {editSession && (
+                <div className="space-y-3">
+                  <div className="space-y-1"><Label>Título</Label><Input value={editSession.title ?? ''} onChange={(e) => setEditSession({ ...editSession, title: e.target.value })} /></div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="space-y-1"><Label>Inicio</Label><Input type="datetime-local" value={editSession.scheduledStart ? new Date(editSession.scheduledStart).toISOString().slice(0,16) : ''} onChange={(e) => setEditSession({ ...editSession, scheduledStart: new Date(e.target.value).toISOString() })} /></div>
+                    <div className="space-y-1"><Label>Fin</Label><Input type="datetime-local" value={editSession.scheduledEnd ? new Date(editSession.scheduledEnd).toISOString().slice(0,16) : ''} onChange={(e) => setEditSession({ ...editSession, scheduledEnd: new Date(e.target.value).toISOString() })} /></div>
+                  </div>
+                  <div className="space-y-1"><Label>Ubicación (lat, lng)</Label>
+                    <div className="grid grid-cols-2 gap-2">
+                      <Input placeholder="Lat" value={locLat} onChange={(e) => setLocLat(e.target.value)} />
+                      <Input placeholder="Lng" value={locLng} onChange={(e) => setLocLng(e.target.value)} />
+                    </div>
+                    <div className="flex gap-2 flex-wrap">
+                      <Button type="button" size="sm" variant="outline" onClick={() => navigator.geolocation?.getCurrentPosition((p) => { setLocLat(String(p.coords.latitude)); setLocLng(String(p.coords.longitude)); })}>Usar mi ubicación</Button>
+                      <Button type="button" size="sm" variant="ghost" onClick={() => { setLocLat(''); setLocLng(''); }}>Limpiar</Button>
+                    </div>
+                    <div className="text-xs text-muted">Si no defines ubicación, se registrará igual y se resolverá automáticamente por mayoría al cerrar (si aplica).</div>
+                  </div>
+                  <div className="space-y-1"><Label>Radio geocerca (m, máx 1000)</Label><Input type="number" min={50} max={1000} value={radiusM} onChange={(e) => setRadiusM(e.target.value)} /></div>
+                  {saveSession.error && <div className="text-sm text-danger">{(saveSession.error as any)?.data?.error?.message ?? 'Error'}</div>}
+                  <Button className="w-full" disabled={saveSession.isPending} onClick={() => saveSession.mutate({ id: editSession.id, body: { title: editSession.title, scheduledStart: editSession.scheduledStart, scheduledEnd: editSession.scheduledEnd, locationLat: locLat ? Number(locLat) : null, locationLng: locLng ? Number(locLng) : null, geofenceRadiusMeters: radiusM ? Math.min(1000, Math.max(50, Number(radiusM))) : 1000 } })}>Guardar cambios</Button>
+                </div>
+              )}
             </DialogContent>
           </Dialog>
 
@@ -287,6 +330,18 @@ export function AttendancePage() {
                   <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={untilDisabled} onChange={(e) => setUntilDisabled(e.target.checked)} />Hasta desactivar manualmente</label>
                 </>)}
 
+                <div className="space-y-1"><Label>Ubicación sesión (opcional)</Label>
+                  <div className="grid grid-cols-2 gap-2">
+                    <Input placeholder="Lat" value={locLat} onChange={(e) => setLocLat(e.target.value)} />
+                    <Input placeholder="Lng" value={locLng} onChange={(e) => setLocLng(e.target.value)} />
+                  </div>
+                  <div className="flex gap-2 flex-wrap">
+                    <Button type="button" size="sm" variant="outline" onClick={() => navigator.geolocation?.getCurrentPosition((p) => { setLocLat(String(p.coords.latitude)); setLocLng(String(p.coords.longitude)); })}>Usar mi ubicación</Button>
+                    <Button type="button" size="sm" variant="ghost" onClick={() => { setLocLat(''); setLocLng(''); }}>Limpiar</Button>
+                  </div>
+                  <div className="space-y-1"><Label>Radio (m, máx 1000)</Label><Input type="number" min={50} max={1000} value={radiusM} onChange={(e) => setRadiusM(e.target.value)} /></div>
+                  <div className="text-xs text-muted">Si no la defines, se registrará la asistencia y el sistema resolverá el sitio por mayoría al cerrar el día/sesión (o el entrenador puede definirlo antes).</div>
+                </div>
                 {createError && <div className="text-sm text-danger">{createError}</div>}
                 <Button className="w-full" disabled={!canWrite || createSession.isPending || createSchedule.isPending || !(sessionDivision || divisionId) || (mode === 'once' ? !date || !startTime : !days.some((d) => d.enabled) || !validFrom)} onClick={() => void submitCreate()}>
                   {createSession.isPending || createSchedule.isPending ? 'Guardando...' : 'Guardar'}

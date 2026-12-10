@@ -1,10 +1,11 @@
 import { apiFetch } from '@/api/client';
 
-export type AttendanceSession = { id: string; title: string; status: string; scheduledStart: string; scheduledEnd: string; eventType: string };
+export type AttendanceSession = { id: string; title: string; status: string; scheduledStart: string; scheduledEnd: string; eventType: string; divisionIds?: string[]; locationLat?: string | number | null; locationLng?: string | number | null; geofenceRadiusMeters?: number | null; venueId?: string | null; };
 
 export const attendanceApi = {
   sessions: (clubId: string) => apiFetch<AttendanceSession[]>(`/api/v1/clubs/${clubId}/attendance/sessions`),
   createSession: (clubId: string, body: any) => apiFetch<AttendanceSession>(`/api/v1/clubs/${clubId}/attendance/sessions`, { method: 'POST', body: JSON.stringify(body) }),
+  updateSession: (clubId: string, id: string, body: any) => apiFetch<AttendanceSession>(`/api/v1/clubs/${clubId}/attendance/sessions/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
   open: (clubId: string, id: string) => apiFetch(`/api/v1/clubs/${clubId}/attendance/sessions/${id}/open`, { method: 'POST' }),
   close: (clubId: string, id: string) => apiFetch(`/api/v1/clubs/${clubId}/attendance/sessions/${id}/close`, { method: 'POST' }),
   live: (clubId: string, id: string) => apiFetch<any>(`/api/v1/clubs/${clubId}/attendance/sessions/${id}/live`),

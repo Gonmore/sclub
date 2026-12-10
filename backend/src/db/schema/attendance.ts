@@ -23,6 +23,9 @@ export const attendanceSchedules = pgTable('attendance_schedules', {
   validTo: date('valid_to'),
   toleranceMinutes: smallint('tolerance_minutes').notNull().default(10),
   opensMinutesBefore: smallint('opens_minutes_before').notNull().default(30),
+  locationLat: numeric('location_lat', { precision: 9, scale: 6 }),
+  locationLng: numeric('location_lng', { precision: 9, scale: 6 }),
+  geofenceRadiusMeters: smallint('geofence_radius_meters'),
   isActive: boolean('is_active').notNull().default(true),
   ...timestamps,
 }, (t) => [index('attendance_schedules_club_idx').on(t.clubId)]);
@@ -43,6 +46,8 @@ export const attendanceSessions = pgTable('attendance_sessions', {
   checkinClosesAt: tstz('checkin_closes_at').notNull(),
   status: attendanceSessionStatusEnum('status').notNull().default('scheduled'),
   geofenceRadiusMeters: smallint('geofence_radius_meters'),
+  locationLat: numeric('location_lat', { precision: 9, scale: 6 }),
+  locationLng: numeric('location_lng', { precision: 9, scale: 6 }),
   locationRequired: boolean('location_required').notNull().default(true),
   openedAt: tstz('opened_at'),
   openedBy: uuid('opened_by').references(() => users.id, { onDelete: 'set null' }),
