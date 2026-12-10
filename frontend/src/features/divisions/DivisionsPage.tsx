@@ -12,6 +12,7 @@ import { Pencil, Power } from 'lucide-react';
 import { clubsApi, type Division } from '@/api/endpoints/clubs';
 import { useCtxStore } from '@/stores/context.store';
 import { useMeContext } from '@/hooks/usePermissions';
+import { useAuthStore } from '@/stores/auth.store';
 
 const KIND_LABELS: Record<string, string> = { school: 'Escolar', youth: 'Inferior', reserve: 'Reserva', senior: 'Mayor' };
 const BRANCH_LABELS: Record<string, string> = { male: 'Masculino', female: 'Femenino', mixed: 'Mixto' };
@@ -27,7 +28,9 @@ export function DivisionsPage() {
   const tenantId = useCtxStore((s) => s.tenantId);
   const tenant = me.data?.tenants.find((t) => t.id === tenantId);
   const club = tenant?.clubs.find((c) => c.id === clubId);
-  const canManage = !!club && (club.isClubAdmin || (club.clubPerms ?? []).includes('club.manage') || (club.clubPerms ?? []).includes('*') || tenant?.role === 'owner' || tenant?.role === 'admin');
+  const user = useAuthStore((st) => st.user);
+  const isTenantAdmin = tenant?.role === 'owner' || tenant?.role === 'admin' || !!user?.isPlatformAdmin;
+  const canManage = !!club && (isTenantAdmin || club.isClubAdmin || (club.clubPerms ?? []).includes('club.manage') || (club.clubPerms ?? []).includes('*'));
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState<FormState>(emptyForm);
   const [error, setError] = useState<string | null>(null);

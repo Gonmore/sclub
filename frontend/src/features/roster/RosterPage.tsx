@@ -12,6 +12,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { athletesApi } from '@/api/endpoints/athletes';
 import { useCtxStore } from '@/stores/context.store';
 import { useMeContext } from '@/hooks/usePermissions';
+import { useAuthStore } from '@/stores/auth.store';
 import { AvatarName } from '@/components/common/AvatarName';
 import { Link2, Pencil, Power, Share2, Copy, BarChart3 } from 'lucide-react';
 import { AthleteStatsModal } from '@/features/health-progress/AthleteStatsModal';
@@ -31,8 +32,9 @@ export function RosterPage() {
   const divisionId = useCtxStore((s) => s.divisionId);
   const setCtx = useCtxStore((s) => s.set);
   const me = useMeContext();
-  const clubCtx = me.data?.tenants.flatMap((t) => t.clubs).find((c) => c.id === clubId);
-  const registerLink = clubCtx ? `${window.location.origin}/a/register?c=${me.data?.tenants.find((t) => t.clubs.some((c) => c.id === clubId))?.slug}.${clubCtx.slug}` : '';
+  const tenant = me.data?.tenants.find((t) => t.clubs.some((c) => c.id === clubId));
+  const clubCtx = tenant?.clubs.find((c) => c.id === clubId);
+  const registerLink = clubCtx && tenant ? `${window.location.origin}/a/register?c=${tenant.slug}.${clubCtx.slug}` : '';
   const divisions = clubCtx?.divisions ?? [];
   const division = divisions.find((d) => d.id === divisionId);
 
@@ -62,8 +64,11 @@ export function RosterPage() {
   const [targetDiv, setTargetDiv] = useState('');
   const [wizardKind, setWizardKind] = useState('senior');
   const [statsAthlete, setStatsAthlete] = useState<any | null>(null);
+  const user = useAuthStore((s) => s.user);
+  const isTenantAdmin = tenant?.role === 'owner' || tenant?.role === 'admin' || !!user?.isPlatformAdmin;
+  const isClubAdmin = isTenantAdmin || !!clubCtx?.isClubAdmin;
   const showHealth = !!clubCtx?.modules?.includes('history');
-  const hasPerm = (p: string) => !!clubCtx && (clubCtx.isClubAdmin || (clubCtx.clubPerms ?? []).includes(p) || (clubCtx.clubPerms ?? []).includes('*'));
+  const hasPerm = (p: string) => !!clubCtx && (isClubAdmin || (clubCtx.clubPerms ?? []).includes(p) || (clubCtx.clubPerms ?? []).includes('*'));
   const canViewHistory = showHealth && hasPerm('history.read');
   const canMedicalRead = canViewHistory || hasPerm('medical.read');
   const canMedicalWrite = hasPerm('medical.write');

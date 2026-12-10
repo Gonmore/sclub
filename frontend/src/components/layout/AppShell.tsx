@@ -19,8 +19,9 @@ export function AppShell() {
   const tenant = me.data?.tenants.find((t) => t.id === tenantId);
   const club = tenant?.clubs.find((c) => c.id === clubId);
   const isTenantAdmin = tenant?.role === 'owner' || tenant?.role === 'admin' || !!user?.isPlatformAdmin;
-  const can = (p: string) => isTenantAdmin || !!club?.isClubAdmin || !!club?.clubPerms?.includes(p) || !!club?.clubPerms?.includes('*');
-  const canAny = (...ps: string[]) => ps.some((p) => can(p));
+  const isClubAdmin = isTenantAdmin || !!club?.isClubAdmin;
+  const can = (p: string) => isClubAdmin || !!club?.clubPerms?.includes(p) || !!club?.clubPerms?.includes('*');
+  const canAny = (...ps: string[]) => isClubAdmin || ps.some((p) => can(p));
   const nav = useNavigate();
   const [open, setOpen] = useState(false);
 

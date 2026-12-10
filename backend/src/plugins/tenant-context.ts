@@ -39,7 +39,7 @@ export async function clubContext(req: FastifyRequest, _reply: FastifyReply) {
   const membership = await db.query.tenantMemberships.findFirst({
     where: and(eq(tenantMemberships.tenantId, tenant.id), eq(tenantMemberships.userId, userId)),
   });
-  const isTenantAdmin = !!membership && (membership.role === 'owner' || membership.role === 'admin') && membership.isActive;
+  const isTenantAdmin = (!!membership && (membership.role === 'owner' || membership.role === 'admin') && membership.isActive) || !!req.authUser!.isPlatformAdmin;
   if (!membership && !req.authUser!.isPlatformAdmin) {
     throw new AppError('NOT_FOUND', 404, 'Club not found');
   }
