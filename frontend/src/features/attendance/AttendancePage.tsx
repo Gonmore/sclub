@@ -206,6 +206,7 @@ export function AttendancePage() {
                       <button className="inline-flex h-9 w-9 items-center justify-center hover:opacity-80" aria-label="Ubicación" title={s.locationLat && s.locationLng ? 'Ver/editar ubicación' : 'Definir ubicación'} onClick={() => {
                         if (canWrite && s.status !== 'closed' && s.status !== 'cancelled') { setEditSession(s); setLocLat(s.locationLat != null ? String(s.locationLat) : ''); setLocLng(s.locationLng != null ? String(s.locationLng) : ''); setRadiusM(String(s.geofenceRadiusMeters ?? 1000)); setMapTarget('session'); setEditOpen(false); setMapOpen(true); }
                         else if (s.locationLat && s.locationLng) window.open(`https://www.google.com/maps/search/?api=1&query=${s.locationLat},${s.locationLng}`, '_blank');
+                        else { setEditSession(s); setLocLat(''); setLocLng(''); setRadiusM(String(s.geofenceRadiusMeters ?? 1000)); setMapTarget('session'); setEditOpen(false); setMapOpen(true); }
                       }}>📍</button>
                       {canWrite && s.status !== 'closed' && s.status !== 'cancelled' && <button className="inline-flex h-9 px-2 items-center justify-center text-primary hover:opacity-80 text-xs border border-border rounded-sm" onClick={() => { setEditSession(s); setLocLat(s.locationLat != null ? String(s.locationLat) : ''); setLocLng(s.locationLng != null ? String(s.locationLng) : ''); setRadiusM(String(s.geofenceRadiusMeters ?? 1000)); setEditOpen(true); }}>Editar</button>}
                       <Badge>{s.status}</Badge>

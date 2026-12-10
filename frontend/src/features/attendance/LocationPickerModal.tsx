@@ -23,6 +23,7 @@ type Props = {
   onSave: (v: { lat: number; lng: number; radiusMeters: number }) => void;
   saving?: boolean;
 };
+type SearchResult = { display_name: string; lat: string; lon: string };
 
 function num(v: any): number | null {
   if (v === '' || v == null) return null;
@@ -38,14 +39,32 @@ export function LocationPickerModal({ open, onOpenChange, initialLat, initialLng
   const [lat, setLat] = useState<number | null>(num(initialLat));
   const [lng, setLng] = useState<number | null>(num(initialLng));
   const [radius, setRadius] = useState<string>(String(radiusMeters ?? 1000));
+  const [query, setQuery] = useState('');
+  const [results, setResults] = useState<SearchResult[]>([]);
+  const [searching, setSearching] = useState(false);
 
   useEffect(() => {
     if (open) {
       setLat(num(initialLat));
       setLng(num(initialLng));
       setRadius(String(radiusMeters ?? 1000));
+      setQuery('');
+      setResults([]);
     }
   }, [open, initialLat, initialLng, radiusMeters]);
+
+  function placePoint(la2: number, ln2: number, zoom = 17) {
+    setLat(la2); setLng(ln2);
+    const map = mapObj.current;
+    if (!map) return;
+    const ll: [number, number] = [la2, ln2];
+    if (!markerRef.current) markerRef.current = L.marker(ll).addTo(map);
+    else markerRef.current.setLatLng(ll);
+    const r = Math.min(1000, Math.max(50, Number(radius) || 1000));
+    if (!circleRef.current) circleRef.current = L.circle(ll, { radius: r, color: '#0ea5e9' }).addTo(map);
+    else { circleRef.current.setLatLng(ll); circleRef.current.setRadius(r); }
+    map.setView(ll, zoom);
+  }
 
   useEffect(() => {
     if (!open) return;
@@ -83,19 +102,24 @@ export function LocationPickerModal({ open, onOpenChange, initialLat, initialLng
   function useMyLocation() {
     if (!navigator.geolocation) { alert('Geolocalización no disponible'); return; }
     navigator.geolocation.getCurrentPosition((p) => {
-      const la2 = p.coords.latitude; const ln2 = p.coords.longitude;
-      setLat(la2); setLng(ln2);
-      const map = mapObj.current;
-      if (map) {
-        const ll: [number, number] = [la2, ln2];
-        if (!markerRef.current) markerRef.current = L.marker(ll).addTo(map);
-        else markerRef.current.setLatLng(ll);
-        const r = Math.min(1000, Math.max(50, Number(radius) || 1000));
-        if (!circleRef.current) circleRef.current = L.circle(ll, { radius: r, color: '#0ea5e9' }).addTo(map);
-        else { circleRef.current.setLatLng(ll); circleRef.current.setRadius(r); }
-        map.setView(ll, 17);
-      }
+      placePoint(p.coords.latitude, p.coords.longitude, 17);
     }, () => alert('No se pudo obtener la ubicación. Revisa permisos de GPS.'), { enableHighAccuracy: true, timeout: 12000 });
+  }
+
+  async function searchPlace() {
+    const q = query.trim();
+    if (!q) return;
+    setSearching(true);
+    try {
+      const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&q=${encodeURIComponent(q)}`;
+      const res = await fetch(url, { headers: { 'Accept': 'application/json' } });
+      const data = (await res.json()) as SearchResult[];
+      setResults(Array.isArray(data) ? data : []);
+    } catch {
+      setResults([]);
+    } finally {
+      setSearching(false);
+    }
   }
 
   const selected = lat != null && lng != null && Number.isFinite(lat) && Number.isFinite(lng);
@@ -104,7 +128,26 @@ export function LocationPickerModal({ open, onOpenChange, initialLat, initialLng
       <DialogContent className="max-w-lg">
         <DialogHeader title={title ?? 'Ubicación de la sesión'} />
         <div className="space-y-3">
+          <div className="space-y-1">
+            <Label>Buscar lugar</Label>
+            <div className="flex gap-2">
+              <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Ej: cancha de blooming" onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void searchPlace(); } }} />
+              <Button type="button" variant="outline" onClick={() => void searchPlace()} disabled={searching || !query.trim()}>{searching ? '...' : 'Buscar'}</Button>
+            </div>
+            {results.length > 0 && (
+              <div className="max-h-36 overflow-y-auto border border-border rounded-sm divide-y divide-border bg-white">
+                {results.map((r, i) => (
+                  <button key={`${r.lat}-${r.lon}-${i}`} type="button" className="w-full text-left px-2 py-1.5 text-xs hover:bg-muted/10" onClick={() => { placePoint(Number(r.lat), Number(r.lon), 16); setResults([]); }}>
+                    {r.display_name}
+                  </button>
+                ))}
+              </div>
+            )}
+            <div className="text-xs text-muted">Si no aparece, busca un punto cercano y luego toca el mapa para ajustar el punto exacto.</div>
+          </div>
+
           <div ref={mapRef} className="w-full rounded-md border border-border" style={{ height: 320 }} />
+
           <div className="flex gap-2 flex-wrap">
             <Button type="button" size="sm" variant="outline" onClick={useMyLocation}>Usar mi ubicación</Button>
             <div className="text-xs text-muted self-center">{selected ? `Seleccionado: ${lat!.toFixed(5)}, ${lng!.toFixed(5)}` : 'Toca el mapa para marcar un punto.'}</div>
