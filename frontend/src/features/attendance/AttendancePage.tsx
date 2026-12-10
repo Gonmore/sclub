@@ -18,6 +18,7 @@ import { env } from '@/config/env';
 import { ManualMarkSheet } from './ManualMarkSheet';
 import { RequestsPanel } from './RequestsPanel';
 import { SchedulesPanel } from './SchedulesPanel';
+import { LocationPickerModal } from './LocationPickerModal';
 
 const TYPE_OPTIONS = [
   { value: 'training', label: 'Físico' },
@@ -46,17 +47,6 @@ function fmtTime(v?: string | null) {
   if (Number.isNaN(d.getTime())) return '-';
   return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }
-function openMap(lat?: string | number | null, lng?: string | number | null) {
-  const la = lat == null || lat === '' ? null : Number(lat);
-  const ln = lng == null || lng === '' ? null : Number(lng);
-  const has = la != null && ln != null && !Number.isNaN(la) && !Number.isNaN(ln);
-  const q = has ? `${la},${ln}` : '';
-  const web = has ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}` : 'https://www.google.com/maps';
-  const isMobile = /Android|iPhone|iPad/i.test(navigator.userAgent);
-  const geo = has ? `geo:${q}?q=${encodeURIComponent(q)}` : '';
-  if (isMobile && geo) { window.location.href = geo; return; }
-  window.open(web, '_blank');
-}
 function captureLocation(setLat: (v: string) => void, setLng: (v: string) => void) {
   if (!navigator.geolocation) { alert('Geolocalización no disponible'); return; }
   navigator.geolocation.getCurrentPosition(
@@ -82,9 +72,12 @@ export function AttendancePage() {
   const [qrOpen, setQrOpen] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
   const [editSession, setEditSession] = useState<any | null>(null);
+  const [editOpen, setEditOpen] = useState(false);
   const [locLat, setLocLat] = useState('');
   const [locLng, setLocLng] = useState('');
   const [radiusM, setRadiusM] = useState('1000');
+  const [mapOpen, setMapOpen] = useState(false);
+  const [mapTarget, setMapTarget] = useState<'create' | 'session'>('create');
 
   const [mode, setMode] = useState<'once' | 'recurring'>('once');
   const [title, setTitle] = useState('');
@@ -117,7 +110,7 @@ export function AttendancePage() {
   const createSchedule = { isPending: false, error: null as any };
   const open = useMutation({ mutationFn: (id: string) => attendanceApi.open(clubId!, id), onSuccess: () => qc.invalidateQueries({ queryKey: ['attendance', clubId] }) });
   const close = useMutation({ mutationFn: (id: string) => attendanceApi.close(clubId!, id), onSuccess: () => qc.invalidateQueries({ queryKey: ['attendance', clubId] }) });
-  const saveSession = useMutation({ mutationFn: ({ id, body }: { id: string; body: any }) => attendanceApi.updateSession(clubId!, id, body), onSuccess: () => { qc.invalidateQueries({ queryKey: ['attendance', clubId] }); setEditSession(null); } });
+  const saveSession = useMutation({ mutationFn: ({ id, body }: { id: string; body: any }) => attendanceApi.updateSession(clubId!, id, body), onSuccess: () => { qc.invalidateQueries({ queryKey: ['attendance', clubId] }); setEditSession(null); setEditOpen(false); } });
 
   const tenant = me.data?.tenants.find((t) => t.clubs.some((c) => c.id === clubId));
   const qrUrl = club && tenant?.slug ? `${window.location.origin}/api/v1/public/attendance/checkin?c=${encodeURIComponent(`${tenant.slug}.${club.slug}`)}` : '';
@@ -211,10 +204,10 @@ export function AttendancePage() {
                     <div className="flex items-center gap-2 flex-wrap">
                       <button className="inline-flex h-9 w-9 items-center justify-center text-primary hover:opacity-80" aria-label="Ver asistencia" title="Ver asistencia" onClick={() => setHistoryId(s.id)}><Eye className="h-5 w-5" /></button>
                       <button className="inline-flex h-9 w-9 items-center justify-center hover:opacity-80" aria-label="Ubicación" title={s.locationLat && s.locationLng ? 'Ver/editar ubicación' : 'Definir ubicación'} onClick={() => {
-                        if (canWrite && s.status !== 'closed' && s.status !== 'cancelled') { setEditSession(s); setLocLat(s.locationLat != null ? String(s.locationLat) : ''); setLocLng(s.locationLng != null ? String(s.locationLng) : ''); setRadiusM(String(s.geofenceRadiusMeters ?? 1000)); }
-                        else openMap(s.locationLat, s.locationLng);
+                        if (canWrite && s.status !== 'closed' && s.status !== 'cancelled') { setEditSession(s); setLocLat(s.locationLat != null ? String(s.locationLat) : ''); setLocLng(s.locationLng != null ? String(s.locationLng) : ''); setRadiusM(String(s.geofenceRadiusMeters ?? 1000)); setMapTarget('session'); setEditOpen(false); setMapOpen(true); }
+                        else if (s.locationLat && s.locationLng) window.open(`https://www.google.com/maps/search/?api=1&query=${s.locationLat},${s.locationLng}`, '_blank');
                       }}>📍</button>
-                      {canWrite && s.status !== 'closed' && s.status !== 'cancelled' && <button className="inline-flex h-9 px-2 items-center justify-center text-primary hover:opacity-80 text-xs border border-border rounded-sm" onClick={() => { setEditSession(s); setLocLat(s.locationLat != null ? String(s.locationLat) : ''); setLocLng(s.locationLng != null ? String(s.locationLng) : ''); setRadiusM(String(s.geofenceRadiusMeters ?? 1000)); }}>Editar</button>}
+                      {canWrite && s.status !== 'closed' && s.status !== 'cancelled' && <button className="inline-flex h-9 px-2 items-center justify-center text-primary hover:opacity-80 text-xs border border-border rounded-sm" onClick={() => { setEditSession(s); setLocLat(s.locationLat != null ? String(s.locationLat) : ''); setLocLng(s.locationLng != null ? String(s.locationLng) : ''); setRadiusM(String(s.geofenceRadiusMeters ?? 1000)); setEditOpen(true); }}>Editar</button>}
                       <Badge>{s.status}</Badge>
                       {s.status === 'scheduled' && <Button size="sm" disabled={!canWrite} onClick={() => open.mutate(s.id)}>Abrir</Button>}
                       {s.status === 'open' && <><Link to={`/live/${s.id}`}><Button size="sm" variant="outline">En vivo</Button></Link><Button size="sm" variant="danger" disabled={!canWrite} onClick={() => close.mutate(s.id)}>Cerrar</Button></>}
@@ -269,7 +262,26 @@ export function AttendancePage() {
             </DialogContent>
           </Dialog>
 
-          <Dialog open={!!editSession} onOpenChange={(o) => { if (!o) setEditSession(null); }}>
+          <LocationPickerModal
+            open={mapOpen}
+            onOpenChange={setMapOpen}
+            initialLat={locLat}
+            initialLng={locLng}
+            radiusMeters={Number(radiusM) || 1000}
+            title={mapTarget === 'session' ? 'Ubicación de la sesión (este día)' : 'Ubicación predeterminada de la sesión'}
+            saving={saveSession.isPending && mapTarget === 'session'}
+            onSave={({ lat, lng, radiusMeters }) => {
+              setLocLat(String(lat)); setLocLng(String(lng)); setRadiusM(String(radiusMeters));
+              if (mapTarget === 'session' && editSession?.id) {
+                saveSession.mutate({ id: editSession.id, body: { locationLat: lat, locationLng: lng, geofenceRadiusMeters: radiusMeters } });
+                setMapOpen(false);
+              } else {
+                setMapOpen(false);
+              }
+            }}
+          />
+
+          <Dialog open={editOpen} onOpenChange={(o) => { if (!o) { setEditOpen(false); setEditSession(null); } }}>
             <DialogContent className="max-w-lg">
               <DialogHeader title="Editar sesión" />
               {editSession && (
@@ -286,7 +298,7 @@ export function AttendancePage() {
                     </div>
                     <div className="flex gap-2 flex-wrap">
                       <Button type="button" size="sm" variant="outline" onClick={() => captureLocation(setLocLat, setLocLng)}>Usar mi ubicación</Button>
-                      <Button type="button" size="sm" variant="outline" onClick={() => openMap(locLat, locLng)}>Abrir mapa</Button>
+                      <Button type="button" size="sm" variant="outline" onClick={() => { setMapTarget('session'); setMapOpen(true); }}>📍 Marcar en mapa</Button>
                       <Button type="button" size="sm" variant="ghost" onClick={() => { setLocLat(''); setLocLng(''); }}>Limpiar</Button>
                     </div>
                     <div className="text-xs text-muted">Aplica solo a esta sesión/día (las sesiones recurrentes mantienen su ubicación por defecto salvo que la cambies aquí). Si no defines ubicación, se registrará igual y se resolverá por mayoría al cerrar.</div>
@@ -361,7 +373,7 @@ export function AttendancePage() {
                   </div>
                   <div className="flex gap-2 flex-wrap">
                     <Button type="button" size="sm" variant="outline" onClick={() => captureLocation(setLocLat, setLocLng)}>Usar mi ubicación</Button>
-                    <Button type="button" size="sm" variant="outline" onClick={() => openMap(locLat, locLng)}>Abrir mapa</Button>
+                    <Button type="button" size="sm" variant="outline" onClick={() => { setMapTarget('create'); setMapOpen(true); }}>📍 Marcar en mapa</Button>
                     <Button type="button" size="sm" variant="ghost" onClick={() => { setLocLat(''); setLocLng(''); }}>Limpiar</Button>
                   </div>
                   <div className="space-y-1"><Label>Radio (m, máx 1000)</Label><Input type="number" min={50} max={1000} value={radiusM} onChange={(e) => setRadiusM(e.target.value)} /></div>
