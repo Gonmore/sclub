@@ -46,6 +46,25 @@ function fmtTime(v?: string | null) {
   if (Number.isNaN(d.getTime())) return '-';
   return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }
+function openMap(lat?: string | number | null, lng?: string | number | null) {
+  const la = lat == null || lat === '' ? null : Number(lat);
+  const ln = lng == null || lng === '' ? null : Number(lng);
+  const has = la != null && ln != null && !Number.isNaN(la) && !Number.isNaN(ln);
+  const q = has ? `${la},${ln}` : '';
+  const web = has ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}` : 'https://www.google.com/maps';
+  const isMobile = /Android|iPhone|iPad/i.test(navigator.userAgent);
+  const geo = has ? `geo:${q}?q=${encodeURIComponent(q)}` : '';
+  if (isMobile && geo) { window.location.href = geo; return; }
+  window.open(web, '_blank');
+}
+function captureLocation(setLat: (v: string) => void, setLng: (v: string) => void) {
+  if (!navigator.geolocation) { alert('Geolocalización no disponible'); return; }
+  navigator.geolocation.getCurrentPosition(
+    (p) => { setLat(String(p.coords.latitude)); setLng(String(p.coords.longitude)); },
+    () => alert('No se pudo obtener la ubicación. Revisa permisos de GPS.'),
+    { enableHighAccuracy: true, timeout: 12000 },
+  );
+}
 
 export function AttendancePage() {
   const qc = useQueryClient();
@@ -191,6 +210,10 @@ export function AttendancePage() {
                     </div>
                     <div className="flex items-center gap-2 flex-wrap">
                       <button className="inline-flex h-9 w-9 items-center justify-center text-primary hover:opacity-80" aria-label="Ver asistencia" title="Ver asistencia" onClick={() => setHistoryId(s.id)}><Eye className="h-5 w-5" /></button>
+                      <button className="inline-flex h-9 w-9 items-center justify-center hover:opacity-80" aria-label="Ubicación" title={s.locationLat && s.locationLng ? 'Ver/editar ubicación' : 'Definir ubicación'} onClick={() => {
+                        if (canWrite && s.status !== 'closed' && s.status !== 'cancelled') { setEditSession(s); setLocLat(s.locationLat != null ? String(s.locationLat) : ''); setLocLng(s.locationLng != null ? String(s.locationLng) : ''); setRadiusM(String(s.geofenceRadiusMeters ?? 1000)); }
+                        else openMap(s.locationLat, s.locationLng);
+                      }}>📍</button>
                       {canWrite && s.status !== 'closed' && s.status !== 'cancelled' && <button className="inline-flex h-9 px-2 items-center justify-center text-primary hover:opacity-80 text-xs border border-border rounded-sm" onClick={() => { setEditSession(s); setLocLat(s.locationLat != null ? String(s.locationLat) : ''); setLocLng(s.locationLng != null ? String(s.locationLng) : ''); setRadiusM(String(s.geofenceRadiusMeters ?? 1000)); }}>Editar</button>}
                       <Badge>{s.status}</Badge>
                       {s.status === 'scheduled' && <Button size="sm" disabled={!canWrite} onClick={() => open.mutate(s.id)}>Abrir</Button>}
@@ -262,10 +285,11 @@ export function AttendancePage() {
                       <Input placeholder="Lng" value={locLng} onChange={(e) => setLocLng(e.target.value)} />
                     </div>
                     <div className="flex gap-2 flex-wrap">
-                      <Button type="button" size="sm" variant="outline" onClick={() => navigator.geolocation?.getCurrentPosition((p) => { setLocLat(String(p.coords.latitude)); setLocLng(String(p.coords.longitude)); })}>Usar mi ubicación</Button>
+                      <Button type="button" size="sm" variant="outline" onClick={() => captureLocation(setLocLat, setLocLng)}>Usar mi ubicación</Button>
+                      <Button type="button" size="sm" variant="outline" onClick={() => openMap(locLat, locLng)}>Abrir mapa</Button>
                       <Button type="button" size="sm" variant="ghost" onClick={() => { setLocLat(''); setLocLng(''); }}>Limpiar</Button>
                     </div>
-                    <div className="text-xs text-muted">Si no defines ubicación, se registrará igual y se resolverá automáticamente por mayoría al cerrar (si aplica).</div>
+                    <div className="text-xs text-muted">Aplica solo a esta sesión/día (las sesiones recurrentes mantienen su ubicación por defecto salvo que la cambies aquí). Si no defines ubicación, se registrará igual y se resolverá por mayoría al cerrar.</div>
                   </div>
                   <div className="space-y-1"><Label>Radio geocerca (m, máx 1000)</Label><Input type="number" min={50} max={1000} value={radiusM} onChange={(e) => setRadiusM(e.target.value)} /></div>
                   {saveSession.error && <div className="text-sm text-danger">{(saveSession.error as any)?.data?.error?.message ?? 'Error'}</div>}
@@ -336,11 +360,12 @@ export function AttendancePage() {
                     <Input placeholder="Lng" value={locLng} onChange={(e) => setLocLng(e.target.value)} />
                   </div>
                   <div className="flex gap-2 flex-wrap">
-                    <Button type="button" size="sm" variant="outline" onClick={() => navigator.geolocation?.getCurrentPosition((p) => { setLocLat(String(p.coords.latitude)); setLocLng(String(p.coords.longitude)); })}>Usar mi ubicación</Button>
+                    <Button type="button" size="sm" variant="outline" onClick={() => captureLocation(setLocLat, setLocLng)}>Usar mi ubicación</Button>
+                    <Button type="button" size="sm" variant="outline" onClick={() => openMap(locLat, locLng)}>Abrir mapa</Button>
                     <Button type="button" size="sm" variant="ghost" onClick={() => { setLocLat(''); setLocLng(''); }}>Limpiar</Button>
                   </div>
                   <div className="space-y-1"><Label>Radio (m, máx 1000)</Label><Input type="number" min={50} max={1000} value={radiusM} onChange={(e) => setRadiusM(e.target.value)} /></div>
-                  <div className="text-xs text-muted">Si no la defines, se registrará la asistencia y el sistema resolverá el sitio por mayoría al cerrar el día/sesión (o el entrenador puede definirlo antes).</div>
+                  <div className="text-xs text-muted">Esta ubicación se usa como predeterminada (sesión ocasional o plantilla recurrente). Para un día puntual de una recurrente, abre ese día en “Sesiones” y cambia su 📍. Si no la defines, se registrará la asistencia y se resolverá por mayoría al cerrar.</div>
                 </div>
                 {createError && <div className="text-sm text-danger">{createError}</div>}
                 <Button className="w-full" disabled={!canWrite || createSession.isPending || createSchedule.isPending || !(sessionDivision || divisionId) || (mode === 'once' ? !date || !startTime : !days.some((d) => d.enabled) || !validFrom)} onClick={() => void submitCreate()}>

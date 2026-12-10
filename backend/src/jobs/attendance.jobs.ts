@@ -28,6 +28,7 @@ export async function generateSessions() {
           tenantId: s.tenantId, clubId: s.clubId, scheduleId: s.id, title: s.title, eventType: s.eventType,
           venueId: s.venueId, scheduledStart: start, scheduledEnd: end, toleranceMinutes: s.toleranceMinutes,
           checkinOpensAt: new Date(start.getTime() - s.opensMinutesBefore * 60_000), checkinClosesAt: end,
+          locationLat: s.locationLat, locationLng: s.locationLng, geofenceRadiusMeters: s.geofenceRadiusMeters ?? 1000,
           locationRequired: env.ATTENDANCE_LOCATION_REQUIRED,
         }).onConflictDoNothing().returning({ id: attendanceSessions.id });
         if (ins.length) {
@@ -55,7 +56,28 @@ export async function autoClose() {
         const req = await db.query.absenceRequests.findFirst({ where: and(eq(absenceRequests.athleteId, athleteId), eq(absenceRequests.requestedDate, s.scheduledStart.toISOString().slice(0, 10)), eq(absenceRequests.status, 'approved')) });
         await db.insert(attendanceRecords).values({ tenantId: s.tenantId, clubId: s.clubId, sessionId: s.id, athleteId, status: req ? 'justified' : 'absent', source: req ? 'justification' : 'system_close' });
       }
-      await db.update(attendanceSessions).set({ status: 'closed', closedAt: now, closedBy: null, updatedAt: new Date() }).where(eq(attendanceSessions.id, s.id));
+      // auto-resolve location by majority if missing
+      let resolvedLocation: any = {};
+      if (s.locationLat == null || s.locationLng == null) {
+        const pts = existing.filter((r) => r.locationLat != null && r.locationLng != null).map((r) => ({ lat: Number(r.locationLat), lng: Number(r.locationLng) }));
+        if (pts.length) {
+          let best: { lat: number; lng: number; count: number } | null = null;
+          for (const p of pts) {
+            const neighbors = pts.filter((q) => {
+              const dLat = (p.lat - q.lat) * 111320;
+              const dLng = (p.lng - q.lng) * 111320 * Math.cos((p.lat * Math.PI) / 180);
+              return Math.sqrt(dLat*dLat + dLng*dLng) <= 250;
+            });
+            if (!best || neighbors.length > best.count) {
+              const lat = neighbors.reduce((a,n)=>a+n.lat,0)/neighbors.length;
+              const lng = neighbors.reduce((a,n)=>a+n.lng,0)/neighbors.length;
+              best = { lat, lng, count: neighbors.length };
+            }
+          }
+          if (best && best.count >= Math.ceil(pts.length / 2)) resolvedLocation = { locationLat: String(best.lat.toFixed(6)), locationLng: String(best.lng.toFixed(6)) };
+        }
+      }
+      await db.update(attendanceSessions).set({ status: 'closed', closedAt: now, closedBy: null, ...resolvedLocation, updatedAt: new Date() }).where(eq(attendanceSessions.id, s.id));
       closed++;
     }
     return { closed };
