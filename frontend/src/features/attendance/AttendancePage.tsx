@@ -76,6 +76,8 @@ export function AttendancePage() {
   const [locLat, setLocLat] = useState('');
   const [locLng, setLocLng] = useState('');
   const [radiusM, setRadiusM] = useState('1000');
+  const [locName, setLocName] = useState('');
+  const [locId, setLocId] = useState<string>('');
   const [mapOpen, setMapOpen] = useState(false);
   const [mapTarget, setMapTarget] = useState<'create' | 'session'>('create');
 
@@ -94,6 +96,7 @@ export function AttendancePage() {
   const [days, setDays] = useState(() => DAY_NAMES.map((_, i) => ({ enabled: i < 5, start: '18:00', end: '19:30', type: 'training' })));
 
   const q = useQuery({ queryKey: ['attendance', clubId], queryFn: () => attendanceApi.sessions(clubId!), enabled: !!clubId && canRead });
+  const locationsQ = useQuery({ queryKey: ['attendance-locations', clubId], queryFn: () => attendanceApi.locations(clubId!), enabled: !!clubId && canRead });
   const historyQ = useQuery({ queryKey: ['attendance-records', clubId, historyId], queryFn: () => attendanceApi.records(clubId!, historyId!), enabled: !!clubId && !!historyId });
   const createSession = useMutation({
     mutationFn: async (payload: any) => {
@@ -124,7 +127,7 @@ export function AttendancePage() {
     setSessionDivision(divisionId ?? divisions[0]?.id ?? '');
     setDate(new Date().toISOString().slice(0, 10));
     setValidFrom(new Date().toISOString().slice(0, 10));
-    setLocLat(''); setLocLng(''); setRadiusM('1000');
+    setLocLat(''); setLocLng(''); setRadiusM('1000'); setLocName(''); setLocId('');
     createSession.reset();
     setCreateOpen(true);
   }
@@ -132,7 +135,7 @@ export function AttendancePage() {
   async function submitCreate() {
     const divId = sessionDivision || divisionId;
     if (!divId) return;
-    const locationBody = locLat && locLng ? { locationLat: Number(locLat), locationLng: Number(locLng), geofenceRadiusMeters: Math.min(1000, Math.max(50, Number(radiusM) || 1000)) } : {};
+    const locationBody = locLat && locLng ? { locationLat: Number(locLat), locationLng: Number(locLng), geofenceRadiusMeters: Math.min(1000, Math.max(50, Number(radiusM) || 1000)), locationName: locName.trim() || null, locationId: locId || null } : {};
     if (mode === 'once') {
       const st = startTime || '18:00';
       const et = endTime || addMinutes(st, 90);
@@ -186,49 +189,123 @@ export function AttendancePage() {
             {['sessions', 'schedules', 'requests'].map((t) => <Button key={t} size="sm" variant={tab === t ? 'default' : 'outline'} onClick={() => setTab(t)}>{t === 'sessions' ? 'Sesiones' : t === 'schedules' ? 'Horarios' : 'Solicitudes'}</Button>)}
           </div>
 
-          {tab === 'sessions' && (
+          {tab === 'sessions' && (() => {
+            const now = Date.now();
+            const dayStart = new Date(); dayStart.setHours(0,0,0,0);
+            const dayEnd = new Date(dayStart); dayEnd.setDate(dayEnd.getDate()+1);
+            const sessions = (q.data ?? []) as any[];
+            const isOccasional = (x: any) => !x.scheduleId;
+            const isVisibleOccasional = (x: any) => isOccasional(x) && (new Date(x.scheduledEnd ?? x.scheduledStart).getTime() >= dayStart.getTime());
+            const isVisibleRecurring = (x: any) => !isOccasional(x) && new Date(x.scheduledEnd ?? x.scheduledStart).getTime() >= dayStart.getTime();
+            const occasionals = sessions.filter(isVisibleOccasional).sort((a,b)=>new Date(a.scheduledStart).getTime()-new Date(b.scheduledStart).getTime());
+            const recurringGroups = new Map<string, any[]>();
+            for (const s of sessions.filter(isVisibleRecurring)) {
+              const key = s.scheduleId as string;
+              const arr = recurringGroups.get(key) ?? []; arr.push(s); recurringGroups.set(key, arr);
+            }
+            const recurrents = Array.from(recurringGroups.values()).map((arr) => {
+              arr.sort((a,b)=>new Date(a.scheduledStart).getTime()-new Date(b.scheduledStart).getTime());
+              const current = arr.find((x) => new Date(x.scheduledStart).getTime() <= now && now < new Date(x.scheduledEnd ?? x.scheduledStart).getTime());
+              const next = arr.find((x) => new Date(x.scheduledStart).getTime() > now) ?? arr.find((x) => new Date(x.scheduledEnd ?? x.scheduledStart).getTime() >= now) ?? arr[arr.length-1];
+              return { key: next.scheduleId as string, next, current };
+            }).sort((a,b)=>new Date(a.next.scheduledStart).getTime()-new Date(b.next.scheduledStart).getTime());
+
+            const fmtNext = (iso: string) => {
+              const d = new Date(iso);
+              const days = ['Dom','Lun','Mar','Mié','Jue','Vie','Sáb'];
+              return `Próx: ${days[d.getDay()]} ${d.getDate()}, ${d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+            };
+            const statusTag = (s: any) => {
+              const st = s.status;
+              const cls = st === 'open' ? 'bg-success/15 text-success' : st === 'closed' ? 'bg-muted/20 text-muted' : st === 'cancelled' ? 'bg-danger/10 text-danger' : 'bg-warning/15 text-warning';
+              return <span className={`inline-flex px-2 py-0.5 rounded-sm text-[10px] font-semibold ${cls}`}>{st}</span>;
+            };
+            const locationLabel = (s: any) => s.locationName || (s.locationLat && s.locationLng ? `${Number(s.locationLat).toFixed(4)}, ${Number(s.locationLng).toFixed(4)}` : 'Sin ubicación');
+
+            const applyKnownLocation = async (session: any, locationId: string) => {
+              if (!clubId || !locationId) return;
+              const loc = ((locationsQ.data ?? []) as any[]).find((l) => l.id === locationId);
+              if (!loc) return;
+              try {
+                await attendanceApi.updateSession(clubId, session.id, { locationId: loc.id, locationName: loc.name, locationLat: Number(loc.locationLat), locationLng: Number(loc.locationLng), geofenceRadiusMeters: Number(loc.geofenceRadiusMeters ?? 1000) });
+                if (session.scheduleId) {
+                  try { await attendanceApi.updateSchedule(clubId, session.scheduleId, { locationId: loc.id, locationName: loc.name, locationLat: Number(loc.locationLat), locationLng: Number(loc.locationLng), geofenceRadiusMeters: Number(loc.geofenceRadiusMeters ?? 1000) }); } catch {}
+                }
+                qc.invalidateQueries({ queryKey: ['attendance', clubId] });
+                qc.invalidateQueries({ queryKey: ['schedules', clubId] });
+              } catch (e: any) { alert(e?.data?.error?.message ?? e?.message ?? 'No se pudo actualizar ubicación'); }
+            };
+
+            const SessionCard = ({ session, label, editableSession, showCurrent }: { session: any; label: string; editableSession: any; showCurrent?: any }) => (
+              <Card key={session.id}><CardContent className="p-3 space-y-2">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="font-semibold text-sm truncate">{session.title}</div>
+                    <div className="text-xs text-muted">{label}</div>
+                    <div className="text-xs text-muted">Tipo: {session.eventType}</div>
+                  </div>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button type="button" className="inline-flex h-8 w-8 items-center justify-center text-primary hover:opacity-80" aria-label="Ver asistencia" title="Ver asistencia" onClick={() => setHistoryId(session.id)}><Eye className="h-4 w-4" /></button>
+                    <button type="button" className={`inline-flex h-8 w-8 items-center justify-center hover:opacity-80 ${!canWrite ? 'opacity-50 cursor-not-allowed' : ''}`} aria-label="Ubicación" title={canWrite ? 'Definir ubicación (mapa)' : 'Sin permiso para editar ubicación'} disabled={!canWrite} onClick={() => {
+                      const target = editableSession ?? session;
+                      setEditSession(target);
+                      setLocLat(target.locationLat != null ? String(target.locationLat) : '');
+                      setLocLng(target.locationLng != null ? String(target.locationLng) : '');
+                      setRadiusM(String(target.geofenceRadiusMeters ?? 1000));
+                      setLocName(target.locationName ?? '');
+                      setLocId(target.locationId ?? '');
+                      setMapTarget('session');
+                      setEditOpen(false);
+                      setMapOpen(true);
+                    }}><MapPin className="h-4 w-4 text-primary" /></button>
+                    {statusTag(session)}
+                  </div>
+                </div>
+                <div className="space-y-1">
+                  <div className="text-[11px] text-muted">Ubi:</div>
+                  <select className="h-9 w-full rounded-sm border border-border bg-white px-2 text-xs" value={session.locationId ?? ''} disabled={!canWrite || !clubId} onChange={(e) => void applyKnownLocation(editableSession ?? session, e.target.value)}>
+                    <option value="">{locationLabel(session)}</option>
+                    {((locationsQ.data ?? []) as any[]).map((l: any) => <option key={l.id} value={l.id}>{l.name}</option>)}
+                  </select>
+                </div>
+                {showCurrent && <div className="text-[11px] text-warning">En curso ahora · ediciones aplican a la próxima sesión.</div>}
+                <div className="flex items-center gap-2 flex-wrap">
+                  {session.status === 'scheduled' && <Button size="sm" disabled={!canWrite} onClick={() => open.mutate(session.id)}>Abrir</Button>}
+                  {session.status === 'open' && <><Link to={`/live/${session.id}`}><Button size="sm" variant="outline">En vivo</Button></Link><Button size="sm" variant="danger" disabled={!canWrite} onClick={() => close.mutate(session.id)}>Cerrar</Button></>}
+                  {session.status === 'open' && <Button size="sm" variant="ghost" onClick={() => setMarkId(session.id)}>Marcación manual</Button>}
+                  {canWrite && session.status !== 'closed' && session.status !== 'cancelled' && <button type="button" className="text-xs text-primary hover:opacity-80 underline" onClick={() => { const target = editableSession ?? session; setEditSession(target); setLocLat(target.locationLat != null ? String(target.locationLat) : ''); setLocLng(target.locationLng != null ? String(target.locationLng) : ''); setRadiusM(String(target.geofenceRadiusMeters ?? 1000)); setLocName(target.locationName ?? ''); setLocId(target.locationId ?? ''); setEditOpen(true); }}>Editar</button>}
+                </div>
+                <Dialog open={markId === session.id} onOpenChange={(o) => { if (!o) setMarkId(null); }}>
+                  <DialogContent>
+                    <DialogHeader title="Marcación manual" />
+                    <ManualMarkSheet clubId={clubId!} sessionId={session.id} />
+                  </DialogContent>
+                </Dialog>
+              </CardContent></Card>
+            );
+
+            return (
             <div className="space-y-3">
               <div className="flex justify-end">
                 <Button disabled={!canWrite} onClick={openCreate}><Cone className="h-4 w-4 mr-2" />Crear sesión</Button>
               </div>
               {q.isLoading && <div className="text-muted">Cargando...</div>}
-              {q.data?.length === 0 && <EmptyState title="Sin sesiones" description="Crea una sesión ocasional o recurrente." />}
-              {q.data?.map((s: any) => (
-                <Card key={s.id}><CardContent className="p-4 space-y-2">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                    <div>
-                      <div className="font-semibold">{s.title}</div>
-                      <div className="text-sm text-muted">{new Date(s.scheduledStart).toLocaleString()} · {s.eventType}</div>
-                      <div className="text-xs text-muted">{s.locationLat && s.locationLng ? `Ubicación: ${Number(s.locationLat).toFixed(5)}, ${Number(s.locationLng).toFixed(5)} · radio ${s.geofenceRadiusMeters ?? 1000}m` : 'Ubicación: por definir (se resolverá por mayoría al cerrar)'}</div>
-                    </div>
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <button type="button" className="inline-flex h-9 w-9 items-center justify-center text-primary hover:opacity-80" aria-label="Ver asistencia" title="Ver asistencia" onClick={() => setHistoryId(s.id)}><Eye className="h-5 w-5" /></button>
-                      <button type="button" className="inline-flex h-9 w-9 items-center justify-center hover:opacity-80" aria-label="Ubicación" title={s.locationLat && s.locationLng ? 'Ver/editar ubicación' : 'Definir ubicación'} onClick={() => {
-                        setEditSession(s);
-                        setLocLat(s.locationLat != null ? String(s.locationLat) : '');
-                        setLocLng(s.locationLng != null ? String(s.locationLng) : '');
-                        setRadiusM(String(s.geofenceRadiusMeters ?? 1000));
-                        setMapTarget('session');
-                        setEditOpen(false);
-                        setMapOpen(true);
-                      }}><MapPin className="h-5 w-5 text-primary" /></button>
-                      {canWrite && s.status !== 'closed' && s.status !== 'cancelled' && <button type="button" className="inline-flex h-9 px-2 items-center justify-center text-primary hover:opacity-80 text-xs border border-border rounded-sm" onClick={() => { setEditSession(s); setLocLat(s.locationLat != null ? String(s.locationLat) : ''); setLocLng(s.locationLng != null ? String(s.locationLng) : ''); setRadiusM(String(s.geofenceRadiusMeters ?? 1000)); setEditOpen(true); }}>Editar</button>}
-                      <Badge>{s.status}</Badge>
-                      {s.status === 'scheduled' && <Button size="sm" disabled={!canWrite} onClick={() => open.mutate(s.id)}>Abrir</Button>}
-                      {s.status === 'open' && <><Link to={`/live/${s.id}`}><Button size="sm" variant="outline">En vivo</Button></Link><Button size="sm" variant="danger" disabled={!canWrite} onClick={() => close.mutate(s.id)}>Cerrar</Button></>}
-                    </div>
-                  </div>
-                  {s.status === 'open' && <Button size="sm" variant="ghost" onClick={() => setMarkId(s.id)}>Marcación manual</Button>}
-                  <Dialog open={markId === s.id} onOpenChange={(o) => { if (!o) setMarkId(null); }}>
-                    <DialogContent>
-                      <DialogHeader title="Marcación manual" />
-                      <ManualMarkSheet clubId={clubId!} sessionId={s.id} />
-                    </DialogContent>
-                  </Dialog>
-                </CardContent></Card>
-              ))}
+              {!q.isLoading && occasionals.length === 0 && recurrents.length === 0 && <EmptyState title="Sin sesiones" description="Crea una sesión ocasional o recurrente." />}
+              <div className="grid gap-3 md:grid-cols-2">
+                <div className="space-y-2">
+                  <div className="text-sm font-semibold">Ocasionales</div>
+                  {occasionals.length === 0 && <div className="text-xs text-muted">Sin sesiones ocasionales.</div>}
+                  {occasionals.map((s: any) => <SessionCard key={s.id} session={s} label={new Date(s.scheduledStart).toLocaleString()} editableSession={s} />)}
+                </div>
+                <div className="space-y-2">
+                  <div className="text-sm font-semibold">Recurrentes</div>
+                  {recurrents.length === 0 && <div className="text-xs text-muted">Sin sesiones recurrentes.</div>}
+                  {recurrents.map((g) => <SessionCard key={g.key} session={g.next} label={fmtNext(g.next.scheduledStart)} editableSession={g.next} showCurrent={g.current && g.next.id !== g.current.id ? g.current : null} />)}
+                </div>
+              </div>
             </div>
-          )}
+            );
+          })()}
           {tab === 'schedules' && <SchedulesPanel clubId={clubId} divisionId={divisionId} />}
           {tab === 'requests' && <RequestsPanel clubId={clubId} />}
 
@@ -272,15 +349,28 @@ export function AttendancePage() {
             onOpenChange={setMapOpen}
             initialLat={locLat}
             initialLng={locLng}
+            initialName={locName}
+            initialLocationId={locId}
             radiusMeters={Number(radiusM) || 1000}
             title={mapTarget === 'session' ? 'Ubicación de la sesión (este día)' : 'Ubicación predeterminada de la sesión'}
             searchContext={[club?.city, (tenant as any)?.locale?.split('-')?.[1]].filter(Boolean).join(', ')}
+            knownLocations={(locationsQ.data ?? []) as any[]}
             saving={saveSession.isPending && mapTarget === 'session'}
-            onSave={async ({ lat, lng, radiusMeters }) => {
+            onSave={async ({ lat, lng, radiusMeters, name, locationId, saveAsKnown }) => {
               setLocLat(String(lat)); setLocLng(String(lng)); setRadiusM(String(radiusMeters));
+              setLocName(name ?? ''); setLocId(locationId ?? '');
+              let finalLocationId = locationId ?? null;
+              if (saveAsKnown && name && !finalLocationId && clubId) {
+                try {
+                  const created = await attendanceApi.createLocation(clubId, { name, locationLat: lat, locationLng: lng, geofenceRadiusMeters: radiusMeters });
+                  finalLocationId = (created as any).id;
+                  setLocId(finalLocationId ?? '');
+                  qc.invalidateQueries({ queryKey: ['attendance-locations', clubId] });
+                } catch { /* ignore, still save on session */ }
+              }
               if (mapTarget === 'session' && editSession?.id) {
                 try {
-                  await saveSession.mutateAsync({ id: editSession.id, body: { locationLat: lat, locationLng: lng, geofenceRadiusMeters: radiusMeters } });
+                  await saveSession.mutateAsync({ id: editSession.id, body: { locationLat: lat, locationLng: lng, geofenceRadiusMeters: radiusMeters, locationName: name ?? null, locationId: finalLocationId } });
                   setMapOpen(false);
                 } catch (e: any) {
                   alert(e?.data?.error?.message ?? e?.message ?? 'No se pudo guardar la ubicación');
@@ -301,21 +391,17 @@ export function AttendancePage() {
                     <div className="space-y-1"><Label>Inicio</Label><Input type="datetime-local" value={editSession.scheduledStart ? new Date(editSession.scheduledStart).toISOString().slice(0,16) : ''} onChange={(e) => setEditSession({ ...editSession, scheduledStart: new Date(e.target.value).toISOString() })} /></div>
                     <div className="space-y-1"><Label>Fin</Label><Input type="datetime-local" value={editSession.scheduledEnd ? new Date(editSession.scheduledEnd).toISOString().slice(0,16) : ''} onChange={(e) => setEditSession({ ...editSession, scheduledEnd: new Date(e.target.value).toISOString() })} /></div>
                   </div>
-                  <div className="space-y-1"><Label>Ubicación (lat, lng)</Label>
-                    <div className="grid grid-cols-2 gap-2">
-                      <Input placeholder="Lat" value={locLat} onChange={(e) => setLocLat(e.target.value)} />
-                      <Input placeholder="Lng" value={locLng} onChange={(e) => setLocLng(e.target.value)} />
-                    </div>
+                  <div className="space-y-1"><Label>Ubicación</Label>
+                    <div className="text-xs text-muted">{locName || (locLat && locLng ? `${Number(locLat).toFixed(5)}, ${Number(locLng).toFixed(5)}` : 'Sin ubicación definida')}</div>
                     <div className="flex gap-2 flex-wrap">
-                      <Button type="button" size="sm" variant="outline" onClick={() => captureLocation(setLocLat, setLocLng)}>Usar mi ubicación</Button>
-                      <Button type="button" size="sm" variant="outline" onClick={() => { setMapTarget('session'); setMapOpen(true); }}>📍 Marcar en mapa</Button>
-                      <Button type="button" size="sm" variant="ghost" onClick={() => { setLocLat(''); setLocLng(''); }}>Limpiar</Button>
+                      <Button type="button" size="sm" variant="outline" onClick={() => { setMapTarget('session'); setMapOpen(true); }}><MapPin className="h-4 w-4 mr-1" />Marcar en mapa</Button>
+                      <Button type="button" size="sm" variant="ghost" onClick={() => { setLocLat(''); setLocLng(''); setLocName(''); setLocId(''); }}>Limpiar</Button>
                     </div>
-                    <div className="text-xs text-muted">Aplica solo a esta sesión/día (las sesiones recurrentes mantienen su ubicación por defecto salvo que la cambies aquí). Si no defines ubicación, se registrará igual y se resolverá por mayoría al cerrar.</div>
+                    <div className="text-xs text-muted">Aplica a esta sesión/día. Para recurrentes, editar aquí afecta la sesión seleccionada (la próxima).</div>
                   </div>
                   <div className="space-y-1"><Label>Radio geocerca (m, máx 1000)</Label><Input type="number" min={50} max={1000} value={radiusM} onChange={(e) => setRadiusM(e.target.value)} /></div>
                   {saveSession.error && <div className="text-sm text-danger">{(saveSession.error as any)?.data?.error?.message ?? 'Error'}</div>}
-                  <Button className="w-full" disabled={saveSession.isPending} onClick={() => saveSession.mutate({ id: editSession.id, body: { title: editSession.title, scheduledStart: editSession.scheduledStart, scheduledEnd: editSession.scheduledEnd, locationLat: locLat ? Number(locLat) : null, locationLng: locLng ? Number(locLng) : null, geofenceRadiusMeters: radiusM ? Math.min(1000, Math.max(50, Number(radiusM))) : 1000 } })}>Guardar cambios</Button>
+                  <Button className="w-full" disabled={saveSession.isPending} onClick={() => saveSession.mutate({ id: editSession.id, body: { title: editSession.title, scheduledStart: editSession.scheduledStart, scheduledEnd: editSession.scheduledEnd, locationLat: locLat ? Number(locLat) : null, locationLng: locLng ? Number(locLng) : null, locationName: locName || null, locationId: locId || null, geofenceRadiusMeters: radiusM ? Math.min(1000, Math.max(50, Number(radiusM))) : 1000 } })}>Guardar cambios</Button>
                 </div>
               )}
             </DialogContent>

@@ -9,6 +9,18 @@ import { athletes } from './people.js';
 import { matches } from './competitions.js';
 import { files } from './files.js';
 
+export const attendanceLocations = pgTable('attendance_locations', {
+  id: pk(),
+  tenantId: uuid('tenant_id').notNull().references(() => tenants.id, { onDelete: 'restrict' }),
+  clubId: uuid('club_id').notNull().references(() => clubs.id, { onDelete: 'restrict' }),
+  name: varchar('name', { length: 120 }).notNull(),
+  locationLat: numeric('location_lat', { precision: 9, scale: 6 }).notNull(),
+  locationLng: numeric('location_lng', { precision: 9, scale: 6 }).notNull(),
+  geofenceRadiusMeters: smallint('geofence_radius_meters').notNull().default(1000),
+  isActive: boolean('is_active').notNull().default(true),
+  ...timestamps,
+}, (t) => [index('attendance_locations_club_idx').on(t.clubId, t.isActive)]);
+
 export const attendanceSchedules = pgTable('attendance_schedules', {
   id: pk(),
   tenantId: uuid('tenant_id').notNull().references(() => tenants.id, { onDelete: 'restrict' }),
@@ -23,6 +35,8 @@ export const attendanceSchedules = pgTable('attendance_schedules', {
   validTo: date('valid_to'),
   toleranceMinutes: smallint('tolerance_minutes').notNull().default(10),
   opensMinutesBefore: smallint('opens_minutes_before').notNull().default(30),
+  locationId: uuid('location_id'),
+  locationName: varchar('location_name', { length: 120 }),
   locationLat: numeric('location_lat', { precision: 9, scale: 6 }),
   locationLng: numeric('location_lng', { precision: 9, scale: 6 }),
   geofenceRadiusMeters: smallint('geofence_radius_meters'),
@@ -46,6 +60,8 @@ export const attendanceSessions = pgTable('attendance_sessions', {
   checkinClosesAt: tstz('checkin_closes_at').notNull(),
   status: attendanceSessionStatusEnum('status').notNull().default('scheduled'),
   geofenceRadiusMeters: smallint('geofence_radius_meters'),
+  locationId: uuid('location_id'),
+  locationName: varchar('location_name', { length: 120 }),
   locationLat: numeric('location_lat', { precision: 9, scale: 6 }),
   locationLng: numeric('location_lng', { precision: 9, scale: 6 }),
   locationRequired: boolean('location_required').notNull().default(true),

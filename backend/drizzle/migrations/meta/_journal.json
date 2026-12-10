@@ -141,6 +141,13 @@
       "when": 1796678400000,
       "tag": "0019_attendance_location",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1796682000000,
+      "tag": "0020_attendance_locations",
+      "breakpoints": true
     }
   ]
 }

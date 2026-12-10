@@ -28,6 +28,7 @@ export async function generateSessions() {
           tenantId: s.tenantId, clubId: s.clubId, scheduleId: s.id, title: s.title, eventType: s.eventType,
           venueId: s.venueId, scheduledStart: start, scheduledEnd: end, toleranceMinutes: s.toleranceMinutes,
           checkinOpensAt: new Date(start.getTime() - s.opensMinutesBefore * 60_000), checkinClosesAt: end,
+          locationId: (s as any).locationId ?? null, locationName: (s as any).locationName ?? null,
           locationLat: s.locationLat, locationLng: s.locationLng, geofenceRadiusMeters: s.geofenceRadiusMeters ?? 1000,
           locationRequired: env.ATTENDANCE_LOCATION_REQUIRED,
         }).onConflictDoNothing().returning({ id: attendanceSessions.id });

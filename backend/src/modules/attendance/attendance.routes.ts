@@ -2,7 +2,7 @@ import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { db } from '../../db/client.js';
-import { attendanceSchedules, attendanceSessions, attendanceSessionDivisions, attendanceRecords, attendanceRecordChanges, absenceRequests, divisions, venues } from '../../db/schema/index.js';
+import { attendanceSchedules, attendanceSessions, attendanceSessionDivisions, attendanceRecords, attendanceRecordChanges, absenceRequests, divisions, venues, attendanceLocations } from '../../db/schema/index.js';
 import { authenticate } from '../../plugins/auth.js';
 import { clubContext, requireModule, requirePermission } from '../../plugins/tenant-context.js';
 import { AppError } from '../../lib/errors.js';
@@ -16,6 +16,8 @@ const scheduleSchema = z.object({
   weekdays: z.array(z.number().int().min(1).max(7)).min(1), startTime: z.string(), endTime: z.string(),
   validFrom: z.string(), validTo: z.string().optional(), toleranceMinutes: z.number().int().min(0).default(10),
   opensMinutesBefore: z.number().int().min(0).default(30),
+  locationId: z.string().uuid().optional(),
+  locationName: z.string().max(120).optional(),
   locationLat: z.number().min(-90).max(90).optional(), locationLng: z.number().min(-180).max(180).optional(),
   geofenceRadiusMeters: z.number().int().min(50).max(1000).optional(),
 });
@@ -26,6 +28,16 @@ function combine(dateStr: string, timeStr: string): Date {
 
 export const attendanceRoutes: FastifyPluginAsync = async (app) => {
   // Schedules
+  app.get('/:clubId/attendance/locations', { preHandler: [authenticate, clubContext, requireModule('attendance')] }, async (req) => {
+    return db.select().from(attendanceLocations).where(and(eq(attendanceLocations.clubId, req.ctx!.clubId), eq(attendanceLocations.isActive, true)));
+  });
+  app.post('/:clubId/attendance/locations', { preHandler: [authenticate, clubContext, requireModule('attendance'), requirePermission('attendance.manage')] }, async (req, reply) => {
+    const ctx = req.ctx!;
+    const body = z.object({ name: z.string().min(1).max(120), locationLat: z.number().min(-90).max(90), locationLng: z.number().min(-180).max(180), geofenceRadiusMeters: z.number().int().min(50).max(1000).default(1000) }).parse(req.body);
+    const [row] = await db.insert(attendanceLocations).values({ tenantId: ctx.tenantId, clubId: ctx.clubId, name: body.name.trim(), locationLat: String(body.locationLat), locationLng: String(body.locationLng), geofenceRadiusMeters: body.geofenceRadiusMeters }).returning();
+    return reply.status(201).send(row);
+  });
+
   app.get('/:clubId/attendance/schedules', { preHandler: [authenticate, clubContext, requireModule('attendance')] }, async (req) => {
     return db.select().from(attendanceSchedules).where(eq(attendanceSchedules.clubId, req.ctx!.clubId));
   });
@@ -39,6 +51,8 @@ export const attendanceRoutes: FastifyPluginAsync = async (app) => {
     const [s] = await db.insert(attendanceSchedules).values({
       tenantId: ctx.tenantId, clubId: ctx.clubId, ...rest,
       venueId: rest.venueId ?? null, validTo: rest.validTo ?? null,
+      locationId: rest.locationId ?? null,
+      locationName: rest.locationName ?? null,
       locationLat: rest.locationLat != null ? String(rest.locationLat) : null,
       locationLng: rest.locationLng != null ? String(rest.locationLng) : null,
       geofenceRadiusMeters: rest.geofenceRadiusMeters ?? null,
@@ -52,6 +66,8 @@ export const attendanceRoutes: FastifyPluginAsync = async (app) => {
     const patch: any = { ...body, updatedAt: new Date() };
     if (body.locationLat !== undefined) patch.locationLat = body.locationLat == null ? null : String(body.locationLat);
     if (body.locationLng !== undefined) patch.locationLng = body.locationLng == null ? null : String(body.locationLng);
+    if (body.locationName !== undefined) patch.locationName = body.locationName || null;
+    if (body.locationId !== undefined) patch.locationId = body.locationId || null;
     const [u] = await db.update(attendanceSchedules).set(patch).where(and(eq(attendanceSchedules.id, id), eq(attendanceSchedules.clubId, ctx.clubId))).returning();
     if (!u) throw new AppError('NOT_FOUND', 404, 'Schedule not found');
     return u;
@@ -80,6 +96,7 @@ export const attendanceRoutes: FastifyPluginAsync = async (app) => {
       scheduledStart: z.string(), scheduledEnd: z.string(), toleranceMinutes: z.number().int().min(0).default(10),
       opensMinutesBefore: z.number().int().min(0).default(30), matchId: z.string().uuid().optional(),
       geofenceRadiusMeters: z.number().int().min(50).max(1000).optional(), locationRequired: z.boolean().optional(),
+      locationId: z.string().uuid().optional(), locationName: z.string().max(120).optional(),
       locationLat: z.number().min(-90).max(90).optional(), locationLng: z.number().min(-180).max(180).optional(),
     }).parse(req.body);
     const start = new Date(body.scheduledStart); const end = new Date(body.scheduledEnd);
@@ -100,6 +117,8 @@ export const attendanceRoutes: FastifyPluginAsync = async (app) => {
       toleranceMinutes: body.toleranceMinutes, checkinOpensAt: new Date(start.getTime() - body.opensMinutesBefore * 60_000),
       checkinClosesAt: end,
       geofenceRadiusMeters: body.geofenceRadiusMeters ?? 1000,
+      locationId: body.locationId ?? null,
+      locationName: body.locationName ?? null,
       locationLat: body.locationLat != null ? String(body.locationLat) : null,
       locationLng: body.locationLng != null ? String(body.locationLng) : null,
       locationRequired: body.locationRequired ?? env.ATTENDANCE_LOCATION_REQUIRED,
@@ -169,6 +188,8 @@ export const attendanceRoutes: FastifyPluginAsync = async (app) => {
       toleranceMinutes: z.number().int().min(0).optional(),
       opensMinutesBefore: z.number().int().min(0).optional(),
       geofenceRadiusMeters: z.number().int().min(50).max(1000).nullable().optional(),
+      locationId: z.string().uuid().nullable().optional(),
+      locationName: z.string().max(120).nullable().optional(),
       locationLat: z.number().min(-90).max(90).nullable().optional(),
       locationLng: z.number().min(-180).max(180).nullable().optional(),
       locationRequired: z.boolean().optional(),
@@ -178,7 +199,7 @@ export const attendanceRoutes: FastifyPluginAsync = async (app) => {
     if (!s) throw new AppError('NOT_FOUND', 404, 'Session not found');
     if (s.status === 'cancelled') throw new AppError('SESSION_NOT_EDITABLE', 409, 'Session not editable');
     const keys = Object.keys(body).filter((k) => (body as any)[k] !== undefined);
-    const locationOnly = keys.length > 0 && keys.every((k) => ['locationLat', 'locationLng', 'geofenceRadiusMeters', 'locationRequired', 'venueId'].includes(k));
+    const locationOnly = keys.length > 0 && keys.every((k) => ['locationLat', 'locationLng', 'geofenceRadiusMeters', 'locationRequired', 'venueId', 'locationId', 'locationName'].includes(k));
     if (s.status === 'closed' && !locationOnly) throw new AppError('SESSION_NOT_EDITABLE', 409, 'Session closed: only location can be updated');
     const patch: any = { ...body, updatedAt: new Date() };
     if (body.scheduledStart) patch.scheduledStart = new Date(body.scheduledStart);
