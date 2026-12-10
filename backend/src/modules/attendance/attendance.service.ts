@@ -30,16 +30,18 @@ export async function eligibleAthleteIds(sessionId: string, date: Date): Promise
 export type GeofenceMatch = { session: typeof attendanceSessions.$inferSelect; distance: number | null };
 
 export async function resolveGeofence(input: {
-  tenantId: string; athleteId: string; lat: number; lng: number; accuracy: number; now?: Date;
+  tenantId: string; athleteId: string; clubId?: string; lat: number; lng: number; accuracy: number; now?: Date;
 }): Promise<{ matches: GeofenceMatch[]; error?: 'OUT_OF_GEOFENCE' | 'LOCATION_TOO_IMPRECISE' }> {
   const now = input.now ?? new Date();
   if (input.accuracy > env.ATTENDANCE_LOCATION_ACCURACY_METERS) return { matches: [], error: 'LOCATION_TOO_IMPRECISE' };
-  const sessions = await db.select().from(attendanceSessions).where(and(
+  const where = [
     eq(attendanceSessions.tenantId, input.tenantId),
     eq(attendanceSessions.status, 'open'),
     lte(attendanceSessions.checkinOpensAt, now),
     gte(attendanceSessions.checkinClosesAt, now),
-  ));
+  ];
+  if (input.clubId) where.push(eq(attendanceSessions.clubId, input.clubId));
+  const sessions = await db.select().from(attendanceSessions).where(and(...where));
   const matches: GeofenceMatch[] = [];
   for (const s of sessions) {
     const eligible = await eligibleAthleteIds(s.id, now);

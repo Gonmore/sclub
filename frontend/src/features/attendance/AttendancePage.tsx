@@ -95,7 +95,8 @@ export function AttendancePage() {
   const open = useMutation({ mutationFn: (id: string) => attendanceApi.open(clubId!, id), onSuccess: () => qc.invalidateQueries({ queryKey: ['attendance', clubId] }) });
   const close = useMutation({ mutationFn: (id: string) => attendanceApi.close(clubId!, id), onSuccess: () => qc.invalidateQueries({ queryKey: ['attendance', clubId] }) });
 
-  const qrUrl = `${env.VITE_API_BASE_URL}/api/v1/public/attendance/checkin`;
+  const tenant = me.data?.tenants.find((t) => t.clubs.some((c) => c.id === clubId));
+  const qrUrl = club && tenant ? `${window.location.origin}/api/v1/public/attendance/checkin?c=${encodeURIComponent(`${tenant.slug}.${club.slug}`)}` : '';
   const selectedType = TYPE_OPTIONS.find((t) => t.value === sessionType);
   const realType = (selectedType as any)?.map ?? selectedType?.value ?? 'training';
   const customTypeValue = sessionType === 'custom' ? (customType.trim() || 'Entrenamiento') : null;
@@ -153,7 +154,7 @@ export function AttendancePage() {
     <div>
       <PageHeader title="Asistencia" />
       <div className="mb-4">
-        <Button variant="outline" onClick={() => setQrOpen(true)}><QrCode className="h-4 w-4 mr-2" />QR estático</Button>
+        <Button variant="outline" onClick={() => setQrOpen(true)} disabled={!clubId || !qrUrl}><QrCode className="h-4 w-4 mr-2" />QR estático</Button>
       </div>
       {!clubId && <EmptyState title="Selecciona un club" description="Elige un club en la barra de contexto." />}
       {clubId && !canRead && <EmptyState title="Sin permiso" description="No tienes permiso para ver asistencia." />}

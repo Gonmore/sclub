@@ -20,7 +20,16 @@ export function CheckinPage() {
           body: JSON.stringify({ lat: pos.coords.latitude, lng: pos.coords.longitude, accuracy: pos.coords.accuracy }),
         });
         setResults(r.results); setState('done');
-      } catch (e: any) { setError(e?.data?.error?.message ?? e.message); setState('error'); }
+      } catch (e: any) {
+        const code = e?.data?.error?.code;
+        const msg = e?.data?.error?.message ?? e.message;
+        if (code === 'PUBLIC_TOKEN_INVALID') setError('El enlace de asistencia expiró o no es válido. Vuelve a escanear el QR del club.');
+        else if (code === 'ATHLETE_NOT_FOUND') setError('No encontramos tu cuenta de atleta para este club. Contacta al administrador.');
+        else if (code === 'OUT_OF_GEOFENCE') setError('No estás dentro de la ubicación permitida para la sesión abierta.');
+        else if (code === 'LOCATION_TOO_IMPRECISE') setError('La ubicación es poco precisa. Activa GPS y vuelve a intentar.');
+        else setError(msg);
+        setState('error');
+      }
     }, (e) => { setError(e.message); setState('error'); }, { enableHighAccuracy: true, timeout: 15000 });
   }
 

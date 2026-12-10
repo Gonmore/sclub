@@ -132,7 +132,11 @@ export const attendanceRoutes: FastifyPluginAsync = async (app) => {
     counts.expected = eligible.length;
     for (const r of recs) counts[r.status as 'present']++;
     counts.pending = Math.max(0, counts.expected - recs.length);
-    return { session: s, counts, recent: recs.slice(-10).reverse(), qr: { url: `${env.API_PUBLIC_URL}/api/v1/public/attendance/checkin` } };
+    const { clubs, tenants } = await import('../../db/schema/index.js');
+    const [club] = await db.select().from(clubs).where(eq(clubs.id, ctx.clubId));
+    const [tenant] = club ? await db.select().from(tenants).where(eq(tenants.id, club.tenantId)) : [null];
+    const qrUrl = club && tenant ? `${env.API_PUBLIC_URL}/api/v1/public/attendance/checkin?c=${encodeURIComponent(`${tenant.slug}.${club.slug}`)}` : `${env.API_PUBLIC_URL}/api/v1/public/attendance/checkin`;
+    return { session: s, counts, recent: recs.slice(-10).reverse(), qr: { url: qrUrl } };
   });
   app.get('/:clubId/attendance/sessions/:id/records', { preHandler: [authenticate, clubContext, requireModule('attendance')] }, async (req) => {
     const ctx = req.ctx!; const { id } = z.object({ id: z.string().uuid() }).parse(req.params);

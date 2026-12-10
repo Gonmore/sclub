@@ -3,11 +3,15 @@ import { useParams, Link } from 'react-router-dom';
 import { QRCodeSVG } from 'qrcode.react';
 import { attendanceApi } from '@/api/endpoints/attendance';
 import { useCtxStore } from '@/stores/context.store';
+import { useMeContext } from '@/hooks/usePermissions';
 import { env } from '@/config/env';
 
 export function LiveSessionPage() {
   const { id } = useParams();
   const clubId = useCtxStore((s) => s.clubId);
+  const me = useMeContext();
+  const tenant = me.data?.tenants.find((t) => t.clubs.some((c) => c.id === clubId));
+  const club = tenant?.clubs.find((c) => c.id === clubId);
   const [data, setData] = useState<any>(null);
   const [error, setError] = useState(false);
 
@@ -22,7 +26,7 @@ export function LiveSessionPage() {
     return () => { alive = false; clearInterval(t); };
   }, [clubId, id]);
 
-  const qrUrl = `${env.VITE_API_BASE_URL}/api/v1/public/attendance/checkin`;
+  const qrUrl = club && tenant ? `${window.location.origin}/api/v1/public/attendance/checkin?c=${encodeURIComponent(`${tenant.slug}.${club.slug}`)}` : `${env.VITE_API_BASE_URL}/api/v1/public/attendance/checkin`;
 
   return (
     <div className="min-h-screen bg-secondary text-white flex flex-col items-center justify-center p-6 gap-6">
