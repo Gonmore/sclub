@@ -11,6 +11,7 @@ import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogHeader } from '@/components/ui/dialog';
 import { attendanceApi } from '@/api/endpoints/attendance';
 import { useCtxStore } from '@/stores/context.store';
+import { useClubPerms } from '@/hooks/usePermissions';
 import { ManualMarkSheet } from './ManualMarkSheet';
 import { RequestsPanel } from './RequestsPanel';
 import { SchedulesPanel } from './SchedulesPanel';
@@ -19,6 +20,9 @@ export function AttendancePage() {
   const qc = useQueryClient();
   const clubId = useCtxStore((s) => s.clubId);
   const divisionId = useCtxStore((s) => s.divisionId);
+  const perms = useClubPerms(clubId);
+  const canRead = perms.can('attendance.read') || perms.can('attendance.manage');
+  const canWrite = perms.can('attendance.manage');
   const [tab, setTab] = useState('sessions');
   const [title, setTitle] = useState('');
   const [start, setStart] = useState('');
@@ -33,8 +37,10 @@ export function AttendancePage() {
     <div>
       <PageHeader title="Asistencia" description="Sesiones, QR estático + ubicación, justificaciones" />
       {!clubId && <EmptyState title="Selecciona un club" description="Elige un club en la barra de contexto." />}
-      {clubId && (
+      {clubId && !canRead && <EmptyState title="Sin permiso" description="No tienes permiso para ver asistencia." />}
+      {clubId && canRead && (
         <>
+          {!canWrite && <div className="mb-3 text-xs text-muted">Modo lectura: no tienes permiso para gestionar asistencia.</div>}
           <div className="flex gap-2 mb-4">
             {['sessions', 'schedules', 'requests'].map((t) => <Button key={t} size="sm" variant={tab === t ? 'default' : 'outline'} onClick={() => setTab(t)}>{t === 'sessions' ? 'Sesiones' : t === 'schedules' ? 'Horarios' : 'Solicitudes'}</Button>)}
           </div>
@@ -50,8 +56,8 @@ export function AttendancePage() {
                       <div><div className="font-semibold">{s.title}</div><div className="text-sm text-muted">{s.scheduledStart} · {s.eventType}</div></div>
                       <div className="flex items-center gap-2">
                         <Badge>{s.status}</Badge>
-                        {s.status === 'scheduled' && <Button size="sm" onClick={() => open.mutate(s.id)}>Abrir</Button>}
-                        {s.status === 'open' && <><Link to={`/live/${s.id}`}><Button size="sm" variant="outline">En vivo</Button></Link><Button size="sm" variant="danger" onClick={() => close.mutate(s.id)}>Cerrar</Button></>}
+                        {s.status === 'scheduled' && <Button size="sm" disabled={!canWrite} onClick={() => open.mutate(s.id)}>Abrir</Button>}
+                        {s.status === 'open' && <><Link to={`/live/${s.id}`}><Button size="sm" variant="outline">En vivo</Button></Link><Button size="sm" variant="danger" disabled={!canWrite} onClick={() => close.mutate(s.id)}>Cerrar</Button></>}
                       </div>
                     </div>
                     {s.status === 'open' && <Button size="sm" variant="ghost" onClick={() => setMarkId(s.id)}>Marcación manual</Button>}
@@ -70,7 +76,7 @@ export function AttendancePage() {
                 <div className="space-y-1"><Label>Inicio</Label><Input type="datetime-local" value={start} onChange={(e) => setStart(e.target.value)} /></div>
                 <div className="space-y-1"><Label>Fin</Label><Input type="datetime-local" value={end} onChange={(e) => setEnd(e.target.value)} /></div>
                 {create.error && <div className="text-sm text-danger">{(create.error as any)?.data?.error?.message ?? 'Error'}</div>}
-                <Button className="w-full" disabled={create.isPending || !title || !start || !end || !divisionId}
+                <Button className="w-full" disabled={!canWrite || create.isPending || !title || !start || !end || !divisionId}
                   onClick={() => create.mutate({ title, eventType: 'training', divisionIds: [divisionId], scheduledStart: new Date(start).toISOString(), scheduledEnd: new Date(end).toISOString() })}>
                   {create.isPending ? 'Creando...' : 'Crear sesión'}
                 </Button>

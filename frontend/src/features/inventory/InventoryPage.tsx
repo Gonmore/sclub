@@ -13,6 +13,7 @@ import { inventoryApi } from '@/api/endpoints/inventory';
 import { staffApi } from '@/api/endpoints/staff';
 import { athletesApi } from '@/api/endpoints/athletes';
 import { useCtxStore } from '@/stores/context.store';
+import { useClubPerms } from '@/hooks/usePermissions';
 
 type Action = 'lot' | 'writeoff' | 'loan' | 'permanent' | 'adjust' | 'maintenance';
 const ACTIONS: { key: Action; label: string; icon: typeof PackagePlus }[] = [
@@ -41,6 +42,9 @@ const MOVE_LABELS: Record<string, string> = {
 export function InventoryPage() {
   const qc = useQueryClient();
   const clubId = useCtxStore((s) => s.clubId);
+  const perms = useClubPerms(clubId);
+  const canRead = perms.can('inventory.read') || perms.can('inventory.write');
+  const canWrite = perms.can('inventory.write');
   const [openItem, setOpenItem] = useState<string | null>(null);
   const [action, setAction] = useState<Action | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
@@ -62,7 +66,8 @@ export function InventoryPage() {
     <div>
       <PageHeader title="Inventario" description="Activos, material e indumentaria · operaciones y movimientos" />
       {!clubId && <EmptyState title="Selecciona un club" description="Elige un club en la barra de contexto." />}
-      {clubId && (
+      {clubId && !canRead && <EmptyState title="Sin permiso" description="No tienes permiso para ver inventario." />}
+      {clubId && canRead && (
         <div className="space-y-3">
           {itemsQ.isLoading && <div className="text-muted">Cargando...</div>}
           {itemsQ.error && <ErrorState message={(itemsQ.error as any)?.message} onRetry={() => itemsQ.refetch()} />}
@@ -76,7 +81,7 @@ export function InventoryPage() {
               <div className="flex items-center gap-2 shrink-0">
                 {i.isLowStock && <Badge className="bg-warning text-white">Bajo stock</Badge>}
                 <Badge>{i.kind}</Badge>
-                <button className="text-primary hover:opacity-80" aria-label="Acciones" onClick={() => { setOpenItem(i.id); setAction(null); }}><RefreshCw className="h-5 w-5" /></button>
+                <button className="text-primary hover:opacity-80 disabled:opacity-40" aria-label="Acciones" disabled={!canWrite} title={!canWrite ? 'Sin permiso de edición' : undefined} onClick={() => { setOpenItem(i.id); setAction(null); }}><RefreshCw className="h-5 w-5" /></button>
               </div>
             </CardContent></Card>
           ))}

@@ -12,7 +12,7 @@ import { Pencil, HandCoins } from 'lucide-react';
 import { financeApi } from '@/api/endpoints/finance';
 import { uploadFile } from '@/api/endpoints/files';
 import { useCtxStore } from '@/stores/context.store';
-import { useMeContext } from '@/hooks/usePermissions';
+import { useClubPerms, useMeContext } from '@/hooks/usePermissions';
 import { AvatarName } from '@/components/common/AvatarName';
 
 const TABS = [
@@ -32,6 +32,9 @@ const SALARY_KINDS = ['reserve', 'senior'];
 export function FinancePage() {
   const qc = useQueryClient();
   const clubId = useCtxStore((s) => s.clubId);
+  const perms = useClubPerms(clubId);
+  const canRead = perms.can('finance.read') || perms.can('finance.write');
+  const canWrite = perms.can('finance.write');
   const me = useMeContext();
   const divisions = me.data?.tenants.flatMap((t) => t.clubs).find((c) => c.id === clubId)?.divisions ?? [];
   const [tab, setTab] = useState('dashboard');
@@ -76,15 +79,17 @@ export function FinancePage() {
   const createTx = useMutation({ mutationFn: () => financeApi.createTransaction(clubId!, { direction: txDir, categoryCode: txDir === 'income' ? 'other_income' : 'other_expense', amount: txAmount, occurredOn: new Date().toISOString().slice(0, 10), description: txDesc }), onSuccess: () => { setTxDesc(''); setTxAmount(''); txQ.refetch(); dashQ.refetch(); } });
   const createSp = useMutation({ mutationFn: () => financeApi.createSponsorship(clubId!, { sponsorName: sponsor, amount: sponsorAmount, recurrence: 'monthly', startsOn: new Date().toISOString().slice(0, 10) }), onSuccess: () => { setSponsor(''); setSponsorAmount(''); spQ.refetch(); } });
 
-  const salaryDivs = useMemo(() => divisions.filter((d) => SALARY_KINDS.includes(d.kind)), [divisions]);
-  const paidDivs = duesSumQ.data ?? [];
+  const salaryDivs = useMemo(() => divisions.filter((d: any) => SALARY_KINDS.includes(d.kind)), [divisions]);
+  const paidDivs = (duesSumQ.data ?? []) as any[];
 
   return (
     <div>
       <PageHeader title="Finanzas" description="Mensualidades, sueldos, movimientos y balance" />
       {!clubId && <EmptyState title="Selecciona un club" description="Elige un club en la barra de contexto." />}
-      {clubId && (
+      {clubId && !canRead && <EmptyState title="Sin permiso" description="No tienes permiso para ver finanzas." />}
+      {clubId && canRead && (
         <>
+          {!canWrite && <div className="mb-3 text-xs text-muted">Modo lectura: no tienes permiso para editar finanzas.</div>}
           <div className="flex flex-wrap gap-2 mb-4">
             {TABS.map((t) => <Button key={t.k} size="sm" variant={tab === t.k ? 'default' : 'outline'} onClick={() => setTab(t.k)}>{t.label}</Button>)}
           </div>
@@ -103,7 +108,7 @@ export function FinancePage() {
               <div className="flex items-end gap-2">
                 <div className="space-y-1"><Label>Periodo</Label><Input className="w-40" value={period} onChange={(e) => setPeriod(e.target.value)} /></div>
               </div>
-              {!dueDiv && paidDivs.map((d) => (
+              {!dueDiv && paidDivs.map((d: any) => (
                 <Card key={d.divisionId} className="cursor-pointer border-2 border-primary hover:bg-muted/40" onClick={() => setDueDiv(d.divisionId)}>
                   <CardContent className="p-4 flex items-center justify-between gap-2">
                     <div><div className="font-semibold">{d.divisionName}</div><div className="text-xs text-muted">{d.totalPlayers} jugadores · {d.paid} al día · {d.withDebt} con deuda</div></div>
@@ -115,10 +120,10 @@ export function FinancePage() {
               {dueDiv && (
                 <>
                   <button className="text-xs text-primary hover:opacity-80" onClick={() => setDueDiv('')}>← Volver a categorías</button>
-                  {duesQ.data?.map((a) => (
+                  {(duesQ.data as any[] | undefined)?.map((a: any) => (
                     <Card key={a.athleteId}><CardContent className="p-3 flex items-center justify-between gap-2">
                       <div className="min-w-0"><div className="font-medium truncate">{a.athleteName}</div><div className="text-xs text-muted truncate">CI {a.documentNumber} · {a.monthsOwed} meses adeudados · {a.amountOwed}</div></div>
-                      <button className="text-primary hover:opacity-80" aria-label="Cobrar" onClick={() => setDuesPay({ athleteId: a.athleteId, athleteName: a.athleteName, monthsOwed: a.monthsOwed })}><HandCoins className="h-6 w-6" /></button>
+                      <button className="text-primary hover:opacity-80" aria-label="Cobrar" disabled={!canWrite} title={!canWrite ? 'Sin permiso de edición' : undefined} onClick={() => setDuesPay({ athleteId: a.athleteId, athleteName: a.athleteName, monthsOwed: a.monthsOwed })}><HandCoins className="h-6 w-6" /></button>
                     </CardContent></Card>
                   ))}
                   {duesQ.data?.length === 0 && <EmptyState title="Sin jugadores" />}
@@ -138,13 +143,13 @@ export function FinancePage() {
                 <div className="space-y-1"><Label>División</Label>
                   <select className="h-11 w-full rounded-sm border border-border bg-white px-2" value={planDiv} onChange={(e) => setPlanDiv(e.target.value)}>
                     <option value="">Selecciona...</option>
-                    {divisions.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+                    {divisions.map((d: any) => <option key={d.id} value={d.id}>{d.name}</option>)}
                   </select>
                 </div>
                 <div className="space-y-1"><Label>Nombre</Label><Input value={planName} onChange={(e) => setPlanName(e.target.value)} /></div>
                 <div className="space-y-1"><Label>Monto</Label><Input value={planAmount} onChange={(e) => setPlanAmount(e.target.value)} /></div>
                 {createPlan.error && <div className="text-sm text-danger">{(createPlan.error as any)?.data?.error?.message}</div>}
-                <Button className="w-full" disabled={!planName || !planDiv} onClick={() => createPlan.mutate()}>Crear plan</Button>
+                <Button className="w-full" disabled={!canWrite || !planName || !planDiv} onClick={() => createPlan.mutate()}>Crear plan</Button>
               </CardContent></Card>
             </div>
           )}
@@ -164,7 +169,7 @@ export function FinancePage() {
                 </div>
                 {excType === 'scholarship' && <div className="space-y-1"><Label>% Beca</Label><Input value={excValue} onChange={(e) => setExcValue(e.target.value)} /></div>}
                 {createExc.error && <div className="text-sm text-danger">{(createExc.error as any)?.data?.error?.message}</div>}
-                <Button className="w-full" onClick={() => createExc.mutate()}>Crear</Button>
+                <Button className="w-full" disabled={!canWrite} onClick={() => createExc.mutate()}>Crear</Button>
               </CardContent></Card>
             </div>
           )}
@@ -205,7 +210,7 @@ export function FinancePage() {
                 <h3 className="font-semibold">Generar sueldos del mes</h3>
                 <div className="space-y-1"><Label>Periodo</Label><Input value={period} onChange={(e) => setPeriod(e.target.value)} /></div>
                 {genSal.data && <div className="text-sm text-muted">Creados {genSal.data.created}</div>}
-                <Button className="w-full" disabled={genSal.isPending} onClick={() => genSal.mutate()}>Generar payables</Button>
+                <Button className="w-full" disabled={!canWrite || genSal.isPending} onClick={() => genSal.mutate()}>Generar payables</Button>
                 {salQ.data && salQ.data.length > 0 && <div className="text-xs text-muted">{salQ.data.length} payables generados.</div>}
               </CardContent></Card>
             </div>
@@ -228,7 +233,7 @@ export function FinancePage() {
                 <div className="space-y-1"><Label>Descripción</Label><Input value={txDesc} onChange={(e) => setTxDesc(e.target.value)} /></div>
                 <div className="space-y-1"><Label>Monto</Label><Input value={txAmount} onChange={(e) => setTxAmount(e.target.value)} /></div>
                 {createTx.error && <div className="text-sm text-danger">{(createTx.error as any)?.data?.error?.message}</div>}
-                <Button className="w-full" disabled={!txDesc || !txAmount} onClick={() => createTx.mutate()}>Guardar</Button>
+                <Button className="w-full" disabled={!txDesc || !txAmount || !canWrite} onClick={() => createTx.mutate()}>Guardar</Button>
               </CardContent></Card>
             </div>
           )}
@@ -244,7 +249,7 @@ export function FinancePage() {
                 <div className="space-y-1"><Label>Patrocinador</Label><Input value={sponsor} onChange={(e) => setSponsor(e.target.value)} /></div>
                 <div className="space-y-1"><Label>Monto por cuota</Label><Input value={sponsorAmount} onChange={(e) => setSponsorAmount(e.target.value)} /></div>
                 {createSp.error && <div className="text-sm text-danger">{(createSp.error as any)?.data?.error?.message}</div>}
-                <Button className="w-full" disabled={!sponsor || !sponsorAmount} onClick={() => createSp.mutate()}>Crear</Button>
+                <Button className="w-full" disabled={!sponsor || !sponsorAmount || !canWrite} onClick={() => createSp.mutate()}>Crear</Button>
               </CardContent></Card>
             </div>
           )}
@@ -261,7 +266,7 @@ export function FinancePage() {
                 <div className="space-y-1"><Label>Club</Label><Input value={trClub} onChange={(e) => setTrClub(e.target.value)} /></div>
                 <div className="space-y-1"><Label>Monto</Label><Input value={trAmount} onChange={(e) => setTrAmount(e.target.value)} /></div>
                 {createTr.error && <div className="text-sm text-danger">{(createTr.error as any)?.data?.error?.message}</div>}
-                <Button className="w-full" disabled={createTr.isPending || !trClub || !trAmount} onClick={() => createTr.mutate()}>Registrar</Button>
+                <Button className="w-full" disabled={createTr.isPending || !trClub || !trAmount || !canWrite} onClick={() => createTr.mutate()}>Registrar</Button>
               </CardContent></Card>
             </div>
           )}

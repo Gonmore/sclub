@@ -69,6 +69,7 @@ export function RosterPage() {
   const canMedicalWrite = hasPerm('medical.write');
   const canPhysicalRead = canViewHistory || hasPerm('physical.read') || hasPerm('physical.write');
   const canPhysicalWrite = hasPerm('physical.write');
+  const canRosterWrite = hasPerm('roster.write');
 
   const q = useQuery({ queryKey: ['athletes', clubId, divisionId], queryFn: () => athletesApi.list(clubId!, { divisionId: divisionId ?? undefined }), enabled: !!clubId });
   const allQ = useQuery({ queryKey: ['athletes-all', clubId], queryFn: () => athletesApi.list(clubId!), enabled: !!clubId });
@@ -193,7 +194,7 @@ export function RosterPage() {
               <div className="grid shrink-0 grid-cols-2 gap-x-1 gap-y-1" aria-label="Acciones del jugador">
                 <div className="flex h-9 items-center justify-start">
                   {a.rosterEntry?.id ? (
-                    <button aria-label="Cambiar dorsal" className="text-primary hover:opacity-80" onClick={() => { setJerseyRid(a.rosterEntry.id); setJerseyAthleteId(a.id); setJerseyValue(a.rosterEntry.jerseyNumber?.toString() ?? ''); setJerseyOpen(true); setError(null); }}>
+                    <button aria-label="Cambiar dorsal" className="text-primary hover:opacity-80 disabled:opacity-40" disabled={!canRosterWrite} onClick={() => { setJerseyRid(a.rosterEntry.id); setJerseyAthleteId(a.id); setJerseyValue(a.rosterEntry.jerseyNumber?.toString() ?? ''); setJerseyOpen(true); setError(null); }}>
                       <Badge>#{a.rosterEntry?.jerseyNumber ?? '-'}</Badge>
                     </button>
                   ) : (
@@ -201,7 +202,7 @@ export function RosterPage() {
                   )}
                 </div>
                 <div className="flex h-9 items-center justify-end">
-                  <button className="flex h-9 w-9 items-center justify-center text-primary hover:opacity-80" aria-label="Editar" onClick={() => startEdit(a)}><Pencil className="h-5 w-5" /></button>
+                  <button className="flex h-9 w-9 items-center justify-center text-primary hover:opacity-80 disabled:opacity-40" aria-label="Editar" disabled={!canRosterWrite} onClick={() => startEdit(a)}><Pencil className="h-5 w-5" /></button>
                 </div>
                 <div className="flex h-9 items-center justify-start">
                   {showHealth && (
@@ -213,7 +214,7 @@ export function RosterPage() {
                 <div className="flex h-9 items-center justify-end">
                   <button
                     type="button"
-                    disabled={setAthleteStatus.isPending}
+                    disabled={setAthleteStatus.isPending || !canRosterWrite}
                     aria-label={isActive ? 'Desactivar atleta' : 'Activar atleta'}
                     title={isActive ? 'Desactivar atleta' : 'Activar atleta'}
                     onClick={() => setAthleteStatus.mutate({ athleteId: a.id, status: isActive ? 'inactive' : 'active' })}
@@ -264,7 +265,7 @@ export function RosterPage() {
 
           <Card><CardContent className="p-4 space-y-3">
             <div className="text-sm text-muted">Asistente de alta en 3 pasos</div>
-            <Button className="w-full" onClick={() => { setStep(0); setTargetDiv(''); setWizardOpen(true); setError(null); }}>Agregar jugador a la plantilla</Button>
+            <Button className="w-full" disabled={!canRosterWrite} title={!canRosterWrite ? 'Sin permiso de edición' : undefined} onClick={() => { setStep(0); setTargetDiv(''); setWizardOpen(true); setError(null); }}>Agregar jugador a la plantilla</Button>
             <div className="text-xs text-muted">{division?.name}{minDate || maxDate ? ` · ${division?.birthYearFrom ?? '?'}-${division?.birthYearTo ?? currentYear}` : ''}</div>
           </CardContent></Card>
         </div>

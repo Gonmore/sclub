@@ -11,6 +11,7 @@ import { Dialog, DialogContent, DialogHeader } from '@/components/ui/dialog';
 import { Pencil, Power } from 'lucide-react';
 import { clubsApi, type Division } from '@/api/endpoints/clubs';
 import { useCtxStore } from '@/stores/context.store';
+import { useMeContext } from '@/hooks/usePermissions';
 
 const KIND_LABELS: Record<string, string> = { school: 'Escolar', youth: 'Inferior', reserve: 'Reserva', senior: 'Mayor' };
 const BRANCH_LABELS: Record<string, string> = { male: 'Masculino', female: 'Femenino', mixed: 'Mixto' };
@@ -22,11 +23,16 @@ const INFERIOR_KINDS = ['school', 'youth'];
 export function DivisionsPage() {
   const qc = useQueryClient();
   const clubId = useCtxStore((s) => s.clubId);
+  const me = useMeContext();
+  const tenantId = useCtxStore((s) => s.tenantId);
+  const tenant = me.data?.tenants.find((t) => t.id === tenantId);
+  const club = tenant?.clubs.find((c) => c.id === clubId);
+  const canManage = !!club && (club.isClubAdmin || (club.clubPerms ?? []).includes('club.manage') || (club.clubPerms ?? []).includes('*') || tenant?.role === 'owner' || tenant?.role === 'admin');
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState<FormState>(emptyForm);
   const [error, setError] = useState<string | null>(null);
 
-  const q = useQuery({ queryKey: ['divisions', clubId], queryFn: () => clubsApi.divisions(clubId!), enabled: !!clubId });
+  const q = useQuery({ queryKey: ['divisions', clubId], queryFn: () => clubsApi.divisions(clubId!), enabled: !!clubId && canManage });
 
   const save = useMutation({
     mutationFn: async (f: FormState) => {
@@ -64,7 +70,8 @@ export function DivisionsPage() {
     <div>
       <PageHeader title="Divisiones" description="Crea y gestiona las divisiones del club (mayor e inferiores)" />
       {!clubId && <EmptyState title="Selecciona un club" description="Elige un club en la barra de contexto." />}
-      {clubId && (
+      {clubId && !canManage && <EmptyState title="Sin permiso" description="Necesitas permiso de gestiÃ³n de club para administrar divisiones." />}
+      {clubId && canManage && (
         <div className="space-y-3">
           <div className="flex justify-end">
             <Button onClick={openCreate}>Nueva división</Button>
@@ -85,8 +92,8 @@ export function DivisionsPage() {
               </div>
               <div className="flex items-center gap-2 shrink-0">
                 <Badge className={d.isActive ? 'bg-success text-white' : 'bg-muted text-muted'}>{d.isActive ? 'Activa' : 'Inactiva'}</Badge>
-                <button className="text-primary hover:opacity-80" aria-label="Activar/Desactivar" disabled={toggle.isPending} onClick={() => toggle.mutate(d)}><Power className="h-5 w-5" /></button>
-                <button className="text-primary hover:opacity-80" aria-label="Editar" onClick={() => openEdit(d)}><Pencil className="h-5 w-5" /></button>
+                {canManage && <button className="text-primary hover:opacity-80" aria-label="Activar/Desactivar" disabled={toggle.isPending} onClick={() => toggle.mutate(d)}><Power className="h-5 w-5" /></button>}
+                {canManage && <button className="text-primary hover:opacity-80" aria-label="Editar" onClick={() => openEdit(d)}><Pencil className="h-5 w-5" /></button>}
               </div>
             </CardContent></Card>
           ))}

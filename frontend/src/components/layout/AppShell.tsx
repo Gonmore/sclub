@@ -14,9 +14,13 @@ export function AppShell() {
   const me = useMeContext();
   const tenantId = useCtxStore((s) => s.tenantId);
   const clubId = useCtxStore((s) => s.clubId);
-  const club = me.data?.tenants.find((t) => t.id === tenantId)?.clubs.find((c) => c.id === clubId);
   const user = useAuthStore((s) => s.user);
   const clear = useAuthStore((s) => s.clear);
+  const tenant = me.data?.tenants.find((t) => t.id === tenantId);
+  const club = tenant?.clubs.find((c) => c.id === clubId);
+  const isTenantAdmin = tenant?.role === 'owner' || tenant?.role === 'admin' || !!user?.isPlatformAdmin;
+  const can = (p: string) => isTenantAdmin || !!club?.isClubAdmin || !!club?.clubPerms?.includes(p) || !!club?.clubPerms?.includes('*');
+  const canAny = (...ps: string[]) => ps.some((p) => can(p));
   const nav = useNavigate();
   const [open, setOpen] = useState(false);
 
@@ -26,18 +30,18 @@ export function AppShell() {
     nav('/login');
   }
 
-  const showHealth = !!club?.modules.includes('history');
+  const showHealth = !!club?.modules.includes('history') && canAny('history.read', 'medical.read', 'physical.read', 'physical.write', 'medical.write');
   const navItems = [
     { to: '/', label: 'Inicio', icon: Home, show: true },
-    { to: '/clubs', label: 'Clubes', icon: Building2, show: true },
-    { to: '/divisions', label: 'Divisiones', icon: Layers, show: true },
-    { to: '/staff', label: 'Personal', icon: UserCog, show: true },
-    { to: '/roster', label: 'Plantilla', icon: ClipboardList, show: true },
-    { to: '/competitions', label: 'Competencias', icon: Trophy, show: true },
-    { to: '/inventory', label: 'Inventario', icon: Package, show: true },
-    { to: '/reports', label: 'Reportes', icon: BarChart3, show: true },
-    { to: '/attendance', label: 'Asistencia', icon: CalendarCheck, show: true },
-    { to: '/finance', label: 'Finanzas', icon: Wallet, show: true },
+    { to: '/clubs', label: 'Clubes', icon: Building2, show: canAny('club.manage', 'staff.read') || isTenantAdmin },
+    { to: '/divisions', label: 'Divisiones', icon: Layers, show: canAny('club.manage') || isTenantAdmin },
+    { to: '/staff', label: 'Personal', icon: UserCog, show: canAny('staff.read', 'staff.write') || isTenantAdmin },
+    { to: '/roster', label: 'Plantilla', icon: ClipboardList, show: canAny('roster.read', 'roster.write') },
+    { to: '/competitions', label: 'Competencias', icon: Trophy, show: canAny('competition.read', 'competition.write', 'match.events.write') },
+    { to: '/inventory', label: 'Inventario', icon: Package, show: canAny('inventory.read', 'inventory.write') },
+    { to: '/reports', label: 'Reportes', icon: BarChart3, show: canAny('reports.read') },
+    { to: '/attendance', label: 'Asistencia', icon: CalendarCheck, show: !!club?.modules.includes('attendance') && canAny('attendance.read', 'attendance.manage') },
+    { to: '/finance', label: 'Finanzas', icon: Wallet, show: !!club?.modules.includes('finance') && canAny('finance.read', 'finance.write') },
     { to: '/health-progress', label: 'Salud y Progreso', icon: Activity, show: showHealth },
     { to: '/platform/tenants', label: 'Tenants', icon: Building2, show: !!user?.isPlatformAdmin },
   ].filter((i) => i.show);

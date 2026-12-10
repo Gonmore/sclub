@@ -180,6 +180,8 @@ export function StaffPage() {
                   <option value="admin">Admin</option>
                   <option value="owner">Owner</option>
                 </select>
+                {(role === 'owner' || role === 'admin') && <div className="text-xs text-muted">Owner/Admin tienen permisos totales en el tenant y sus clubes.</div>}
+                {role === 'member' && <div className="text-xs text-muted">Los miembros tienen permisos según su rol/asignación de staff.</div>}
               </div>
               {role !== 'none' && <div className="space-y-1"><Label>Contraseña (opcional, para login local)</Label><Input type="password" value={password} onChange={(e)=>setPassword(e.target.value)} /></div>}
             </>}
@@ -206,6 +208,8 @@ export function StaffPage() {
                   <option value="admin">Admin</option>
                   <option value="owner">Owner</option>
                 </select>
+                {(role === 'owner' || role === 'admin') && <div className="text-xs text-muted">Owner/Admin tienen permisos totales en el tenant y sus clubes.</div>}
+                {role === 'member' && <div className="text-xs text-muted">Los miembros tienen permisos según su rol/asignación de staff.</div>}
               </div>
               {role !== 'none' && !edit?.member && <div className="space-y-1"><Label>Contraseña (opcional)</Label><Input type="password" value={password} onChange={(e)=>setPassword(e.target.value)} /></div>}
               {edit?.member && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={memberActive} onChange={(e)=>setMemberActive(e.target.checked)} /> Acceso activo</label>}
