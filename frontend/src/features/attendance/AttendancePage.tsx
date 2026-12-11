@@ -277,12 +277,6 @@ export function AttendancePage() {
                   </select>
                 </div>
                 {showCurrent && <div className="text-[11px] text-warning">En curso ahora · ediciones aplican a la próxima sesión.</div>}
-                <div className="flex items-center gap-2 flex-wrap">
-                  {session.status === 'scheduled' && <Button size="sm" disabled={!canWrite} onClick={() => open.mutate(session.id)}>Abrir</Button>}
-                  {session.status === 'open' && <><Link to={`/live/${session.id}`}><Button size="sm" variant="outline">En vivo</Button></Link><Button size="sm" variant="danger" disabled={!canWrite} onClick={() => close.mutate(session.id)}>Cerrar</Button></>}
-                  {session.status === 'open' && <Button size="sm" variant="ghost" onClick={() => setMarkId(session.id)}>Marcación manual</Button>}
-                  {canWrite && session.status !== 'closed' && session.status !== 'cancelled' && <button type="button" className="text-xs text-primary hover:opacity-80 underline" onClick={() => { const target = editableSession ?? session; setEditSession(target); setLocLat(target.locationLat != null ? String(target.locationLat) : ''); setLocLng(target.locationLng != null ? String(target.locationLng) : ''); setRadiusM(String(target.geofenceRadiusMeters ?? 1000)); setLocName(target.locationName ?? ''); setLocId(target.locationId ?? ''); setEditOpen(true); }}>Editar</button>}
-                </div>
                 <Dialog open={markId === session.id} onOpenChange={(o) => { if (!o) setMarkId(null); }}>
                   <DialogContent>
                     <DialogHeader title="Marcación manual" />
