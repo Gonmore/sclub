@@ -1,9 +1,10 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
-import { and, eq, gte, lte, isNull, or } from 'drizzle-orm';
+import { and, eq, gte, lte, isNull, or, inArray } from 'drizzle-orm';
 import { db } from '../../db/client.js';
-import { oauthStates, athletes, attendanceSessions, attendanceRecords, absenceRequests, clubs, tenants } from '../../db/schema/index.js';
+import { oauthStates, athletes, attendanceSessions, attendanceSessionDivisions, attendanceRecords, absenceRequests, clubs, tenants, divisions, files } from '../../db/schema/index.js';
 import { AppError } from '../../lib/errors.js';
+import { presignGet } from '../../lib/s3.js';
 import { env } from '../../config/env.js';
 import { exchangeGoogleCode } from '../../lib/google-oauth.js';
 import { signPublicToken, verifyPublicToken } from '../../lib/public-token.js';
@@ -136,25 +137,37 @@ export const publicRoutes: FastifyPluginAsync = async (app) => {
     const body = z.object({ lat: z.number(), lng: z.number(), accuracy: z.number().min(0) }).parse(req.body);
     const scanAt = payload.scanAt ? new Date(payload.scanAt) : new Date();
     const { matches, error } = await resolveGeofence({ tenantId: payload.tenantId, athleteId: payload.athleteId, clubId: payload.clubId, lat: body.lat, lng: body.lng, accuracy: body.accuracy, now: scanAt });
-    if (error) throw new AppError(error, 422, error);
+    if (error && error !== 'NO_OPEN_SESSION' && error !== 'OUT_OF_GEOFENCE') throw new AppError(error, 422, error);
+    const noOpenSession = !matches.length;
+
+    const [club] = payload.clubId ? await db.select().from(clubs).where(eq(clubs.id, payload.clubId)) : [];
+    let clubLogoUrl: string | null = null;
+    if (club?.logoFileId) {
+      const f = await db.query.files.findFirst({ where: eq(files.id, club.logoFileId) });
+      if (f) clubLogoUrl = await presignGet(f.bucket, f.objectKey);
+    }
+
     const results: any[] = [];
     for (const m of matches) {
       const s = m.session;
       const status = computeStatus(scanAt, s);
-      if (status === 'closed') { results.push({ sessionId: s.id, status: 'closed' }); continue; }
+      if (status === 'closed') { results.push({ sessionId: s.id, status: 'closed', sessionTitle: s.title, divisionNames: [] }); continue; }
       const [existing] = await db.select().from(attendanceRecords).where(and(eq(attendanceRecords.sessionId, s.id), eq(attendanceRecords.athleteId, payload.athleteId)));
+      const divRows = await db.select({ divisionId: attendanceSessionDivisions.divisionId }).from(attendanceSessionDivisions).where(eq(attendanceSessionDivisions.sessionId, s.id));
+      const divIds = divRows.map((r) => r.divisionId);
+      const divNames = divIds.length ? (await db.select({ name: divisions.name }).from(divisions).where(inArray(divisions.id, divIds))).map((r) => r.name) : [];
       if (existing) {
-        results.push({ sessionId: s.id, status: existing.status, already: true, distance: m.distance, checkedInAt: existing.checkedInAt, lat: existing.locationLat, lng: existing.locationLng });
+        results.push({ sessionId: s.id, status: existing.status, already: true, distance: m.distance, checkedInAt: existing.checkedInAt, lat: existing.locationLat, lng: existing.locationLng, sessionTitle: s.title, divisionNames: divNames });
         continue;
       }
       const [rec] = await db.insert(attendanceRecords).values({
         tenantId: payload.tenantId, clubId: s.clubId, sessionId: s.id, athleteId: payload.athleteId,
         status, source: 'qr', checkedInAt: scanAt, locationLat: String(body.lat), locationLng: String(body.lng), locationAccuracy: Math.round(body.accuracy),
       }).returning();
-      results.push({ sessionId: s.id, status: rec.status, already: false, distance: m.distance, checkedInAt: rec.checkedInAt, lat: body.lat, lng: body.lng, needsLocationResolution: !!m.needsLocationResolution, primary: !!m.primary });
+      results.push({ sessionId: s.id, status: rec.status, already: false, distance: m.distance, checkedInAt: rec.checkedInAt, lat: body.lat, lng: body.lng, needsLocationResolution: !!m.needsLocationResolution, primary: !!m.primary, sessionTitle: s.title, divisionNames: divNames });
     }
     const resultToken = await signPublicToken({ scope: 'attendance_locate', athleteId: payload.athleteId, tenantId: payload.tenantId, clubId: payload.clubId, scanAt: scanAt.toISOString() });
-    return reply.status(201).send({ ok: true, scannedAt: scanAt.toISOString(), athleteId: payload.athleteId, results, resultToken });
+    return reply.status(201).send({ ok: true, scannedAt: scanAt.toISOString(), athleteId: payload.athleteId, location: { lat: body.lat, lng: body.lng }, noOpenSession, club: club ? { id: club.id, name: club.name, logoUrl: clubLogoUrl } : null, results, resultToken });
   });
 
   app.get('/attendance/result', async (req) => {
