@@ -71,6 +71,7 @@ export function AttendancePage() {
   const [historyId, setHistoryId] = useState<string | null>(null);
   const [qrOpen, setQrOpen] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
+  const [showAllDivs, setShowAllDivs] = useState(false);
   const [editSession, setEditSession] = useState<any | null>(null);
   const [editOpen, setEditOpen] = useState(false);
   const [locLat, setLocLat] = useState('');
@@ -193,7 +194,7 @@ export function AttendancePage() {
             const now = Date.now();
             const dayStart = new Date(); dayStart.setHours(0,0,0,0);
             const dayEnd = new Date(dayStart); dayEnd.setDate(dayEnd.getDate()+1);
-            const sessions = (q.data ?? []) as any[];
+            const sessions = ((q.data ?? []) as any[]).filter((x) => showAllDivs || !divisionId || (Array.isArray(x.divisionIds) && x.divisionIds.includes(divisionId)));
             const isOccasional = (x: any) => !x.scheduleId;
             const isVisibleOccasional = (x: any) => isOccasional(x) && (new Date(x.scheduledEnd ?? x.scheduledStart).getTime() >= dayStart.getTime());
             const isVisibleRecurring = (x: any) => !isOccasional(x) && new Date(x.scheduledEnd ?? x.scheduledStart).getTime() >= dayStart.getTime();
@@ -286,18 +287,19 @@ export function AttendancePage() {
 
             return (
             <div className="space-y-3">
-              <div className="flex justify-end">
+              <div className="flex items-center justify-between gap-3 flex-wrap">
+                <label className="flex items-center gap-2 text-sm text-muted"><input type="checkbox" checked={showAllDivs} onChange={(e) => setShowAllDivs(e.target.checked)} />Ver de todas las divisiones</label>
                 <Button disabled={!canWrite} onClick={openCreate}><Cone className="h-4 w-4 mr-2" />Crear sesión</Button>
               </div>
               {q.isLoading && <div className="text-muted">Cargando...</div>}
               {!q.isLoading && occasionals.length === 0 && recurrents.length === 0 && <EmptyState title="Sin sesiones" description="Crea una sesión ocasional o recurrente." />}
-              <div className="grid gap-3 md:grid-cols-2">
-                <div className="space-y-2">
+              <div className="grid gap-3 grid-cols-1 md:grid-cols-2 items-start">
+                <div className="space-y-2 min-w-0">
                   <div className="text-sm font-semibold">Ocasionales</div>
                   {occasionals.length === 0 && <div className="text-xs text-muted">Sin sesiones ocasionales.</div>}
                   {occasionals.map((s: any) => <SessionCard key={s.id} session={s} label={new Date(s.scheduledStart).toLocaleString()} editableSession={s} />)}
                 </div>
-                <div className="space-y-2">
+                <div className="space-y-2 min-w-0">
                   <div className="text-sm font-semibold">Recurrentes</div>
                   {recurrents.length === 0 && <div className="text-xs text-muted">Sin sesiones recurrentes.</div>}
                   {recurrents.map((g) => <SessionCard key={g.key} session={g.next} label={fmtNext(g.next.scheduledStart)} editableSession={g.next} showCurrent={g.current && g.next.id !== g.current.id ? g.current : null} />)}
