@@ -241,33 +241,37 @@ export function AttendancePage() {
 
             const SessionCard = ({ session, label, editableSession, showCurrent }: { session: any; label: string; editableSession: any; showCurrent?: any }) => (
               <Card key={session.id}><CardContent className="p-3 space-y-2">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="font-semibold text-sm truncate">{session.title}</div>
-                    <div className="text-xs text-muted">{label}</div>
-                    <div className="text-xs text-muted">Tipo: {session.eventType}</div>
-                  </div>
-                  <div className="flex items-center gap-1 shrink-0">
-                    <button type="button" className="inline-flex h-8 w-8 items-center justify-center text-primary hover:opacity-80" aria-label="Ver asistencia" title="Ver asistencia" onClick={() => setHistoryId(session.id)}><Eye className="h-4 w-4" /></button>
-                    <button type="button" className={`inline-flex h-8 w-8 items-center justify-center hover:opacity-80 ${!canWrite ? 'opacity-50 cursor-not-allowed' : ''}`} aria-label="Ubicación" title={canWrite ? 'Definir ubicación (mapa)' : 'Sin permiso para editar ubicación'} disabled={!canWrite} onClick={() => {
-                      const target = editableSession ?? session;
-                      setEditSession(target);
-                      setLocLat(target.locationLat != null ? String(target.locationLat) : '');
-                      setLocLng(target.locationLng != null ? String(target.locationLng) : '');
-                      setRadiusM(String(target.geofenceRadiusMeters ?? 1000));
-                      setLocName(target.locationName ?? '');
-                      setLocId(target.locationId ?? '');
-                      setMapTarget('session');
-                      setEditOpen(false);
-                      setMapOpen(true);
-                    }}><MapPin className="h-4 w-4 text-primary" /></button>
+                <div className="space-y-1">
+                  <div className="font-semibold text-sm leading-tight">{session.title}</div>
+                  <div className="text-xs text-muted">{label}</div>
+                  <div className="flex flex-wrap items-center gap-1">
+                    <span className="inline-flex px-2 py-0.5 rounded-sm text-[10px] font-semibold bg-muted/20 text-foreground">{session.eventType}</span>
                     <span className="inline-flex px-2 py-0.5 rounded-sm text-[10px] font-semibold bg-primary/10 text-primary">{divisionLabel(session)}</span>
                     {statusTag(session)}
                   </div>
                 </div>
-                <div className="space-y-1">
-                  <div className="text-[11px] text-muted">Ubi:</div>
-                  <select className="h-9 w-full rounded-sm border border-border bg-white px-2 text-xs" value={session.locationId ?? ''} disabled={!canWrite || !clubId} onChange={(e) => void applyKnownLocation(editableSession ?? session, e.target.value)}>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <button type="button" className="inline-flex h-8 w-8 items-center justify-center text-primary hover:opacity-80" aria-label="Ver asistencia" title="Ver asistencia" onClick={() => setHistoryId(session.id)}><Eye className="h-4 w-4" /></button>
+                  <button type="button" className={`inline-flex h-8 w-8 items-center justify-center hover:opacity-80 ${!canWrite ? 'opacity-50 cursor-not-allowed' : ''}`} aria-label="Ubicación" title={canWrite ? 'Definir ubicación (mapa)' : 'Sin permiso para editar ubicación'} disabled={!canWrite} onClick={() => {
+                    const target = editableSession ?? session;
+                    setEditSession(target);
+                    setLocLat(target.locationLat != null ? String(target.locationLat) : '');
+                    setLocLng(target.locationLng != null ? String(target.locationLng) : '');
+                    setRadiusM(String(target.geofenceRadiusMeters ?? 1000));
+                    setLocName(target.locationName ?? '');
+                    setLocId(target.locationId ?? '');
+                    setMapTarget('session');
+                    setEditOpen(false);
+                    setMapOpen(true);
+                  }}><MapPin className="h-4 w-4 text-primary" /></button>
+                  {session.status === 'scheduled' && <Button size="sm" disabled={!canWrite} onClick={() => open.mutate(session.id)}>Abrir</Button>}
+                  {session.status === 'open' && <><Link to={`/live/${session.id}`}><Button size="sm" variant="outline">En vivo</Button></Link><Button size="sm" variant="danger" disabled={!canWrite} onClick={() => close.mutate(session.id)}>Cerrar</Button></>}
+                  {session.status === 'open' && <Button size="sm" variant="ghost" onClick={() => setMarkId(session.id)}>Marcación manual</Button>}
+                  {canWrite && session.status !== 'closed' && session.status !== 'cancelled' && <button type="button" className="text-xs text-primary hover:opacity-80 underline" onClick={() => { const target = editableSession ?? session; setEditSession(target); setLocLat(target.locationLat != null ? String(target.locationLat) : ''); setLocLng(target.locationLng != null ? String(target.locationLng) : ''); setRadiusM(String(target.geofenceRadiusMeters ?? 1000)); setLocName(target.locationName ?? ''); setLocId(target.locationId ?? ''); setEditOpen(true); }}>Editar</button>}
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="text-[11px] text-muted shrink-0">Ubi:</span>
+                  <select className="h-9 flex-1 min-w-0 rounded-sm border border-border bg-white px-2 text-xs" value={session.locationId ?? ''} disabled={!canWrite || !clubId} onChange={(e) => void applyKnownLocation(editableSession ?? session, e.target.value)}>
                     <option value="">{locationLabel(session)}</option>
                     {((locationsQ.data ?? []) as any[]).map((l: any) => <option key={l.id} value={l.id}>{l.name}</option>)}
                   </select>
