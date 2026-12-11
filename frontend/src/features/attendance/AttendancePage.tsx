@@ -221,6 +221,8 @@ export function AttendancePage() {
               const cls = st === 'open' ? 'bg-success/15 text-success' : st === 'closed' ? 'bg-muted/20 text-muted' : st === 'cancelled' ? 'bg-danger/10 text-danger' : 'bg-warning/15 text-warning';
               return <span className={`inline-flex px-2 py-0.5 rounded-sm text-[10px] font-semibold ${cls}`}>{st}</span>;
             };
+            const divisionById = new Map((club?.divisions ?? []).map((d: any) => [d.id, d.name]));
+            const divisionLabel = (s: any) => (s.divisionIds ?? []).map((id: string) => divisionById.get(id) ?? id.slice(0, 8)).join(', ') || 'Sin división';
             const locationLabel = (s: any) => s.locationName || (s.locationLat && s.locationLng ? `${Number(s.locationLat).toFixed(4)}, ${Number(s.locationLng).toFixed(4)}` : 'Sin ubicación');
 
             const applyKnownLocation = async (session: any, locationId: string) => {
@@ -259,6 +261,7 @@ export function AttendancePage() {
                       setEditOpen(false);
                       setMapOpen(true);
                     }}><MapPin className="h-4 w-4 text-primary" /></button>
+                    <span className="inline-flex px-2 py-0.5 rounded-sm text-[10px] font-semibold bg-primary/10 text-primary">{divisionLabel(session)}</span>
                     {statusTag(session)}
                   </div>
                 </div>
@@ -293,7 +296,7 @@ export function AttendancePage() {
               </div>
               {q.isLoading && <div className="text-muted">Cargando...</div>}
               {!q.isLoading && occasionals.length === 0 && recurrents.length === 0 && <EmptyState title="Sin sesiones" description="Crea una sesión ocasional o recurrente." />}
-              <div className="grid gap-3 grid-cols-1 md:grid-cols-2 items-start">
+              <div className="grid gap-2 grid-cols-2 items-start">
                 <div className="space-y-2 min-w-0">
                   <div className="text-sm font-semibold">Ocasionales</div>
                   {occasionals.length === 0 && <div className="text-xs text-muted">Sin sesiones ocasionales.</div>}
