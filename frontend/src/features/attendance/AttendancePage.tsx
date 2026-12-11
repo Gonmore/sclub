@@ -296,7 +296,7 @@ export function AttendancePage() {
               </div>
               {q.isLoading && <div className="text-muted">Cargando...</div>}
               {!q.isLoading && occasionals.length === 0 && recurrents.length === 0 && <EmptyState title="Sin sesiones" description="Crea una sesión ocasional o recurrente." />}
-              <div className="grid gap-2 grid-cols-2 items-start">
+              <div className="grid gap-3 grid-cols-1 items-start">
                 <div className="space-y-2 min-w-0">
                   <div className="text-sm font-semibold">Ocasionales</div>
                   {occasionals.length === 0 && <div className="text-xs text-muted">Sin sesiones ocasionales.</div>}
