@@ -75,23 +75,30 @@ export async function seedDemoData(db: any) {
   const d1 = dSub15; const d2 = dSub19; const dMayorDiv = dMayor;
 
   let athletes = await db.select().from(schema.athletes).where(eq(schema.athletes.tenantId, tenant.id));
-  if (athletes.length === 0) {
-    const firstNames = ['Juan','Luis','Marco','Carlos','Diego','Andres','Jose','Miguel','Pedro','Sergio','Raul','Fernando','Gabriel','Hector','Ivan'];
-    const lastNames = ['Perez','Gomez','Diaz','Lopez','Martinez','Garcia','Fernandez','Rodriguez','Sanchez','Torres','Ramirez','Flores','Vargas','Castro','Molina'];
-    const divisionsToSeed = [
-      { div: dSub15, prefix: 'u15', birthYear: 2011, isBillingPrimary: true },
-      { div: dSub19, prefix: 'u19', birthYear: 2008, isBillingPrimary: false },
-      { div: dMayor, prefix: 'may', birthYear: 2000, isBillingPrimary: false },
-    ];
-    for (const cfg of divisionsToSeed) {
-      for (let i = 0; i < 15; i++) {
-        const fn = firstNames[i % firstNames.length];
-        const ln = lastNames[(i * 3 + firstNames.length) % lastNames.length];
-        const [a] = await db.insert(schema.athletes).values({
-          tenantId: tenant.id, firstName: fn, lastName: ln, documentType: 'CI', documentNumber: `${cfg.prefix}-${String(i + 1).padStart(2, '0')}`,
+  const firstNames = ['Juan','Luis','Marco','Carlos','Diego','Andres','Jose','Miguel','Pedro','Sergio','Raul','Fernando','Gabriel','Hector','Ivan'];
+  const lastNames = ['Perez','Gomez','Diaz','Lopez','Martinez','Garcia','Fernandez','Rodriguez','Sanchez','Torres','Ramirez','Flores','Vargas','Castro','Molina'];
+  const divisionsToSeed = [
+    { div: dSub15, prefix: 'u15', birthYear: 2011, isBillingPrimary: true },
+    { div: dSub19, prefix: 'u19', birthYear: 2008, isBillingPrimary: false },
+    { div: dMayor, prefix: 'may', birthYear: 2000, isBillingPrimary: false },
+  ];
+  for (const cfg of divisionsToSeed) {
+    for (let i = 0; i < 15; i++) {
+      const fn = firstNames[i % firstNames.length];
+      const ln = lastNames[(i * 3 + firstNames.length) % lastNames.length];
+      const email = `${cfg.prefix}${i + 1}@sclub.test`;
+      const doc = `${cfg.prefix}-${String(i + 1).padStart(2, '0')}`;
+      let a = athletes.find((x: any) => x.email === email);
+      if (!a) {
+        [a] = await db.insert(schema.athletes).values({
+          tenantId: tenant.id, firstName: fn, lastName: ln, documentType: 'CI', documentNumber: doc,
           birthDate: `${cfg.birthYear}-${String((i % 12) + 1).padStart(2, '0')}-${String((i % 27) + 1).padStart(2, '0')}`, sex: 'male',
-          email: `${cfg.prefix}${i + 1}@sclub.test`, status: 'active',
+          email, status: 'active',
         }).returning();
+        athletes.push(a);
+      }
+      const re = await db.select().from(schema.rosterEntries).where(and(eq(schema.rosterEntries.clubId, club.id), eq(schema.rosterEntries.athleteId, a.id), eq(schema.rosterEntries.divisionId, cfg.div.id)));
+      if (!re.length) {
         await db.insert(schema.rosterEntries).values({ tenantId: tenant.id, clubId: club.id, divisionId: cfg.div.id, athleteId: a.id, jerseyNumber: i + 1, joinedOn: '2025-01-01', isBillingPrimary: cfg.isBillingPrimary });
       }
     }
@@ -203,8 +210,7 @@ export async function seedDemoData(db: any) {
 
   // Inventario: categorías e ítems ricos
   let items = await db.select().from(schema.inventoryItems).where(eq(schema.inventoryItems.clubId, club.id));
-  if (items.length === 0) {
-    async function cat(name: string, kind: 'asset' | 'training_material' | 'apparel') {
+  async function cat(name: string, kind: 'asset' | 'training_material' | 'apparel') {
       let c = (await db.select().from(schema.inventoryCategories).where(and(eq(schema.inventoryCategories.clubId, club.id), eq(schema.inventoryCategories.name, name), eq(schema.inventoryCategories.kind, kind))))[0];
       if (!c) [c] = await db.insert(schema.inventoryCategories).values({ tenantId: tenant.id, clubId: club.id, name, kind }).returning();
       return c;
@@ -215,8 +221,11 @@ export async function seedDemoData(db: any) {
     const cOtros = await cat('Otros', 'asset');
 
     async function item(sku: string, name: string, category: any, kind: 'asset' | 'training_material' | 'apparel', qty: number, unitCost?: string) {
-      const [it] = await db.insert(schema.inventoryItems).values({ tenantId: tenant.id, clubId: club.id, categoryId: category.id, sku, name, kind, qtyAvailable: qty, unitCost: unitCost ?? null }).returning();
-      if (qty > 0) await db.insert(schema.inventoryLots).values({ tenantId: tenant.id, clubId: club.id, itemId: it.id, quantity: qty, unitCost: unitCost ?? null, receivedOn: '2026-01-01' });
+      let it = (await db.select().from(schema.inventoryItems).where(and(eq(schema.inventoryItems.clubId, club.id), eq(schema.inventoryItems.sku, sku))))[0];
+      if (!it) {
+        [it] = await db.insert(schema.inventoryItems).values({ tenantId: tenant.id, clubId: club.id, categoryId: category.id, sku, name, kind, qtyAvailable: qty, unitCost: unitCost ?? null }).returning();
+        if (qty > 0) await db.insert(schema.inventoryLots).values({ tenantId: tenant.id, clubId: club.id, itemId: it.id, quantity: qty, unitCost: unitCost ?? null, receivedOn: '2026-01-01' });
+      }
       return it;
     }
 
@@ -232,16 +241,18 @@ export async function seedDemoData(db: any) {
     await item('BOTIQUIN', 'Botiquín', cOtros, 'asset', 1, '80.00');
     await item('SILBATO', 'Silbatos', cOtros, 'asset', 5, '3.00');
 
-    // 4 balones en mantenimiento
+    // 4 balones en mantenimiento (solo si no existe)
     const maintQty = 4;
-    await db.update(schema.inventoryItems).set({ qtyAvailable: 20 - maintQty, updatedAt: new Date() }).where(eq(schema.inventoryItems.id, balon.id));
-    const startedOn = '2026-01-10';
-    const returnOn = '2026-01-13';
-    const [maint] = await db.insert(schema.inventoryMaintenances).values({ tenantId: tenant.id, clubId: club.id, itemId: balon.id, quantity: maintQty, note: 'Mantenimiento demo', startedOn, returnOn, createdBy: owner.id }).returning();
-    await db.insert(schema.inventoryMovements).values({ tenantId: tenant.id, clubId: club.id, itemId: balon.id, type: 'maintenance_out', quantity: maintQty, maintenanceId: maint.id, reason: 'Mantenimiento demo', createdBy: owner.id });
+    const existingMaint = await db.select().from(schema.inventoryMaintenances).where(eq(schema.inventoryMaintenances.itemId, balon.id));
+    if (!existingMaint.length) {
+      await db.update(schema.inventoryItems).set({ qtyAvailable: 20 - maintQty, updatedAt: new Date() }).where(eq(schema.inventoryItems.id, balon.id));
+      const startedOn = '2026-01-10';
+      const returnOn = '2026-01-13';
+      const [maint] = await db.insert(schema.inventoryMaintenances).values({ tenantId: tenant.id, clubId: club.id, itemId: balon.id, quantity: maintQty, note: 'Mantenimiento demo', startedOn, returnOn, createdBy: owner.id }).returning();
+      await db.insert(schema.inventoryMovements).values({ tenantId: tenant.id, clubId: club.id, itemId: balon.id, type: 'maintenance_out', quantity: maintQty, maintenanceId: maint.id, reason: 'Mantenimiento demo', createdBy: owner.id });
+    }
 
     items = await db.select().from(schema.inventoryItems).where(eq(schema.inventoryItems.clubId, club.id));
-  }
 
   const loans = await db.select().from(schema.inventoryLoans).where(eq(schema.inventoryLoans.clubId, club.id));
   if (!loans.length && items[0] && athletes[0]) await db.insert(schema.inventoryLoans).values({ tenantId: tenant.id, clubId: club.id, itemId: items[0].id, quantity: 1, recipientType: 'athlete', recipientId: athletes[0].id, dueOn: '2026-12-30', status: 'open' });
