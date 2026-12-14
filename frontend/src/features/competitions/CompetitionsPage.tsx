@@ -402,7 +402,8 @@ function MatchHistory({ clubId, matchId }: { clubId: string; matchId: string }) 
   const clubName = (sheet as any).club?.name ?? match?.homeName ?? 'Mi equipo';
   const rival = match?.homeName && match.homeName !== clubName ? match.homeName : (match?.awayName && match.awayName !== clubName ? match.awayName : (match?.awayName || match?.homeName || 'Rival'));
   const callups = (sheet.callups ?? []).filter((c: any) => c.athleteStatus !== 'inactive');
-  const nameOf = (id: string) => {
+  const nameOf = (id: string | null | undefined) => {
+    if (!id) return 'Rival';
     const c = callups.find((x: any) => x.athleteId === id);
     return [c?.firstName, c?.lastName].filter(Boolean).join(' ') || c?.athleteId?.slice(0, 8) || id.slice(0, 8);
   };
