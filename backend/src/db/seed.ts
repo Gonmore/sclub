@@ -99,7 +99,11 @@ export async function seedDemoData(db: any) {
       }
       const re = await db.select().from(schema.rosterEntries).where(and(eq(schema.rosterEntries.clubId, club.id), eq(schema.rosterEntries.athleteId, a.id), eq(schema.rosterEntries.divisionId, cfg.div.id)));
       if (!re.length) {
-        await db.insert(schema.rosterEntries).values({ tenantId: tenant.id, clubId: club.id, divisionId: cfg.div.id, athleteId: a.id, jerseyNumber: i + 1, joinedOn: '2025-01-01', isBillingPrimary: cfg.isBillingPrimary });
+        const used = await db.select({ n: schema.rosterEntries.jerseyNumber }).from(schema.rosterEntries).where(eq(schema.rosterEntries.divisionId, cfg.div.id));
+        const usedSet = new Set(used.map((r: any) => r.n));
+        let jersey = 1;
+        while (usedSet.has(jersey) && jersey < 100) jersey++;
+        await db.insert(schema.rosterEntries).values({ tenantId: tenant.id, clubId: club.id, divisionId: cfg.div.id, athleteId: a.id, jerseyNumber: jersey, joinedOn: '2025-01-01', isBillingPrimary: cfg.isBillingPrimary });
       }
     }
   }
