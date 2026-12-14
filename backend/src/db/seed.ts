@@ -430,6 +430,10 @@ export async function seedDemoData(db: any) {
       }
 
       const existingEvents = await db.select().from(schema.matchEvents).where(eq(schema.matchEvents.matchId, match.id));
+      const subEt = etByCode.get('substitution') as string;
+      if (subEt && subIds[0] && starterIds[4]) {
+        await db.update(schema.matchEvents).set({ athleteId: subIds[0], relatedAthleteId: starterIds[4] }).where(and(eq(schema.matchEvents.matchId, match.id), eq(schema.matchEvents.eventTypeId, subEt), eq(schema.matchEvents.athleteId, starterIds[4]), eq(schema.matchEvents.relatedAthleteId, subIds[0])));
+      }
       if (existingEvents.length === 0) {
         const goalEt = etByCode.get('goal'); const yellowEt = etByCode.get('yellow_card'); const subEt = etByCode.get('substitution');
         if (goalEt) {
@@ -438,7 +442,7 @@ export async function seedDemoData(db: any) {
           await db.insert(schema.matchEvents).values({ id: crypto.randomUUID(), tenantId: tenant.id, matchId: match.id, eventTypeId: goalEt, period: '1H', minute: 40, teamSide: 'opponent', createdBy: owner.id });
         }
         if (yellowEt) await db.insert(schema.matchEvents).values({ id: crypto.randomUUID(), tenantId: tenant.id, matchId: match.id, eventTypeId: yellowEt, period: '1H', minute: 30, teamSide: 'own', athleteId: starterIds[3], createdBy: owner.id });
-        if (subEt && subIds[0]) await db.insert(schema.matchEvents).values({ id: crypto.randomUUID(), tenantId: tenant.id, matchId: match.id, eventTypeId: subEt, period: '2H', minute: 60, teamSide: 'own', athleteId: starterIds[4], relatedAthleteId: subIds[0], createdBy: owner.id });
+        if (subEt && subIds[0]) await db.insert(schema.matchEvents).values({ id: crypto.randomUUID(), tenantId: tenant.id, matchId: match.id, eventTypeId: subEt, period: '2H', minute: 60, teamSide: 'own', athleteId: subIds[0], relatedAthleteId: starterIds[4], createdBy: owner.id });
       }
 
       const existingStats = await db.select().from(schema.athleteMatchStats).where(eq(schema.athleteMatchStats.matchId, match.id));

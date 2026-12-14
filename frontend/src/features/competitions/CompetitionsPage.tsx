@@ -415,7 +415,7 @@ function MatchHistory({ clubId, matchId }: { clubId: string; matchId: string }) 
   const eventTypeName = (id: string) => sheet.discipline?.eventTypes?.find((e: any) => e.id === id)?.code ?? '';
   const eventIcon = (code: string) => {
     if (code === 'goal') return <span className="text-success font-bold">⚽</span>;
-    if (code === 'own_goal') return <span className="text-danger font-bold">⚽</span>;
+    if (code === 'own_goal') return <span className="text-danger font-bold">🔴</span>;
     if (code === 'substitution') return <span className="text-info font-bold">↻</span>;
     if (code === 'yellow_card') return <span className="text-warning font-bold">🟨</span>;
     if (code === 'red_card') return <span className="text-danger font-bold">🟥</span>;
@@ -443,11 +443,32 @@ function MatchHistory({ clubId, matchId }: { clubId: string; matchId: string }) 
             const c = startersBySlot.get(idx);
             const jersey = c?.jerseyNumber ?? (c ? '?' : null);
             const initials = c ? `${c.firstName?.[0] ?? ''}${c.lastName?.[0] ?? ''}`.toUpperCase() : '';
+            const leftBadges = c ? sheet.events
+              .filter((e: any) => e.athleteId === c.athleteId || e.relatedAthleteId === c.athleteId)
+              .map((e: any) => {
+                const code = eventTypeName(e.eventTypeId);
+                if (code === 'goal' && e.athleteId === c.athleteId) return { key: e.id, emoji: '⚽', title: `${e.minute}' gol` };
+                if (code === 'goal' && e.relatedAthleteId === c.athleteId) return { key: e.id + '-assist', emoji: '👟', title: `${e.minute}' asistencia` };
+                if (code === 'yellow_card' && e.athleteId === c.athleteId) return { key: e.id, emoji: '🟨', title: `${e.minute}' amarilla` };
+                if (code === 'red_card' && e.athleteId === c.athleteId) return { key: e.id, emoji: '🟥', title: `${e.minute}' roja` };
+                if (code === 'substitution' && e.athleteId === c.athleteId) return { key: e.id + '-in', emoji: '🔄', title: `${e.minute}' entra` };
+                if (code === 'substitution' && e.relatedAthleteId === c.athleteId) return { key: e.id + '-out', emoji: '↩️', title: `${e.minute}' sale` };
+                return null;
+              })
+              .filter(Boolean) as { key: string; emoji: string; title: string }[] : [];
+
             return (
               <div key={idx} className="absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center" style={{ left: `${s.x}%`, top: `${s.y}%` }}>
-                <div className={`relative h-10 w-10 sm:h-12 sm:w-12 rounded-full border-2 shadow overflow-hidden flex items-center justify-center text-[10px] font-bold ${c ? 'border-white bg-slate-700 text-white' : 'border-white/90 bg-white/70 text-slate-700'}`}>
-                  {c ? (c.avatarUrl ? <img src={c.avatarUrl} alt="" className="h-full w-full object-cover" /> : <span>{initials || '•'}</span>) : <span>{s.role}</span>}
+                <div className={`relative h-10 w-10 sm:h-12 sm:w-12 rounded-full border-2 shadow flex items-center justify-center text-[10px] font-bold ${c ? 'border-white bg-slate-700 text-white' : 'border-white/90 bg-white/70 text-slate-700'}`}>
+                  <div className="h-full w-full rounded-full overflow-hidden flex items-center justify-center">
+                    {c ? (c.avatarUrl ? <img src={c.avatarUrl} alt="" className="h-full w-full object-cover" /> : <span>{initials || '•'}</span>) : <span>{s.role}</span>}
+                  </div>
                   {c && <span className="absolute -top-1 -right-1 min-w-[18px] rounded-full bg-amber-400 px-1 text-center text-[9px] font-bold leading-4 text-slate-900 shadow">{jersey ?? '-'}</span>}
+                  {leftBadges.length > 0 && (
+                    <div className="absolute -top-1 -left-1 flex flex-col gap-0.5">
+                      {leftBadges.map((b) => <span key={b.key} className="rounded-full bg-black/70 px-1 text-[9px] leading-4 text-white shadow" title={b.title}>{b.emoji}</span>)}
+                    </div>
+                  )}
                 </div>
                 {c && <span className="mt-1 max-w-[84px] truncate rounded bg-black/65 px-1 text-[9px] leading-4 text-white">{nameOf(c.athleteId)}</span>}
               </div>
