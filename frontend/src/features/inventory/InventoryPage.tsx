@@ -8,7 +8,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogHeader } from '@/components/ui/dialog';
-import { PackagePlus, Trash2, RefreshCw, Gift, SlidersHorizontal, Wrench } from 'lucide-react';
+import { PackagePlus, Trash2, RefreshCw, Gift, SlidersHorizontal, Wrench, Package, Dumbbell, Shirt, Boxes } from 'lucide-react';
 import { inventoryApi } from '@/api/endpoints/inventory';
 import { staffApi } from '@/api/endpoints/staff';
 import { athletesApi } from '@/api/endpoints/athletes';
@@ -56,10 +56,10 @@ export function InventoryPage() {
   const clubColor = club?.primaryColor || '#0ea5e9';
 
   const GROUPS = [
-    { key: 'material', label: 'Material', emoji: '⚽' },
-    { key: 'gym', label: 'Gym', emoji: '🏋️' },
-    { key: 'indumentaria', label: 'Indumentaria', emoji: '👕' },
-    { key: 'otros', label: 'Otros', emoji: '📦' },
+    { key: 'material', label: 'Material', icon: Package },
+    { key: 'gym', label: 'Gym', icon: Dumbbell },
+    { key: 'indumentaria', label: 'Indumentaria', icon: Shirt },
+    { key: 'otros', label: 'Otros', icon: Boxes },
   ];
 
   function groupOf(item: any, categories: any[]): string {
@@ -88,7 +88,10 @@ export function InventoryPage() {
 
   return (
     <div>
-      <PageHeader title="Inventario" description="Activos, material e indumentaria · operaciones y movimientos" />
+      <div className="flex items-center justify-between gap-2 mb-3">
+        <h1 className="text-2xl font-display font-semibold tracking-wide text-secondary">Inventario</h1>
+        {canWrite && tab === 'inventory' && <Button size="sm" onClick={() => setCreateOpen(true)}><PackagePlus className="h-4 w-4 mr-1" />Crear ítem</Button>}
+      </div>
       {!clubId && <EmptyState title="Selecciona un club" description="Elige un club en la barra de contexto." />}
       {clubId && !canRead && <EmptyState title="Sin permiso" description="No tienes permiso para ver inventario." />}
       {clubId && canRead && (
@@ -103,8 +106,6 @@ export function InventoryPage() {
 
           {tab === 'inventory' && (
             <div className="space-y-3">
-              {canWrite && <div className="flex justify-end"><Button onClick={() => setCreateOpen(true)}><PackagePlus className="h-4 w-4 mr-2" />Crear ítem</Button></div>}
-
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                 {GROUPS.map((g) => {
                   const count = (itemsQ.data ?? []).filter((i: any) => groupOf(i, catsQ.data ?? []) === g.key).length;
@@ -116,7 +117,7 @@ export function InventoryPage() {
                       onClick={() => setGroupFilter((prev) => (prev === g.key ? null : g.key))}
                       className={`relative rounded-xl border bg-white p-3 flex flex-col items-center justify-center gap-1 transition ${active ? 'border-primary ring-1 ring-primary/30' : 'border-border hover:border-primary/40'}`}
                     >
-                      <span className="text-2xl leading-none">{g.emoji}</span>
+                      <g.icon className="h-5 w-5" style={{ color: clubColor }} />
                       <span className="text-xs font-medium">{g.label}</span>
                       <span
                         className="absolute top-1.5 right-1.5 h-6 w-6 rounded-full border-2 bg-white flex items-center justify-center text-[10px] font-semibold"
