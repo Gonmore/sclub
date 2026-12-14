@@ -13,7 +13,7 @@ import { ChevronDown, ChevronRight, Pencil, ArrowUp, ArrowDown, Minus, FileText,
 import { competitionsApi } from '@/api/endpoints/competitions';
 import { historyApi } from '@/api/endpoints/history';
 import { uploadFile, filesApi } from '@/api/endpoints/files';
-import { MatchSheetModal } from '@/features/sports-history/MatchSheetModal';
+import { MatchSheetModal, FORMATIONS } from '@/features/sports-history/MatchSheetModal';
 import { useCtxStore } from '@/stores/context.store';
 
 const FORMAT_LABELS: Record<string, string> = { league: 'Liga', knockout: 'Copa', league_knockout: 'Liga + Copa', groups_knockout: 'Grupos + Copa', friendly: 'Amistoso' };
@@ -397,21 +397,95 @@ function RivalForm({ clubId, team, onSaved }: any) {
 function MatchHistory({ clubId, matchId }: { clubId: string; matchId: string }) {
   const q = useQuery({ queryKey: ['sheet', clubId, matchId], queryFn: () => historyApi.sheet(clubId, matchId) });
   if (!q.data) return <div className="text-sm text-muted">Cargando...</div>;
+  const sheet = q.data;
+  const match = sheet.match;
+  const clubName = (sheet as any).club?.name ?? match?.homeName ?? 'Mi equipo';
+  const rival = match?.homeName && match.homeName !== clubName ? match.homeName : (match?.awayName && match.awayName !== clubName ? match.awayName : (match?.awayName || match?.homeName || 'Rival'));
+  const callups = (sheet.callups ?? []).filter((c: any) => c.athleteStatus !== 'inactive');
+  const nameOf = (id: string) => {
+    const c = callups.find((x: any) => x.athleteId === id);
+    return [c?.firstName, c?.lastName].filter(Boolean).join(' ') || c?.athleteId?.slice(0, 8) || id.slice(0, 8);
+  };
+  const formation = match?.formation && FORMATIONS[match.formation] ? match.formation : '4-3-3';
+  const slots = FORMATIONS[formation] ?? FORMATIONS['4-3-3'];
+  const startersBySlot = new Map<number, any>();
+  for (const c of callups) if (c.isStarter && typeof c.slotIndex === 'number') startersBySlot.set(c.slotIndex, c);
+  const subs = callups.filter((c: any) => !c.isStarter);
+  const eventTypeName = (id: string) => sheet.discipline?.eventTypes?.find((e: any) => e.id === id)?.code ?? '';
+  const eventIcon = (code: string) => {
+    if (code === 'goal') return <span className="text-success font-bold">⚽</span>;
+    if (code === 'own_goal') return <span className="text-danger font-bold">⚽</span>;
+    if (code === 'substitution') return <span className="text-info font-bold">↻</span>;
+    if (code === 'yellow_card') return <span className="text-warning font-bold">🟨</span>;
+    if (code === 'red_card') return <span className="text-danger font-bold">🟥</span>;
+    return <span className="text-muted">•</span>;
+  };
+  const eventText = (e: any) => {
+    const code = eventTypeName(e.eventTypeId);
+    if (code === 'goal') return `Gol de ${nameOf(e.athleteId)}${e.relatedAthleteId ? ` (asist. ${nameOf(e.relatedAthleteId)})` : ''}${e.notes ? ` · ${e.notes}` : ''}`;
+    if (code === 'own_goal') return `Gol en contra${e.notes ? ` · ${e.notes}` : ''}`;
+    if (code === 'substitution') return `Sustitución: entra ${nameOf(e.athleteId)}${e.relatedAthleteId ? `, sale ${nameOf(e.relatedAthleteId)}` : ''}`;
+    if (code === 'yellow_card') return `Tarjeta amarilla: ${nameOf(e.athleteId)}`;
+    if (code === 'red_card') return `Tarjeta roja: ${nameOf(e.athleteId)}`;
+    return `${code || 'Evento'}${e.athleteId ? `: ${nameOf(e.athleteId)}` : ''}${e.notes ? ` · ${e.notes}` : ''}`;
+  };
+
   return (
-    <div className="space-y-3 text-sm">
-      <div className="font-medium">{q.data.match?.homeName ?? ''} {q.data.match?.homeScore ?? '-'} : {q.data.match?.awayScore ?? '-'} {q.data.match?.awayName ?? ''}</div>
-      <div>
-        <div className="font-semibold mb-1">Convocatoria</div>
-        {q.data.callups?.length ? q.data.callups.map((c: any) => <div key={c.id} className="border-b border-border py-1">#{c.jerseyNumber ?? '-'} {c.athleteId?.slice(0, 8)} {c.isStarter ? '(titular)' : ''}</div>) : <div className="text-muted">Sin convocados.</div>}
+    <div className="space-y-4 text-sm">
+      <div className="font-medium text-center">{clubName} {match?.homeScore ?? '-'} : {match?.awayScore ?? '-'} {rival}</div>
+
+      <div className="space-y-2">
+        <div className="font-semibold">Convocatoria / Alineación</div>
+        <div className="relative w-full overflow-hidden rounded-sm border border-border bg-green-800" style={{ aspectRatio: '2 / 3' }}>
+          <img src="/img/futbol.jpg" alt="Cancha" className="absolute inset-0 h-full w-full object-cover opacity-80 pointer-events-none" />
+          {slots.map((s, idx) => {
+            const c = startersBySlot.get(idx);
+            const jersey = c?.jerseyNumber ?? (c ? '?' : null);
+            const initials = c ? `${c.firstName?.[0] ?? ''}${c.lastName?.[0] ?? ''}`.toUpperCase() : '';
+            return (
+              <div key={idx} className="absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center" style={{ left: `${s.x}%`, top: `${s.y}%` }}>
+                <div className={`relative h-10 w-10 sm:h-12 sm:w-12 rounded-full border-2 shadow overflow-hidden flex items-center justify-center text-[10px] font-bold ${c ? 'border-white bg-slate-700 text-white' : 'border-white/90 bg-white/70 text-slate-700'}`}>
+                  {c ? (c.avatarUrl ? <img src={c.avatarUrl} alt="" className="h-full w-full object-cover" /> : <span>{initials || '•'}</span>) : <span>{s.role}</span>}
+                  {c && <span className="absolute -top-1 -right-1 min-w-[18px] rounded-full bg-amber-400 px-1 text-center text-[9px] font-bold leading-4 text-slate-900 shadow">{jersey ?? '-'}</span>}
+                </div>
+                {c && <span className="mt-1 max-w-[84px] truncate rounded bg-black/65 px-1 text-[9px] leading-4 text-white">{nameOf(c.athleteId)}</span>}
+              </div>
+            );
+          })}
+        </div>
+        {subs.length > 0 && (
+          <div className="space-y-1">
+            <div className="text-xs font-medium text-muted">Suplentes</div>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+              {subs.map((c: any) => (
+                <div key={c.id} className="flex items-center gap-2 rounded-sm border border-border bg-white p-2">
+                  <span className="min-w-[24px] rounded-full bg-amber-400 px-1 text-center text-[10px] font-bold text-slate-900">{c.jerseyNumber ?? '-'}</span>
+                  <span className="truncate text-xs">{nameOf(c.athleteId)}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+        {callups.length === 0 && <div className="text-muted">Sin convocados.</div>}
       </div>
-      <div>
-        <div className="font-semibold mb-1">Eventos</div>
-        {q.data.events?.length ? q.data.events.map((e: any) => <div key={e.id} className="border-b border-border py-1">{e.minute}' {e.period} · {e.teamSide}</div>) : <div className="text-muted">Sin eventos.</div>}
+
+      <div className="space-y-2">
+        <div className="font-semibold">Eventos</div>
+        {sheet.events?.length ? (
+          <div className="space-y-1">
+            {sheet.events.map((e: any) => (
+              <div key={e.id} className="flex items-start gap-2 border-b border-border py-1.5">
+                <span className="shrink-0">{eventIcon(eventTypeName(e.eventTypeId))}</span>
+                <span className="min-w-[36px] shrink-0 text-xs text-muted">{e.minute}'</span>
+                <span className="text-xs">{eventText(e)}</span>
+              </div>
+            ))}
+          </div>
+        ) : <div className="text-muted">Sin eventos.</div>}
       </div>
     </div>
   );
 }
-
 function SeasonForm({ clubId, season, onSaved }: any) {
   const [name, setName] = useState(season.name);
   const [startsOn, setStartsOn] = useState(season.startsOn);

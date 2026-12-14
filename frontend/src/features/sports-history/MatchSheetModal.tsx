@@ -22,7 +22,7 @@ const toDateValue = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${
 const toTimeValue = (d: Date) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 
 type Slot = { x: number; y: number; role: 'GK' | 'DEF' | 'MID' | 'FWD' };
-const FORMATIONS: Record<string, Slot[]> = {
+export const FORMATIONS: Record<string, Slot[]> = {
   '5-4-1': [
     { x: 50, y: 88, role: 'GK' },
     { x: 10, y: 70, role: 'DEF' }, { x: 30, y: 72, role: 'DEF' }, { x: 50, y: 74, role: 'DEF' }, { x: 70, y: 72, role: 'DEF' }, { x: 90, y: 70, role: 'DEF' },
