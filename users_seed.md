@@ -26,7 +26,15 @@ Luego `./deploy.sh` (corre `backend-seed`, idempotente).
 | Tesorería | treasury@sclub.test | Treas123! | finance.read/write |
 
 ## Datos incluidos
-Divisiones (Sub-15, Mayor), 3 atletas + roster, staff con asignaciones, temporada 2026, competencia Liga 2026, partido con convocatoria/eventos/stats/snapshot, 2 sesiones de asistencia (open + closed con registros), inventario con préstamo, finanzas (cobro pagado, sueldo, auspicio, transferencia, gasto manual), historia clínica (perfil, condición, lesión curada, antropometría).
+- Divisiones: **Sub-15** (de paga), **Sub-19** y **Mayor**.
+- Plantilla: **15 jugadores por división** (45 en total) con roster, dorsales y estado activo.
+- Staff con asignaciones (DT, médica, tesorería).
+- Finanzas: plan de cuota para Sub-15; cobro pagado; **10 contratos de sueldo en Mayor** y **4 en Sub-19**; **5 excepciones** en Sub-15 (3 media beca, 1 beca total, 1 beca 25%); auspicio, transferencia y gasto manual.
+- Inventario: categorías Material/Gym/Indumentaria/Otros con ítems (25 uniformes titular, 25 alternativo, 15 deportivos asignados, 20 balones con 4 en mantenimiento, pesas, conos, vallas, escaleras, botiquín, silbatos) y un préstamo abierto.
+- Asistencia: sesión abierta y sesión cerrada con registros.
+- Competencia **Liga Clausura 2026** (Sub-15, 10 equipos, 18 jornadas ida/vuelta): **6 jornadas finalizadas** con convocatoria, alineación, sustituciones, eventos y estadísticas por jugador; jornada 7 en vivo y resto programada.
+- Historia médica: perfil, condición crónica, lesión curada y antropometría para un jugador.
+- El seed es idempotente: no duplica datos si se vuelve a ejecutar.
 
 ## Acceso
 - Frontend: `https://sclub.supernovatel.com/login`

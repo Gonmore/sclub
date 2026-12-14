@@ -57,22 +57,73 @@ export async function seedDemoData(db: any) {
   }
 
   let divs = await db.select().from(schema.divisions).where(eq(schema.divisions.clubId, club.id));
-  if (divs.length < 2) {
-    const [d1] = await db.insert(schema.divisions).values({ tenantId: tenant.id, clubId: club.id, branch: 'male', name: 'Sub-15', kind: 'youth', birthYearFrom: 2010, birthYearTo: 2015 }).returning();
-    const [d2] = await db.insert(schema.divisions).values({ tenantId: tenant.id, clubId: club.id, branch: 'male', name: 'Mayor', kind: 'senior' }).returning();
-    divs = [d1, d2];
+  async function ensureDivision(name: string, kind: 'youth' | 'senior' | 'school' | 'reserve', birthFrom: number | null, birthTo: number | null, isPaid: boolean, monthlyFee: string | null) {
+    let d = divs.find((x: any) => x.name === name);
+    if (!d) {
+      [d] = await db.insert(schema.divisions).values({ tenantId: tenant.id, clubId: club.id, branch: 'male', name, kind, birthYearFrom: birthFrom, birthYearTo: birthTo, isPaid, monthlyFee, isActive: true }).returning();
+      divs.push(d);
+    } else {
+      await db.update(schema.divisions).set({ kind, birthYearFrom: birthFrom, birthYearTo: birthTo, isPaid, monthlyFee, isActive: true, updatedAt: new Date() }).where(eq(schema.divisions.id, d.id));
+      d = { ...d, kind, birthYearFrom: birthFrom, birthYearTo: birthTo, isPaid, monthlyFee };
+    }
+    return d;
   }
-  const d1 = divs[0]; const d2 = divs[1] ?? divs[0];
+  const dSub15 = await ensureDivision('Sub-15', 'youth', 2010, 2015, true, '200.00');
+  const dSub19 = await ensureDivision('Sub-19', 'youth', 2006, 2010, false, null);
+  const dMayor = await ensureDivision('Mayor', 'senior', null, null, false, null);
+  divs = [dSub15, dSub19, dMayor];
+  const d1 = dSub15; const d2 = dSub19; const dMayorDiv = dMayor;
 
   let athletes = await db.select().from(schema.athletes).where(eq(schema.athletes.tenantId, tenant.id));
   if (athletes.length === 0) {
-    const names = [['Juan', 'Pérez', '1'], ['Luis', 'Gómez', '2'], ['Marco', 'Díaz', '3']];
-    for (let i = 0; i < names.length; i++) {
-      const [a] = await db.insert(schema.athletes).values({ tenantId: tenant.id, firstName: names[i][0], lastName: names[i][1], documentType: 'CI', documentNumber: names[i][2], birthDate: '2000-01-01', sex: 'male', email: `ath${i}@sclub.test` }).returning();
-      await db.insert(schema.rosterEntries).values({ tenantId: tenant.id, clubId: club.id, divisionId: (i < 2 ? d1 : d2).id, athleteId: a.id, jerseyNumber: i + 1, joinedOn: '2020-01-01', isBillingPrimary: i === 0 });
+    const firstNames = ['Juan','Luis','Marco','Carlos','Diego','Andres','Jose','Miguel','Pedro','Sergio','Raul','Fernando','Gabriel','Hector','Ivan'];
+    const lastNames = ['Perez','Gomez','Diaz','Lopez','Martinez','Garcia','Fernandez','Rodriguez','Sanchez','Torres','Ramirez','Flores','Vargas','Castro','Molina'];
+    const divisionsToSeed = [
+      { div: dSub15, prefix: 'u15', birthYear: 2011, isBillingPrimary: true },
+      { div: dSub19, prefix: 'u19', birthYear: 2008, isBillingPrimary: false },
+      { div: dMayor, prefix: 'may', birthYear: 2000, isBillingPrimary: false },
+    ];
+    for (const cfg of divisionsToSeed) {
+      for (let i = 0; i < 15; i++) {
+        const fn = firstNames[i % firstNames.length];
+        const ln = lastNames[(i * 3 + firstNames.length) % lastNames.length];
+        const [a] = await db.insert(schema.athletes).values({
+          tenantId: tenant.id, firstName: fn, lastName: ln, documentType: 'CI', documentNumber: `${cfg.prefix}-${String(i + 1).padStart(2, '0')}`,
+          birthDate: `${cfg.birthYear}-${String((i % 12) + 1).padStart(2, '0')}-${String((i % 27) + 1).padStart(2, '0')}`, sex: 'male',
+          email: `${cfg.prefix}${i + 1}@sclub.test`, status: 'active',
+        }).returning();
+        await db.insert(schema.rosterEntries).values({ tenantId: tenant.id, clubId: club.id, divisionId: cfg.div.id, athleteId: a.id, jerseyNumber: i + 1, joinedOn: '2025-01-01', isBillingPrimary: cfg.isBillingPrimary });
+      }
     }
   }
   athletes = await db.select().from(schema.athletes).where(eq(schema.athletes.tenantId, tenant.id));
+
+  // Sueldos de jugadores: 10 en Mayor, 4 en Sub-19
+  const mayorAthletes = athletes.filter((a: any) => a.email?.startsWith('may'));
+  const u19Athletes = athletes.filter((a: any) => a.email?.startsWith('u19'));
+  const salaryTargets = [...mayorAthletes.slice(0, 10).map((a: any) => ({ a, amount: '1800.00' })), ...u19Athletes.slice(0, 4).map((a: any) => ({ a, amount: '700.00' }))];
+  for (const t of salaryTargets) {
+    const existing = await db.select().from(schema.salaryContracts).where(and(eq(schema.salaryContracts.clubId, club.id), eq(schema.salaryContracts.athleteId, t.a.id)));
+    if (existing.length) continue;
+    const div = t.a.email.startsWith('may') ? dMayorDiv : dSub19;
+    await db.insert(schema.salaryContracts).values({ tenantId: tenant.id, clubId: club.id, payeeType: 'athlete', athleteId: t.a.id, divisionId: div.id, amount: t.amount, currency: 'BOB', payDay: 5, validFrom: '2025-01-01', status: 'active' });
+  }
+
+  // Excepciones financieras en Sub-15: 3 media beca, 1 beca total, 1 beca 25%
+  const u15Athletes = athletes.filter((a: any) => a.email?.startsWith('u15'));
+  const exceptions = [
+    { a: u15Athletes[0], percent: '50.00' },
+    { a: u15Athletes[1], percent: '50.00' },
+    { a: u15Athletes[2], percent: '50.00' },
+    { a: u15Athletes[3], percent: '100.00' },
+    { a: u15Athletes[4], percent: '25.00' },
+  ];
+  for (const e of exceptions) {
+    if (!e.a) continue;
+    const existing = await db.select().from(schema.athleteFinanceExceptions).where(eq(schema.athleteFinanceExceptions.athleteId, e.a.id));
+    if (existing.length) continue;
+    await db.insert(schema.athleteFinanceExceptions).values({ tenantId: tenant.id, clubId: club.id, athleteId: e.a.id, type: 'scholarship', scholarshipPercent: e.percent, reason: 'Beca demo', validFrom: '2025-01-01', approvedBy: owner.id });
+  }
 
   let staff = await db.select().from(schema.staffMembers).where(eq(schema.staffMembers.clubId, club.id));
   if (staff.length === 0) {
@@ -150,14 +201,48 @@ export async function seedDemoData(db: any) {
     await db.insert(schema.attendanceRecords).values({ tenantId: tenant.id, clubId: club.id, sessionId: cs.id, athleteId: athletes[1].id, status: 'late', source: 'qr' });
   }
 
-  // Inventario: préstamo
+  // Inventario: categorías e ítems ricos
   let items = await db.select().from(schema.inventoryItems).where(eq(schema.inventoryItems.clubId, club.id));
   if (items.length === 0) {
-    const [cat] = await db.insert(schema.inventoryCategories).values({ tenantId: tenant.id, clubId: club.id, name: 'Activos', kind: 'asset' }).returning();
-    const [item] = await db.insert(schema.inventoryItems).values({ tenantId: tenant.id, clubId: club.id, categoryId: cat.id, sku: 'BALON', name: 'Balón', kind: 'asset', qtyAvailable: 6, unitCost: '50.00' }).returning();
-    await db.insert(schema.inventoryLots).values({ tenantId: tenant.id, clubId: club.id, itemId: item.id, quantity: 6, unitCost: '50.00', receivedOn: '2026-01-01' });
-    items = [item];
+    async function cat(name: string, kind: 'asset' | 'training_material' | 'apparel') {
+      let c = (await db.select().from(schema.inventoryCategories).where(and(eq(schema.inventoryCategories.clubId, club.id), eq(schema.inventoryCategories.name, name), eq(schema.inventoryCategories.kind, kind))))[0];
+      if (!c) [c] = await db.insert(schema.inventoryCategories).values({ tenantId: tenant.id, clubId: club.id, name, kind }).returning();
+      return c;
+    }
+    const cMaterial = await cat('Material', 'training_material');
+    const cGym = await cat('Gym', 'asset');
+    const cInd = await cat('Indumentaria', 'apparel');
+    const cOtros = await cat('Otros', 'asset');
+
+    async function item(sku: string, name: string, category: any, kind: 'asset' | 'training_material' | 'apparel', qty: number, unitCost?: string) {
+      const [it] = await db.insert(schema.inventoryItems).values({ tenantId: tenant.id, clubId: club.id, categoryId: category.id, sku, name, kind, qtyAvailable: qty, unitCost: unitCost ?? null }).returning();
+      if (qty > 0) await db.insert(schema.inventoryLots).values({ tenantId: tenant.id, clubId: club.id, itemId: it.id, quantity: qty, unitCost: unitCost ?? null, receivedOn: '2026-01-01' });
+      return it;
+    }
+
+    const balon = await item('BALON-FUT', 'Balón de fútbol', cMaterial, 'training_material', 20, '40.00');
+    await item('CONO', 'Conos de entrenamiento', cMaterial, 'training_material', 50, '5.00');
+    await item('VALLA', 'Vallas', cMaterial, 'training_material', 30, '8.00');
+    await item('ESCALERA', 'Escaleras de agilidad', cMaterial, 'training_material', 10, '25.00');
+    await item('PESA-5', 'Pesas 5kg', cGym, 'asset', 20, '15.00');
+    await item('MANCUERNA', 'Mancuernas', cGym, 'asset', 10, '20.00');
+    await item('UNIF-TIT', 'Uniforme titular', cInd, 'apparel', 25, '60.00');
+    await item('UNIF-ALT', 'Uniforme alternativo', cInd, 'apparel', 25, '60.00');
+    await item('DEPORTIVO', 'Deportivo asignado', cInd, 'apparel', 15, '35.00');
+    await item('BOTIQUIN', 'Botiquín', cOtros, 'asset', 1, '80.00');
+    await item('SILBATO', 'Silbatos', cOtros, 'asset', 5, '3.00');
+
+    // 4 balones en mantenimiento
+    const maintQty = 4;
+    await db.update(schema.inventoryItems).set({ qtyAvailable: 20 - maintQty, updatedAt: new Date() }).where(eq(schema.inventoryItems.id, balon.id));
+    const startedOn = '2026-01-10';
+    const returnOn = '2026-01-13';
+    const [maint] = await db.insert(schema.inventoryMaintenances).values({ tenantId: tenant.id, clubId: club.id, itemId: balon.id, quantity: maintQty, note: 'Mantenimiento demo', startedOn, returnOn, createdBy: owner.id }).returning();
+    await db.insert(schema.inventoryMovements).values({ tenantId: tenant.id, clubId: club.id, itemId: balon.id, type: 'maintenance_out', quantity: maintQty, maintenanceId: maint.id, reason: 'Mantenimiento demo', createdBy: owner.id });
+
+    items = await db.select().from(schema.inventoryItems).where(eq(schema.inventoryItems.clubId, club.id));
   }
+
   const loans = await db.select().from(schema.inventoryLoans).where(eq(schema.inventoryLoans.clubId, club.id));
   if (!loans.length && items[0] && athletes[0]) await db.insert(schema.inventoryLoans).values({ tenantId: tenant.id, clubId: club.id, itemId: items[0].id, quantity: 1, recipientType: 'athlete', recipientId: athletes[0].id, dueOn: '2026-12-30', status: 'open' });
 
@@ -203,50 +288,160 @@ export async function seedDemoData(db: any) {
     const anth = await db.select().from(schema.anthropometrics).where(eq(schema.anthropometrics.athleteId, athletes[0].id));
     if (!anth.length) await db.insert(schema.anthropometrics).values({ tenantId: tenant.id, athleteId: athletes[0].id, measuredOn: '2026-01-01', heightCm: '175.0', weightKg: '70.00', recordedBy: owner.id });
   }
-  // Competencia activa rica: 10 equipos, 18 jornadas (ida y vuelta), media temporada jugada
+  // Competencia activa rica: 10 equipos, 18 jornadas (ida y vuelta), 6 jugadas con historial
   let rich = await db.query.competitions.findFirst({ where: and(eq(schema.competitions.clubId, club.id), eq(schema.competitions.name, 'Liga Clausura 2026')) });
+  const u15s = athletes.filter((a: any) => a.email?.startsWith('u15')).sort((a: any, b: any) => a.email.localeCompare(b.email));
+  const positions = await db.select().from(schema.disciplinePositions).where(eq(schema.disciplinePositions.disciplineId, football.id));
+  const posByCode = new Map(positions.map((p: any) => [p.code, p.id]));
+  const eventTypes = await db.select().from(schema.disciplineEventTypes).where(eq(schema.disciplineEventTypes.disciplineId, football.id));
+  const etByCode = new Map(eventTypes.map((e: any) => [e.code, e.id]));
+
   if (!rich) {
     const opps9: any[] = [];
     for (let i = 1; i <= 9; i++) {
       const nm = `Rival ${i}`;
       let o = (await db.select().from(schema.opponents).where(and(eq(schema.opponents.clubId, club.id), eq(schema.opponents.name, nm))))[0];
-      if (!o) [o] = await db.insert(schema.opponents).values({ tenantId: tenant.id, clubId: club.id, name: nm }).returning();
+      if (!o) [o] = await db.insert(schema.opponents).values({ tenantId: tenant.id, clubId: club.id, name: nm, city: 'La Paz' }).returning();
       opps9.push(o);
     }
-    [rich] = await db.insert(schema.competitions).values({ tenantId: tenant.id, clubId: club.id, seasonId: season.id, divisionId: d1.id, name: 'Liga Clausura 2026', format: 'league', legs: 2, status: 'in_progress', teamCount: 10 }).returning();
+    [rich] = await db.insert(schema.competitions).values({ tenantId: tenant.id, clubId: club.id, seasonId: season.id, divisionId: dSub15.id, name: 'Liga Clausura 2026', format: 'league', legs: 2, status: 'in_progress', teamCount: 10, pointsWin: 3, pointsDraw: 1, pointsLoss: 0 }).returning();
     const [st] = await db.insert(schema.competitionStages).values({ competitionId: rich.id, name: 'Liga', type: 'league', sequence: 1, legs: 2 }).returning();
     const [own] = await db.insert(schema.competitionTeams).values({ competitionId: rich.id, isOwnClub: true }).returning();
     const teamIds = [own.id];
     for (const o of opps9) { const [t] = await db.insert(schema.competitionTeams).values({ competitionId: rich.id, opponentId: o.id }).returning(); teamIds.push(t.id); }
     const rounds = doubleRoundRobin(teamIds);
-    let md = 1; const start = new Date('2026-02-01');
+    let md = 1; const start = new Date('2026-02-01T15:00:00');
     for (const round of rounds) {
       for (const [home, away] of round) {
         const sched = new Date(start.getTime() + (md - 1) * 7 * 86400_000);
-        const mstatus: 'finished' | 'live' | 'scheduled' = md <= 4 ? 'finished' : md === 5 ? 'live' : 'scheduled';
+        const ownInvolved = home === own.id || away === own.id;
+        const mstatus: 'finished' | 'live' | 'scheduled' = md <= 6 ? 'finished' : md === 7 && ownInvolved ? 'live' : 'scheduled';
+        const ownHome = home === own.id;
         await db.insert(schema.matches).values({
-          tenantId: tenant.id, clubId: club.id, seasonId: season.id, divisionId: d1.id, competitionId: rich.id, stageId: st.id,
-          matchday: md, homeTeamId: home, awayTeamId: away, isOwnMatch: teamIds[0] === home || teamIds[0] === away,
-          status: mstatus, scheduledAt: sched, homeScore: md <= 4 ? md % 3 : null, awayScore: md <= 4 ? md % 2 : null, finishedAt: md <= 4 ? sched : null,
+          tenantId: tenant.id, clubId: club.id, seasonId: season.id, divisionId: dSub15.id, competitionId: rich.id, stageId: st.id,
+          matchday: md, homeTeamId: home, awayTeamId: away, isOwnMatch: ownInvolved,
+          status: mstatus, scheduledAt: sched, durationMinutes: 90,
+          homeScore: mstatus === 'finished' ? (ownHome ? 2 : 1) : (mstatus === 'live' && ownHome ? 1 : 0),
+          awayScore: mstatus === 'finished' ? (ownHome ? 1 : 2) : (mstatus === 'live' && !ownHome ? 1 : 0),
+          finishedAt: mstatus === 'finished' ? sched : null, venueText: 'Estadio Demo',
         });
       }
       md++;
     }
-  }
-  // Auto-corrección: si la liga rica tiene matchday por partido (>18), reagrupar 5 por jornada
-  if (rich) {
-    const rm = await db.select().from(schema.matches).where(eq(schema.matches.competitionId, rich.id));
-    const maxMd = rm.reduce((a: number, m: any) => Math.max(a, m.matchday ?? 0), 0);
-    if (rm.length > 0 && maxMd > 18) {
-      const ordered = [...rm].sort((a, b) => (a.scheduledAt?.getTime() ?? 0) - (b.scheduledAt?.getTime() ?? 0) || a.id.localeCompare(b.id));
-      for (let i = 0; i < ordered.length; i++) {
-        const md = Math.floor(i / 5) + 1;
-        if (ordered[i].matchday !== md) await db.update(schema.matches).set({ matchday: md, updatedAt: new Date() }).where(eq(schema.matches.id, ordered[i].id));
+  } else {
+    const st = await db.query.competitionStages.findFirst({ where: eq(schema.competitionStages.competitionId, rich.id) });
+    const own = await db.query.competitionTeams.findFirst({ where: and(eq(schema.competitionTeams.competitionId, rich.id), eq(schema.competitionTeams.isOwnClub, true)) });
+    const existingMatches = await db.select().from(schema.matches).where(eq(schema.matches.competitionId, rich.id));
+    if (existingMatches.length === 0 && st && own) {
+      const opps = await db.select().from(schema.opponents).where(eq(schema.opponents.clubId, club.id));
+      const teamIds = [own.id];
+      for (const o of opps.slice(0, 9)) {
+        const t = await db.query.competitionTeams.findFirst({ where: and(eq(schema.competitionTeams.competitionId, rich.id), eq(schema.competitionTeams.opponentId, o.id)) });
+        if (t) teamIds.push(t.id);
       }
-      console.log('Reagrupadas jornadas de Liga Clausura 2026 (5 por jornada)');
+      const rounds = doubleRoundRobin(teamIds.length ? teamIds : [own.id]);
+      let md = 1; const start = new Date('2026-02-01T15:00:00');
+      for (const round of rounds) {
+        for (const [home, away] of round) {
+          const sched = new Date(start.getTime() + (md - 1) * 7 * 86400_000);
+          const ownInvolved = home === own.id || away === own.id;
+          const mstatus: 'finished' | 'live' | 'scheduled' = md <= 6 ? 'finished' : md === 7 && ownInvolved ? 'live' : 'scheduled';
+          const ownHome = home === own.id;
+          await db.insert(schema.matches).values({
+            tenantId: tenant.id, clubId: club.id, seasonId: rich.seasonId, divisionId: rich.divisionId, competitionId: rich.id, stageId: st.id,
+            matchday: md, homeTeamId: home, awayTeamId: away, isOwnMatch: ownInvolved,
+            status: mstatus, scheduledAt: sched, durationMinutes: 90,
+            homeScore: mstatus === 'finished' ? (ownHome ? 2 : 1) : (mstatus === 'live' && ownHome ? 1 : 0),
+            awayScore: mstatus === 'finished' ? (ownHome ? 1 : 2) : (mstatus === 'live' && !ownHome ? 1 : 0),
+            finishedAt: mstatus === 'finished' ? sched : null, venueText: 'Estadio Demo',
+          });
+        }
+        md++;
+      }
+    }
+    // Normalizar estados/scores de los 6 primeros (y dejar 7 en vivo)
+    const allMatches = await db.select().from(schema.matches).where(eq(schema.matches.competitionId, rich.id));
+    for (const m of allMatches) {
+      const ownInvolved = m.isOwnMatch;
+      const ownHome = m.homeTeamId === (await db.query.competitionTeams.findFirst({ where: and(eq(schema.competitionTeams.competitionId, rich.id), eq(schema.competitionTeams.isOwnClub, true)) }))?.id;
+      if ((m.matchday ?? 0) <= 6) {
+        await db.update(schema.matches).set({ status: 'finished', homeScore: ownHome ? 2 : 1, awayScore: ownHome ? 1 : 2, finishedAt: m.scheduledAt, updatedAt: new Date() }).where(eq(schema.matches.id, m.id));
+      } else if (m.matchday === 7 && ownInvolved) {
+        await db.update(schema.matches).set({ status: 'live', homeScore: ownHome ? 1 : 0, awayScore: ownHome ? 0 : 1, finishedAt: null, updatedAt: new Date() }).where(eq(schema.matches.id, m.id));
+      } else {
+        await db.update(schema.matches).set({ status: 'scheduled', homeScore: null, awayScore: null, finishedAt: null, updatedAt: new Date() }).where(eq(schema.matches.id, m.id));
+      }
     }
   }
-  console.log('Demo data seeded (tenant demo / club demo-fc)');
+
+  // Historial deportivo para los 6 partidos propios jugados
+  if (rich && u15s.length >= 11) {
+    const ownTeam = await db.query.competitionTeams.findFirst({ where: and(eq(schema.competitionTeams.competitionId, rich.id), eq(schema.competitionTeams.isOwnClub, true)) });
+    const ownMatches = (await db.select().from(schema.matches).where(and(eq(schema.matches.competitionId, rich.id), eq(schema.matches.isOwnMatch, true)))).filter((m: any) => (m.matchday ?? 0) <= 6).sort((a: any, b: any) => (a.matchday ?? 0) - (b.matchday ?? 0));
+    const starterSlots = [
+      { code: 'GK', count: 1 }, { code: 'DEF', count: 4 }, { code: 'MID', count: 3 }, { code: 'FWD', count: 3 },
+    ];
+    const starterIds: string[] = [];
+    let slot = 0;
+    for (const g of starterSlots) {
+      const posId = posByCode.get(g.code);
+      for (let i = 0; i < g.count; i++) {
+        const athlete = u15s[starterIds.length];
+        if (!athlete) break;
+        starterIds.push(athlete.id);
+      }
+    }
+    // ensure 11
+    while (starterIds.length < 11 && starterIds.length < u15s.length) starterIds.push(u15s[starterIds.length].id);
+    const subIds = u15s.map((a: any) => a.id).filter((id: string) => !starterIds.includes(id)).slice(0, 4);
+
+    for (const match of ownMatches) {
+      const existingCallups = await db.select().from(schema.matchCallups).where(eq(schema.matchCallups.matchId, match.id));
+      if (existingCallups.length === 0) {
+        let slotIndex = 0;
+        const slotCodes = ['GK','DEF','DEF','DEF','DEF','MID','MID','MID','FWD','FWD','FWD'];
+        for (let i = 0; i < starterIds.length; i++) {
+          await db.insert(schema.matchCallups).values({
+            tenantId: tenant.id, matchId: match.id, athleteId: starterIds[i], jerseyNumber: i + 1,
+            positionId: posByCode.get(slotCodes[i]) ?? null, isStarter: true, slotIndex: i, isCaptain: i === 0, status: 'called',
+          });
+        }
+        for (let i = 0; i < subIds.length; i++) {
+          await db.insert(schema.matchCallups).values({
+            tenantId: tenant.id, matchId: match.id, athleteId: subIds[i], jerseyNumber: 12 + i,
+            positionId: posByCode.get('MID') ?? null, isStarter: false, slotIndex: null, status: 'called',
+          });
+        }
+      }
+
+      const existingEvents = await db.select().from(schema.matchEvents).where(eq(schema.matchEvents.matchId, match.id));
+      if (existingEvents.length === 0) {
+        const goalEt = etByCode.get('goal'); const yellowEt = etByCode.get('yellow_card'); const subEt = etByCode.get('substitution');
+        if (goalEt) {
+          await db.insert(schema.matchEvents).values({ id: crypto.randomUUID(), tenantId: tenant.id, matchId: match.id, eventTypeId: goalEt, period: '1H', minute: 15, teamSide: 'own', athleteId: starterIds[0], createdBy: owner.id });
+          await db.insert(schema.matchEvents).values({ id: crypto.randomUUID(), tenantId: tenant.id, matchId: match.id, eventTypeId: goalEt, period: '2H', minute: 55, teamSide: 'own', athleteId: starterIds[8], relatedAthleteId: starterIds[2], createdBy: owner.id });
+          await db.insert(schema.matchEvents).values({ id: crypto.randomUUID(), tenantId: tenant.id, matchId: match.id, eventTypeId: goalEt, period: '1H', minute: 40, teamSide: 'opponent', createdBy: owner.id });
+        }
+        if (yellowEt) await db.insert(schema.matchEvents).values({ id: crypto.randomUUID(), tenantId: tenant.id, matchId: match.id, eventTypeId: yellowEt, period: '1H', minute: 30, teamSide: 'own', athleteId: starterIds[3], createdBy: owner.id });
+        if (subEt && subIds[0]) await db.insert(schema.matchEvents).values({ id: crypto.randomUUID(), tenantId: tenant.id, matchId: match.id, eventTypeId: subEt, period: '2H', minute: 60, teamSide: 'own', athleteId: starterIds[4], relatedAthleteId: subIds[0], createdBy: owner.id });
+      }
+
+      const existingStats = await db.select().from(schema.athleteMatchStats).where(eq(schema.athleteMatchStats.matchId, match.id));
+      if (existingStats.length === 0) {
+        const rows = starterIds.map((aid, i) => ({
+          matchId: match.id, athleteId: aid, tenantId: tenant.id, clubId: club.id, seasonId: rich.seasonId, divisionId: dSub15.id, competitionId: rich.id,
+          started: true, minutesPlayed: (i === 4 ? 60 : 90), stats: i === 0 ? { goal: 1 } : (i === 8 ? { goal: 1, assist: 1 } : {}),
+        }));
+        const subRows = subIds.map((aid: string) => ({
+          matchId: match.id, athleteId: aid, tenantId: tenant.id, clubId: club.id, seasonId: rich.seasonId, divisionId: dSub15.id, competitionId: rich.id,
+          started: false, minutesPlayed: 30, stats: {},
+        }));
+        await db.insert(schema.athleteMatchStats).values([...rows, ...subRows]);
+      }
+    }
+  }
+
+  console.log('Demo data seeded (tenant demo / club demo-fc)');  console.log('Demo data seeded (tenant demo / club demo-fc)');
 }
 
 async function main() {
