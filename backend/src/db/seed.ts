@@ -305,7 +305,7 @@ export async function seedDemoData(db: any) {
   }
   // Competencia activa rica: 10 equipos, 18 jornadas (ida y vuelta), 6 jugadas con historial
   let rich = await db.query.competitions.findFirst({ where: and(eq(schema.competitions.clubId, club.id), eq(schema.competitions.name, 'Liga Clausura 2026')) });
-  const u15s = athletes.filter((a: any) => a.email?.startsWith('u15')).sort((a: any, b: any) => a.email.localeCompare(b.email));
+  const u15s = athletes.filter((a: any) => a.email?.startsWith('u15')).sort((a: any, b: any) => Number((a.email.match(/u15(\d+)/) || [])[1] || 0) - Number((b.email.match(/u15(\d+)/) || [])[1] || 0));
   const positions = await db.select().from(schema.disciplinePositions).where(eq(schema.disciplinePositions.disciplineId, football.id));
   const posByCode = new Map(positions.map((p: any) => [p.code, p.id]));
   const eventTypes = await db.select().from(schema.disciplineEventTypes).where(eq(schema.disciplineEventTypes.disciplineId, football.id));
@@ -431,6 +431,16 @@ export async function seedDemoData(db: any) {
 
       const existingEvents = await db.select().from(schema.matchEvents).where(eq(schema.matchEvents.matchId, match.id));
       const subEt = etByCode.get('substitution') as string;
+      if (subEt) {
+        const callupsForMatch = await db.select().from(schema.matchCallups).where(eq(schema.matchCallups.matchId, match.id));
+        const starterSet = new Set(callupsForMatch.filter((c: any) => c.isStarter).map((c: any) => c.athleteId));
+        const benchSet = new Set(callupsForMatch.filter((c: any) => !c.isStarter).map((c: any) => c.athleteId));
+        for (const ev of existingEvents.filter((e: any) => e.eventTypeId === subEt)) {
+          if (ev.athleteId && ev.relatedAthleteId && starterSet.has(ev.athleteId) && benchSet.has(ev.relatedAthleteId)) {
+            await db.update(schema.matchEvents).set({ athleteId: ev.relatedAthleteId, relatedAthleteId: ev.athleteId }).where(eq(schema.matchEvents.id, ev.id));
+          }
+        }
+      }
       if (subEt && subIds[0] && starterIds[4]) {
         await db.update(schema.matchEvents).set({ athleteId: subIds[0], relatedAthleteId: starterIds[4] }).where(and(eq(schema.matchEvents.matchId, match.id), eq(schema.matchEvents.eventTypeId, subEt), eq(schema.matchEvents.athleteId, starterIds[4]), eq(schema.matchEvents.relatedAthleteId, subIds[0])));
       }

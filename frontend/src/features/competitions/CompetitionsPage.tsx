@@ -425,7 +425,7 @@ function MatchHistory({ clubId, matchId }: { clubId: string; matchId: string }) 
     const code = eventTypeName(e.eventTypeId);
     if (code === 'goal') return `Gol de ${nameOf(e.athleteId)}${e.relatedAthleteId ? ` (asist. ${nameOf(e.relatedAthleteId)})` : ''}${e.notes ? ` · ${e.notes}` : ''}`;
     if (code === 'own_goal') return `Gol en contra${e.notes ? ` · ${e.notes}` : ''}`;
-    if (code === 'substitution') return `Sustitución: entra ${nameOf(e.athleteId)}${e.relatedAthleteId ? `, sale ${nameOf(e.relatedAthleteId)}` : ''}`;
+    if (code === 'substitution') return `Sustitución: entra ${nameOf(e.athleteId)} (banquillo)${e.relatedAthleteId ? `, sale ${nameOf(e.relatedAthleteId)} (titular)` : ''}`;
     if (code === 'yellow_card') return `Tarjeta amarilla: ${nameOf(e.athleteId)}`;
     if (code === 'red_card') return `Tarjeta roja: ${nameOf(e.athleteId)}`;
     return `${code || 'Evento'}${e.athleteId ? `: ${nameOf(e.athleteId)}` : ''}${e.notes ? ` · ${e.notes}` : ''}`;
