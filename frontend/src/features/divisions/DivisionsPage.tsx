@@ -94,7 +94,7 @@ export function DivisionsPage() {
                 </div>
               </div>
               <div className="flex items-center gap-2 shrink-0">
-                <Badge className={d.isActive ? 'bg-success text-white' : 'bg-muted text-muted'}>{d.isActive ? 'Activa' : 'Inactiva'}</Badge>
+                <Badge className={d.isActive ? 'bg-success text-white' : 'bg-slate-200 text-slate-700 border border-slate-300'}>{d.isActive ? 'Activa' : 'Inactiva'}</Badge>
                 {canManage && <button className="text-primary hover:opacity-80" aria-label="Activar/Desactivar" disabled={toggle.isPending} onClick={() => toggle.mutate(d)}><Power className="h-5 w-5" /></button>}
                 {canManage && <button className="text-primary hover:opacity-80" aria-label="Editar" onClick={() => openEdit(d)}><Pencil className="h-5 w-5" /></button>}
               </div>

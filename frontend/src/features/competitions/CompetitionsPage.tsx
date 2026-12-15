@@ -205,7 +205,7 @@ export function CompetitionsPage() {
             <Card><CardContent className="p-4 space-y-2">
               <h3 className="font-semibold">Nueva competencia</h3>
               {!effectiveDivisionId && <div className="text-xs text-warning">Selecciona una división para crear la competencia.</div>}
-              <Button className="w-full" disabled={!effectiveDivisionId} onClick={() => setCreateFor(openSeason)}>Crear competencia</Button>
+              <Button className="w-full" onClick={() => setCreateFor(openSeason)}>Crear competencia</Button>
             </CardContent></Card>
           </div>
         </div>
@@ -214,7 +214,7 @@ export function CompetitionsPage() {
       <Dialog open={createFor !== null} onOpenChange={(o) => { if (!o) setCreateFor(null); }}>
         <DialogContent>
           <DialogHeader title="Crear competencia" />
-          {createFor && <CompetitionWizard clubId={clubId!} seasonId={createFor} seasons={seasons} divisionId={effectiveDivisionId} comps={comps} onSaved={() => { setCreateFor(null); qc.invalidateQueries({ queryKey: ['competitions', clubId] }); }} />}
+          {createFor && <CompetitionWizard clubId={clubId!} seasonId={createFor} seasons={seasons} divisionId={divisionId} divisions={divisionsQ.data} comps={comps} onSaved={() => { setCreateFor(null); qc.invalidateQueries({ queryKey: ['competitions', clubId] }); }} />}
         </DialogContent>
       </Dialog>
 
@@ -523,6 +523,7 @@ function SeasonForm({ clubId, season, onSaved }: any) {
   const save = isCreate ? create : update;
   return (
     <div className="space-y-3">
+      {isCreate && <div className="rounded-sm border border-border bg-slate-50 p-2 text-xs text-muted">Esta temporada se creará para todas las divisiones del club.</div>}
       <div className="space-y-1"><Label>Nombre</Label><Input value={name} onChange={(e) => setName(e.target.value)} /></div>
       <div className="grid grid-cols-2 gap-2">
         <div className="space-y-1"><Label>Inicio</Label><Input type="date" value={startsOn} onChange={(e) => setStartsOn(e.target.value)} /></div>
@@ -597,9 +598,10 @@ function SeasonForm({ clubId, season, onSaved }: any) {
   );
 }
 
-function CompetitionWizard({ clubId, seasonId: initialSeasonId, seasons, divisionId, comps, onSaved }: any) {
+function CompetitionWizard({ clubId, seasonId: initialSeasonId, seasons, divisionId: initialDivisionId, divisions, comps, onSaved }: any) {
   const [step, setStep] = useState(1);
   const [seasonId, setSeasonId] = useState(initialSeasonId ?? '');
+  const [divisionSel, setDivisionSel] = useState<string | null>(initialDivisionId ?? null);
   const [name, setName] = useState('');
   const [format, setFormat] = useState('league');
   const [status, setStatus] = useState('planned');
@@ -618,14 +620,14 @@ function CompetitionWizard({ clubId, seasonId: initialSeasonId, seasons, divisio
   const [error, setError] = useState<string | null>(null);
   const create = useMutation({
     mutationFn: async () => {
-      if (!divisionId) { setError('Selecciona una división para crear la competencia'); throw new Error('division'); }
+      if (!divisionSel) { setError('Selecciona una división para crear la competencia'); throw new Error('division'); }
       const opponentIds: string[] = [];
       for (const rivalName of rivals.map((r) => r.trim()).filter(Boolean)) {
         const o: any = await competitionsApi.createOpponent(clubId, { name: rivalName });
         opponentIds.push(o.id);
       }
       return competitionsApi.create(clubId, {
-        seasonId, divisionId, name, format, status, legs, opponentIds, teamCount: opponentIds.length + 1,
+        seasonId, divisionId: divisionSel ?? '', name, format, status, legs, opponentIds, teamCount: opponentIds.length + 1,
         prizes: prizes.filter((p) => p.position).map((p) => ({ position: p.position, sporting: p.sporting || null, economic: p.economic || null })),
         relegations: directTo ? { directTo: Number(directTo), indirectTo: indirectTo ? Number(indirectTo) : null } : undefined,
         qualifiers: format === 'league_knockout' ? Number(qualifiers) : undefined,
@@ -646,6 +648,13 @@ function CompetitionWizard({ clubId, seasonId: initialSeasonId, seasons, divisio
             {(seasons ?? []).map((s: any) => <option key={s.id} value={s.id}>{s.name} ({s.status})</option>)}
           </select>
           {(seasons ?? []).length === 0 && <div className="text-xs text-muted">Crea una temporada primero.</div>}
+        </div>
+        <div className="space-y-1"><Label>División</Label>
+          <select className="h-11 w-full rounded-sm border border-border bg-white px-2" value={divisionSel ?? ''} onChange={(e) => setDivisionSel(e.target.value || null)}>
+            <option value="">Selecciona una división...</option>
+            {(divisions ?? []).map((d: any) => <option key={d.id} value={d.id}>{d.name}</option>)}
+          </select>
+          {(divisions ?? []).length === 0 && <div className="text-xs text-muted">No hay divisiones activas. Crea una antes.</div>}
         </div>
         <div className="space-y-1"><Label>Nombre</Label><Input value={name} onChange={(e) => setName(e.target.value)} /></div>
         <div className="space-y-1"><Label>Formato</Label><select className="h-11 w-full rounded-sm border border-border bg-white px-2" value={format} onChange={(e) => setFormat(e.target.value)}><option value="league">Liga</option><option value="knockout">Copa</option><option value="league_knockout">Liga + Copa</option><option value="friendly">Amistoso</option></select></div>
@@ -691,9 +700,9 @@ function CompetitionWizard({ clubId, seasonId: initialSeasonId, seasons, divisio
         <div className="flex flex-wrap gap-2"><Button className="flex-1" onClick={() => setStep(4)}>Continuar</Button><Button variant="ghost" onClick={() => setStep(2)}>Atrás</Button><Button variant="outline" onClick={() => setStep(4)}>Omitir</Button></div>
       </div>}
       {step === 4 && <div className="space-y-3">
-        <div className="text-sm">Resumen: <b>{name}</b> · {(seasons ?? []).find((s: any) => s.id === seasonId)?.name ?? ''} · {FORMAT_LABELS[format]} · {status === 'planned' ? 'Futura' : status === 'in_progress' ? 'En curso' : 'Finalizada'}{rivals.some((r) => r.trim()) ? ` · Rivales: ${rivals.filter((r) => r.trim()).join(', ')}` : ''}{directTo ? ` · ${directTo} descensos` : ''}</div>
+        <div className="text-sm">Resumen: <b>{name}</b> · {(seasons ?? []).find((s: any) => s.id === seasonId)?.name ?? ''} · {(divisions ?? []).find((d: any) => d.id === divisionSel)?.name ?? 'Sin división'} · {FORMAT_LABELS[format]} · {status === 'planned' ? 'Futura' : status === 'in_progress' ? 'En curso' : 'Finalizada'}{rivals.some((r) => r.trim()) ? ` · Rivales: ${rivals.filter((r) => r.trim()).join(', ')}` : ''}{directTo ? ` · ${directTo} descensos` : ''}</div>
         {create.error && <div className="text-sm text-danger">{(create.error as any)?.data?.error?.message}</div>}
-        <div className="flex gap-2"><Button className="flex-1" disabled={create.isPending} onClick={() => create.mutate()}>{create.isPending ? 'Creando...' : 'Crear competencia'}</Button><Button variant="ghost" onClick={() => setStep(3)}>Atrás</Button></div>
+        <div className="flex flex-col gap-2">{!divisionSel && <div className="text-sm text-warning">Elige una división para crear la competencia.</div>}<div className="flex gap-2"><Button className="flex-1" disabled={create.isPending || !divisionSel} onClick={() => create.mutate()}>{create.isPending ? 'Creando...' : 'Crear competencia'}</Button><Button variant="ghost" onClick={() => setStep(3)}>Atrás</Button></div></div>
       </div>}
     </div>
   );
