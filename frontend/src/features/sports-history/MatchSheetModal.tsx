@@ -226,41 +226,103 @@ function LineupTab({ clubId, matchId, sheet, onSaved }: any) {
     setAssignments((prev) => { const n: Record<number, string> = {}; for (const [k, v] of Object.entries(prev)) if (v !== athleteId) n[Number(k)] = v; return n; });
     setPicked(null);
   };
-  const startDrag = (e: React.PointerEvent, athleteId: string) => {
+  const pointerRef = useRef<{ id: string; startX: number; startY: number; timer: number; longPressed: boolean; moved: boolean; pointerId: number; where: 'bench' | 'slot' } | null>(null);
+  const [touchDragging, setTouchDragging] = useState(false);
+  const LONG_PRESS_MS = 250;
+
+  function dropAt(clientX: number, clientY: number) {
+    const d = dragRef.current;
+    if (!d) return false;
+    suppressClickRef.current = true;
+    const el = document.elementFromPoint(clientX, clientY) as HTMLElement | null;
+    const slotEl = el?.closest('[data-slot-idx]') as HTMLElement | null;
+    const benchEl = el?.closest('[data-bench]');
+    if (slotEl?.dataset.slotIdx != null) place(d.id, Number(slotEl.dataset.slotIdx));
+    else if (benchEl) unassign(d.id);
+    else setPicked(null);
+    setTimeout(() => { suppressClickRef.current = false; }, 0);
+    return true;
+  }
+
+  function beginPointer(e: React.PointerEvent, athleteId: string, where: 'bench' | 'slot') {
     if (e.button !== 0) return;
-    if (touchDevice) { setPicked(athleteId); return; }
-    e.currentTarget.setPointerCapture?.(e.pointerId);
-    const d = { id: athleteId, x: e.clientX, y: e.clientY, moved: false };
-    dragRef.current = d; setDrag(d); setPicked(athleteId);
-  };
-  const moveDrag = (e: React.PointerEvent) => {
-    const d = dragRef.current; if (!d) return;
-    const moved = d.moved || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 8;
-    const nd = { id: d.id, x: e.clientX, y: e.clientY, moved };
-    dragRef.current = nd; setDrag(nd); if (moved) e.preventDefault();
-  };
-  const endDrag = (e: React.PointerEvent) => {
-    const d = dragRef.current; if (!d) return;
-    try { e.currentTarget.releasePointerCapture?.(e.pointerId); } catch {}
-    if (d.moved) {
-      suppressClickRef.current = true;
-      const el = document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null;
-      const slotEl = el?.closest('[data-slot-idx]') as HTMLElement | null;
-      const benchEl = el?.closest('[data-bench]');
-      if (slotEl?.dataset.slotIdx != null) place(d.id, Number(slotEl.dataset.slotIdx));
-      else if (benchEl) unassign(d.id);
-      else setPicked(null);
-      setTimeout(() => { suppressClickRef.current = false; }, 0);
+    if (touchDevice) {
+      const timer = window.setTimeout(() => {
+        const p = pointerRef.current;
+        if (!p || p.id !== athleteId || p.where !== where) return;
+        p.longPressed = true;
+        dragRef.current = { id: athleteId, x: e.clientX, y: e.clientY, moved: false };
+        setDrag(dragRef.current);
+        setPicked(athleteId);
+        setTouchDragging(true);
+        try { e.currentTarget.setPointerCapture?.(e.pointerId); } catch {}
+      }, LONG_PRESS_MS);
+      pointerRef.current = { id: athleteId, startX: e.clientX, startY: e.clientY, timer, longPressed: false, moved: false, pointerId: e.pointerId, where };
+    } else {
+      pointerRef.current = { id: athleteId, startX: e.clientX, startY: e.clientY, timer: 0, longPressed: false, moved: false, pointerId: e.pointerId, where };
+      dragRef.current = { id: athleteId, x: e.clientX, y: e.clientY, moved: false };
+      setDrag(dragRef.current);
+      setPicked(athleteId);
+      try { e.currentTarget.setPointerCapture?.(e.pointerId); } catch {}
     }
-    dragRef.current = null; setDrag(null);
-  };
+  }
+
+  function movePointer(e: React.PointerEvent) {
+    const p = pointerRef.current;
+    if (!p) return;
+    if (p.longPressed) {
+      const d = dragRef.current;
+      if (!d) return;
+      const moved = d.moved || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 8;
+      d.moved = moved; d.x = e.clientX; d.y = e.clientY;
+      setDrag({ ...d });
+      if (moved) e.preventDefault();
+    } else if (touchDevice) {
+      if (Math.hypot(e.clientX - p.startX, e.clientY - p.startY) > 8) {
+        p.moved = true;
+        window.clearTimeout(p.timer);
+      }
+    } else {
+      const d = dragRef.current;
+      if (!d) return;
+      const moved = d.moved || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 8;
+      d.moved = moved; d.x = e.clientX; d.y = e.clientY;
+      setDrag({ ...d });
+      if (moved) e.preventDefault();
+    }
+  }
+
+  function endPointer(e: React.PointerEvent) {
+    const p = pointerRef.current;
+    if (!p) return;
+    window.clearTimeout(p.timer);
+    if (p.longPressed) {
+      dropAt(e.clientX, e.clientY);
+    } else if (!p.moved && p.where === 'bench') {
+      setPicked(p.id);
+    }
+    dragRef.current = null;
+    setDrag(null);
+    setTouchDragging(false);
+    pointerRef.current = null;
+  }
+
+  function cancelPointer() {
+    window.clearTimeout(pointerRef.current?.timer ?? 0);
+    pointerRef.current = null;
+    dragRef.current = null;
+    setDrag(null);
+    setTouchDragging(false);
+  }
+
   const onSlotClick = (idx: number) => {
     if (suppressClickRef.current) return;
     const occupant = assignments[idx];
     if (picked && !dragRef.current?.moved) { place(picked, idx); return; }
     if (occupant) { unassign(occupant); setPicked(occupant); }
   };
-  const onBenchClick = (athleteId: string) => { if (suppressClickRef.current) return; setPicked((p) => (p === athleteId ? null : athleteId)); };
+
+  const onBenchClick = (athleteId: string) => { if (suppressClickRef.current) return; setPicked(athleteId); };
 
   const save = useMutation({
     mutationFn: () => historyApi.putCallups(clubId, matchId, activeCallups.map((c: any) => {
@@ -297,9 +359,9 @@ function LineupTab({ clubId, matchId, sheet, onSaved }: any) {
               <div key={idx} data-slot-idx={idx} onClick={() => onSlotClick(idx)}
                 className="absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center cursor-pointer"
                 style={{ left: `${s.x}%`, top: `${s.y}%` }}>
-                <div onPointerDown={(e) => { if (id) startDrag(e, id); }} onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={endDrag}
+                <div onPointerDown={!touchDevice && id ? (e) => beginPointer(e, id, 'slot') : undefined} onPointerMove={!touchDevice ? movePointer : undefined} onPointerUp={!touchDevice ? endPointer : undefined} onPointerCancel={!touchDevice ? cancelPointer : undefined}
                   className={`relative h-12 w-12 sm:h-14 sm:w-14 rounded-full border-2 shadow overflow-visible ${id ? 'border-white cursor-grab active:cursor-grabbing' : isTarget ? 'border-primary bg-primary/25 ring-2 ring-primary/40' : 'border-white/90 bg-white/70'}`}
-                  style={{ touchAction: touchDevice ? 'auto' : id ? 'none' : 'auto', opacity: isDragging ? 0.35 : 1 }} title={id ? nameOf(id) : s.role}>
+                  style={{ touchAction: id ? 'none' : 'auto', opacity: isDragging ? 0.35 : 1 }} title={id ? nameOf(id) : s.role}>
                   <div className={`h-full w-full rounded-full overflow-hidden flex items-center justify-center text-[10px] font-bold ${id ? 'bg-slate-700 text-white' : 'text-slate-700'}`}>
                     {id ? (p?.avatarUrl ? <img src={p.avatarUrl} alt="" className="h-full w-full object-cover pointer-events-none" draggable={false} /> : <span className="text-sm pointer-events-none select-none">{initials}</span>) : <span className="select-none">{s.role}</span>}
                   </div>
@@ -322,7 +384,7 @@ function LineupTab({ clubId, matchId, sheet, onSaved }: any) {
                   <button type="button" key={c.athleteId} onClick={() => onBenchClick(c.athleteId)}
                     className={`flex flex-col items-center gap-1 rounded-sm border p-2 text-center ${selected ? 'border-primary bg-primary/10 ring-1 ring-primary' : 'border-border bg-white'}`}
                     style={{ opacity: isDragging ? 0.35 : 1 }}>
-                    <div className="relative" onPointerDown={(e) => startDrag(e, c.athleteId)} onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={endDrag} style={{ touchAction: touchDevice ? 'auto' : 'none' }}>
+                    <div className="relative" onPointerDown={(e) => beginPointer(e, c.athleteId, 'bench')} onPointerMove={movePointer} onPointerUp={endPointer} onPointerCancel={cancelPointer} style={{ touchAction: 'auto' }}>
                       <div className="h-11 w-11 rounded-full overflow-hidden bg-slate-200 flex items-center justify-center text-xs font-semibold text-slate-700 cursor-grab active:cursor-grabbing">
                         {c.avatarUrl ? <img src={c.avatarUrl} alt="" className="h-full w-full object-cover pointer-events-none" draggable={false} /> : <span className="pointer-events-none select-none">{`${c.firstName?.[0] ?? ''}${c.lastName?.[0] ?? ''}`.toUpperCase() || '?'}</span>}
                       </div>
