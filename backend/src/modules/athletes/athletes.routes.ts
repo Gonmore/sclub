@@ -5,6 +5,7 @@ import { db } from '../../db/client.js';
 import { athletes, athleteGuardians, rosterEntries, divisions, injuries } from '../../db/schema/index.js';
 import { desc } from 'drizzle-orm';
 import { authenticate } from '../../plugins/auth.js';
+import { requireDivisionPermission } from '../../plugins/tenant-context.js';
 import { clubContext, requirePermission } from '../../plugins/tenant-context.js';
 import { AppError } from '../../lib/errors.js';
 import { audit } from '../../lib/audit.js';
@@ -91,7 +92,7 @@ export const athletesRoutes: FastifyPluginAsync = async (app) => {
     return { exists: true, athleteId: found.id, inThisClub: !!entry };
   });
 
-  app.post('/:clubId/athletes', { preHandler: [authenticate, clubContext, requirePermission('roster.write')] }, async (req, reply) => {
+  app.post('/:clubId/athletes', { preHandler: [authenticate, clubContext, requireDivisionPermission('roster.write')] }, async (req, reply) => {
     const ctx = req.ctx!;
     const body = createAthleteSchema.parse(req.body);
     const dup = await db.query.athletes.findFirst({ where: and(eq(athletes.tenantId, ctx.tenantId), eq(athletes.documentType, body.documentType), eq(athletes.documentNumber, body.documentNumber)) });
@@ -152,7 +153,7 @@ export const athletesRoutes: FastifyPluginAsync = async (app) => {
     return updated;
   });
 
-  app.post('/:clubId/athletes/:id/roster', { preHandler: [authenticate, clubContext, requirePermission('roster.write')] }, async (req, reply) => {
+  app.post('/:clubId/athletes/:id/roster', { preHandler: [authenticate, clubContext, requireDivisionPermission('roster.write')] }, async (req, reply) => {
     const ctx = req.ctx!;
     const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
     const body = z.object({ divisionId: z.string().uuid(), jerseyNumber: z.number().int().min(0).max(999).optional(), positionId: z.string().uuid().optional(), joinedOn: z.string(), isGuest: z.boolean().optional(), isBillingPrimary: z.boolean().optional(), allowOutOfCategory: z.boolean().optional() }).parse(req.body);

@@ -4,6 +4,7 @@ import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { db } from '../../db/client.js';
 import { attendanceSchedules, attendanceSessions, attendanceSessionDivisions, attendanceRecords, attendanceRecordChanges, absenceRequests, divisions, venues, attendanceLocations } from '../../db/schema/index.js';
 import { authenticate } from '../../plugins/auth.js';
+import { requireDivisionPermissions } from '../../plugins/tenant-context.js';
 import { clubContext, requireModule, requirePermission } from '../../plugins/tenant-context.js';
 import { AppError } from '../../lib/errors.js';
 import { audit } from '../../lib/audit.js';
@@ -88,7 +89,7 @@ export const attendanceRoutes: FastifyPluginAsync = async (app) => {
     for (const r of divRows) { const arr = by.get(r.sessionId) ?? []; arr.push(r.divisionId); by.set(r.sessionId, arr); }
     return rows.map((r) => ({ ...r, divisionIds: by.get(r.id) ?? [] }));
   });
-  app.post('/:clubId/attendance/sessions', { preHandler: [authenticate, clubContext, requireModule('attendance'), requirePermission('attendance.manage')] }, async (req, reply) => {
+  app.post('/:clubId/attendance/sessions', { preHandler: [authenticate, clubContext, requireModule('attendance'), requireDivisionPermissions('attendance.manage', (req) => (req.body as any)?.divisionIds ?? [])] }, async (req, reply) => {
     const ctx = req.ctx!;
     const body = z.object({
       title: z.string().min(1).max(120), eventType: z.enum(['training', 'match', 'gym', 'other']),

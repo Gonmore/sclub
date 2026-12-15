@@ -93,6 +93,41 @@ export function requirePermission(perm: Permission) {
   };
 }
 
+function divisionFromRequest(req: FastifyRequest): string | undefined {
+  const body: any = req.body;
+  const query: any = req.query;
+  if (typeof body?.divisionId === 'string') return body.divisionId;
+  if (typeof body?.roster?.divisionId === 'string') return body.roster.divisionId;
+  if (typeof query?.divisionId === 'string') return query.divisionId;
+  return undefined;
+}
+
+export function requireDivisionPermission(perm: Permission) {
+  return async (req: FastifyRequest, _reply: FastifyReply) => {
+    const ctx = req.ctx;
+    if (!ctx) throw new AppError('FORBIDDEN', 403, 'Forbidden');
+    if (ctx.isTenantAdmin || ctx.isClubAdmin) return;
+    const divisionId = divisionFromRequest(req);
+    if (!divisionId) throw new AppError('DIVISION_REQUIRED', 422, 'Division is required');
+    if (ctx.perms.get('*')?.has(perm)) return;
+    if (ctx.perms.get(divisionId)?.has(perm)) return;
+    throw new AppError('FORBIDDEN', 403, `Missing permission: ${perm} in division`);
+  };
+}
+
+export function requireDivisionPermissions(perm: Permission, getIds: (req: FastifyRequest) => string[]) {
+  return async (req: FastifyRequest, _reply: FastifyReply) => {
+    const ctx = req.ctx;
+    if (!ctx) throw new AppError('FORBIDDEN', 403, 'Forbidden');
+    if (ctx.isTenantAdmin || ctx.isClubAdmin) return;
+    const ids = getIds(req);
+    if (!ids.length) throw new AppError('DIVISION_REQUIRED', 422, 'Division is required');
+    if (ctx.perms.get('*')?.has(perm)) return;
+    const ok = ids.every((id) => ctx.perms.get(id)?.has(perm));
+    if (!ok) throw new AppError('FORBIDDEN', 403, `Missing permission: ${perm} in all divisions`);
+  };
+}
+
 export function requireModule(code: 'attendance' | 'finance' | 'history') {
   return async (req: FastifyRequest, _reply: FastifyReply) => {
     const ctx = req.ctx;
