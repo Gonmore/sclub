@@ -229,6 +229,38 @@ function LineupTab({ clubId, matchId, sheet, onSaved }: any) {
   const pointerRef = useRef<{ id: string; startX: number; startY: number; timer: number; longPressed: boolean; moved: boolean; pointerId: number; touch: boolean; where: 'bench' | 'slot' } | null>(null);
   const [touchDragging, setTouchDragging] = useState(false);
   const LONG_PRESS_MS = 150;
+  const autoScrollRef = useRef<number | null>(null);
+  const lastPointerRef = useRef<{ x: number; y: number } | null>(null);
+
+  function scrollableAncestor(el: HTMLElement | null): HTMLElement | null {
+    let node = el;
+    while (node && node !== document.body) {
+      const style = window.getComputedStyle(node);
+      if ((node.scrollHeight > node.clientHeight + 1) && /(auto|scroll)/.test(style.overflowY)) return node;
+      node = node.parentElement;
+    }
+    return document.scrollingElement as HTMLElement | null;
+  }
+
+  function startAutoScroll(x: number, y: number) {
+    lastPointerRef.current = { x, y };
+    if (autoScrollRef.current != null) return;
+    autoScrollRef.current = window.setInterval(() => {
+      const lp = lastPointerRef.current;
+      if (!lp) return;
+      const scroller = scrollableAncestor(document.elementFromPoint(lp.x, lp.y) as HTMLElement | null);
+      if (!scroller) return;
+      if (lp.y < 80) scroller.scrollTop -= 20;
+      else if (lp.y > window.innerHeight - 80) scroller.scrollTop += 20;
+    }, 16);
+  }
+
+  function stopAutoScroll() {
+    if (autoScrollRef.current != null) {
+      window.clearInterval(autoScrollRef.current);
+      autoScrollRef.current = null;
+    }
+  }
 
   function dropAt(clientX: number, clientY: number) {
     const d = dragRef.current;
@@ -256,6 +288,8 @@ function LineupTab({ clubId, matchId, sheet, onSaved }: any) {
         setDrag(dragRef.current);
         setPicked(athleteId);
         setTouchDragging(true);
+        lastPointerRef.current = { x: e.clientX, y: e.clientY };
+        startAutoScroll(e.clientX, e.clientY);
         try { e.currentTarget.setPointerCapture?.(e.pointerId); } catch {}
       }, LONG_PRESS_MS);
       pointerRef.current = { id: athleteId, startX: e.clientX, startY: e.clientY, timer, longPressed: false, moved: false, pointerId: e.pointerId, touch: true, where };
@@ -264,6 +298,8 @@ function LineupTab({ clubId, matchId, sheet, onSaved }: any) {
       dragRef.current = { id: athleteId, x: e.clientX, y: e.clientY, moved: false };
       setDrag(dragRef.current);
       setPicked(athleteId);
+      lastPointerRef.current = { x: e.clientX, y: e.clientY };
+      startAutoScroll(e.clientX, e.clientY);
       try { e.currentTarget.setPointerCapture?.(e.pointerId); } catch {}
     }
   }
@@ -277,6 +313,7 @@ function LineupTab({ clubId, matchId, sheet, onSaved }: any) {
       const moved = d.moved || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 8;
       d.moved = moved; d.x = e.clientX; d.y = e.clientY;
       setDrag({ ...d });
+      lastPointerRef.current = { x: e.clientX, y: e.clientY };
       if (moved) e.preventDefault();
     } else if (p.touch) {
       if (Math.hypot(e.clientX - p.startX, e.clientY - p.startY) > 8) {
@@ -289,6 +326,7 @@ function LineupTab({ clubId, matchId, sheet, onSaved }: any) {
       const moved = d.moved || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 8;
       d.moved = moved; d.x = e.clientX; d.y = e.clientY;
       setDrag({ ...d });
+      lastPointerRef.current = { x: e.clientX, y: e.clientY };
       if (moved) e.preventDefault();
     }
   }
@@ -306,6 +344,7 @@ function LineupTab({ clubId, matchId, sheet, onSaved }: any) {
     setDrag(null);
     setTouchDragging(false);
     pointerRef.current = null;
+    stopAutoScroll();
   }
 
   function cancelPointer() {
@@ -314,6 +353,7 @@ function LineupTab({ clubId, matchId, sheet, onSaved }: any) {
     dragRef.current = null;
     setDrag(null);
     setTouchDragging(false);
+    stopAutoScroll();
   }
 
   const onSlotClick = (idx: number) => {
