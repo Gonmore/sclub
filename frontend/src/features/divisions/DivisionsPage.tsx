@@ -127,7 +127,11 @@ export function DivisionsPage() {
             </div>
             <div className="grid grid-cols-2 gap-2">
               <div className="space-y-1"><Label>Código categoría</Label><Input value={form.categoryCode} onChange={(e) => setForm({ ...form, categoryCode: e.target.value })} placeholder="SUB-15" /></div>
-              <div className="space-y-1"><Label>Orden</Label><Input type="number" value={form.sortOrder} onChange={(e) => setForm({ ...form, sortOrder: e.target.value })} /></div>
+              <div className="space-y-1">
+                <Label title="Orden de listado">Orden (opcional)</Label>
+                <Input type="number" value={form.sortOrder} onChange={(e) => setForm({ ...form, sortOrder: e.target.value })} />
+                <div className="text-xs text-muted">Orden de aparición en la lista (de menor a mayor). Deja vacío para usar el orden automático.</div>
+              </div>
             </div>
             {INFERIOR_KINDS.includes(form.kind) && (
               <div className="rounded-sm border border-border p-2 space-y-2 bg-slate-50">
