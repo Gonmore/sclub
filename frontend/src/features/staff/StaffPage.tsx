@@ -48,6 +48,17 @@ export function StaffPage() {
   const [isClubAdmin, setIsClubAdmin] = useState(false);
   const [roleId, setRoleId] = useState('');
   const [permDraft, setPermDraft] = useState<string[]>([]);
+  const [addRoleOpen, setAddRoleOpen] = useState(false);
+  const [newRoleName, setNewRoleName] = useState('');
+  const [baseRoleId, setBaseRoleId] = useState('');
+  const [newPerms, setNewPerms] = useState<string[]>([]);
+  const [assignOpen, setAssignOpen] = useState(false);
+  const [assignDiv, setAssignDiv] = useState('');
+  const [assignRole, setAssignRole] = useState('');
+  const [assignDate, setAssignDate] = useState(new Date().toISOString().slice(0, 10));
+  const [assignHead, setAssignHead] = useState(false);
+  const [assignError, setAssignError] = useState<string | null>(null);
+  const [roleError, setRoleError] = useState<string | null>(null);
 
   const staffQ = useQuery({ queryKey: ['staff', clubId], queryFn: () => staffApi.list(clubId!), enabled: !!clubId });
   const membersQ = useQuery({ queryKey: ['members', tenantId], queryFn: () => membersApi.list(tenantId!), enabled: !!tenantId && canManage });
@@ -79,6 +90,11 @@ export function StaffPage() {
     }
     return [...out];
   };
+  const club = tenant?.clubs.find((c) => c.id === clubId);
+  const divisions = club?.divisions ?? [];
+  const divName = (id: string) => divisions.find((d: any) => d.id === id)?.name ?? id.slice(0, 8);
+  const roleName = (id: string) => (rolesQ.data ?? []).find((r: any) => r.id === id)?.name ?? id.slice(0, 8);
+  const slugify = (v: string) => v.trim().toLowerCase().normalize('NFD').replace(/\u0301/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || `rol-${Date.now()}`;
 
   const invalidate = () => { qc.invalidateQueries({ queryKey: ['staff', clubId] }); qc.invalidateQueries({ queryKey: ['members', tenantId] }); qc.invalidateQueries({ queryKey: ['me-context'] }); };
 
@@ -89,6 +105,24 @@ export function StaffPage() {
       return staff;
     },
     onSuccess: () => { setAddOpen(false); setFirstName(''); setLastName(''); setEmail(''); setRole('none'); setPassword(''); setIsClubAdmin(false); invalidate(); },
+  });
+
+  const createRole = useMutation({
+    mutationFn: async () => {
+      if (!tenantId) throw new Error('Sin tenant');
+      return staffApi.createRole(tenantId, { code: slugify(newRoleName), name: newRoleName.trim(), permissions: newPerms });
+    },
+    onSuccess: () => { setAddRoleOpen(false); setNewRoleName(''); setBaseRoleId(''); setNewPerms([]); qc.invalidateQueries({ queryKey: ['staff-roles', tenantId] }); },
+    onError: (e: any) => setRoleError(e?.data?.error?.message ?? 'Error al crear rol'),
+  });
+
+  const addAssignment = useMutation({
+    mutationFn: async () => {
+      if (!edit?.staff || !assignDiv || !assignRole) throw new Error('Incompleto');
+      return staffApi.assign(clubId!, edit.staff.id, { divisionId: assignDiv, staffRoleId: assignRole, startsOn: assignDate, isHead: assignHead });
+    },
+    onSuccess: () => { setAssignOpen(false); setAssignError(null); invalidate(); },
+    onError: (e: any) => setAssignError(e?.data?.error?.message ?? 'Error al asignar rol'),
   });
 
   const saveEdit = useMutation({
@@ -104,10 +138,6 @@ export function StaffPage() {
         } else {
           await membersApi.add(tenantId, { email, fullName, role, password: password || undefined });
         }
-      }
-      if (canManage && tenantId && roleId) {
-        const rr = (rolesQ.data ?? []).find((x:any)=>x.id===roleId);
-        if (rr) await staffApi.updateRole(tenantId, roleId, { permissions: permDraft });
       }
     },
     onSuccess: () => { setEdit(null); setPassword(''); invalidate(); qc.invalidateQueries({ queryKey: ['staff-roles', tenantId] }); },
@@ -125,7 +155,7 @@ export function StaffPage() {
 
   return (
     <div>
-      <PageHeader title="Personal" description="Personal del club y acceso al sistema (roles y permisos)" action={clubId ? <Button onClick={()=>{ setFirstName(''); setLastName(''); setEmail(''); setRole('none'); setPassword(''); setAddOpen(true); }}>Agregar persona</Button> : undefined} />
+      <PageHeader title="Personal" description="Personal del club y acceso al sistema (roles y permisos)" action={clubId ? <div className="flex gap-2"><Button variant="outline" onClick={()=>{ setAddRoleOpen(false); setNewRoleName(''); setBaseRoleId(''); setNewPerms([]); setAddRoleOpen(true); }}>Agregar rol</Button><Button onClick={()=>{ setFirstName(''); setLastName(''); setEmail(''); setRole('none'); setPassword(''); setAddOpen(true); }}>Agregar persona</Button></div> : undefined} />
       {!clubId && <EmptyState title="Selecciona un club" description="Elige un club en la barra de contexto." />}
       {clubId && (
         <div className="space-y-3">
@@ -193,6 +223,65 @@ export function StaffPage() {
         </DialogContent>
       </Dialog>
 
+      <Dialog open={addRoleOpen} onOpenChange={setAddRoleOpen}>
+        <DialogContent>
+          <DialogHeader title="Agregar rol" />
+          <div className="space-y-3">
+            <div className="space-y-1"><Label>Nombre del rol</Label><Input value={newRoleName} onChange={(e)=>setNewRoleName(e.target.value)} placeholder="DT, Ayudante de campo, Kinesiólogo..." /></div>
+            <div className="space-y-1">
+              <Label>Copiar desde</Label>
+              <select className="h-11 w-full rounded-sm border border-border bg-white px-2" value={baseRoleId} onChange={(e)=>{ const id=e.target.value; setBaseRoleId(id); const rr=(rolesQ.data ?? []).find((x:any)=>x.id===id); setNewPerms(rr?.permissions ?? []); }}>
+                <option value="">Desde cero</option>
+                {(rolesQ.data ?? []).map((r:any)=><option key={r.id} value={r.id}>{r.name} ({r.code})</option>)}
+              </select>
+            </div>
+            <div className="grid gap-1 sm:grid-cols-2 max-h-56 overflow-auto border border-border rounded-sm p-2">
+              {Object.entries(PERM_LABEL).map(([code,label]) => (
+                <label key={code} className="flex items-center gap-2 text-xs">
+                  <input type="checkbox" checked={newPerms.includes(code)} onChange={(e)=>setNewPerms((prev)=> e.target.checked ? [...prev, code] : prev.filter((p)=>p!==code))} />
+                  <span>{label}</span>
+                </label>
+              ))}
+            </div>
+            <div className="text-[11px] text-muted">El código se genera automáticamente desde el nombre. El rol es del tenant y se asigna por división al personal.</div>
+            {roleError && <div className="text-sm text-danger">{roleError}</div>}
+            <div className="flex gap-2">
+              <Button className="flex-1" disabled={createRole.isPending || !newRoleName.trim()} onClick={()=>createRole.mutate()}>{createRole.isPending ? 'Guardando...' : 'Crear rol'}</Button>
+              <Button variant="ghost" onClick={()=>setAddRoleOpen(false)}>Cancelar</Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={assignOpen} onOpenChange={(o)=>{ if(!o) setAssignOpen(false); }}>
+        <DialogContent>
+          <DialogHeader title="Asignar rol a división" />
+          <div className="space-y-3">
+            <div className="space-y-1"><Label>División</Label>
+              <select className="h-11 w-full rounded-sm border border-border bg-white px-2" value={assignDiv} onChange={(e)=>setAssignDiv(e.target.value)}>
+                <option value="">Selecciona...</option>
+                {divisions.map((d:any)=><option key={d.id} value={d.id}>{d.name}</option>)}
+              </select>
+            </div>
+            <div className="space-y-1"><Label>Rol</Label>
+              <select className="h-11 w-full rounded-sm border border-border bg-white px-2" value={assignRole} onChange={(e)=>setAssignRole(e.target.value)}>
+                <option value="">Selecciona...</option>
+                {(rolesQ.data ?? []).map((r:any)=><option key={r.id} value={r.id}>{r.name} ({r.code})</option>)}
+              </select>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div className="space-y-1"><Label>Desde</Label><Input type="date" value={assignDate} onChange={(e)=>setAssignDate(e.target.value)} /></div>
+              <div className="space-y-1"><Label>Head</Label><label className="flex h-11 items-center gap-2 text-sm"><input type="checkbox" checked={assignHead} onChange={(e)=>setAssignHead(e.target.checked)} /> Sí</label></div>
+            </div>
+            {assignError && <div className="text-sm text-danger">{assignError}</div>}
+            <div className="flex gap-2">
+              <Button className="flex-1" disabled={addAssignment.isPending || !assignDiv || !assignRole} onClick={()=>addAssignment.mutate()}>{addAssignment.isPending ? 'Guardando...' : 'Asignar'}</Button>
+              <Button variant="ghost" onClick={()=>setAssignOpen(false)}>Cancelar</Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+
       <Dialog open={!!edit} onOpenChange={(o)=>{ if(!o) setEdit(null); }}>
         <DialogContent>
           <DialogHeader title="Editar persona" />
@@ -215,23 +304,20 @@ export function StaffPage() {
               {edit?.member && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={memberActive} onChange={(e)=>setMemberActive(e.target.checked)} /> Acceso activo</label>}
             </>}
             {edit?.staff && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={isClubAdmin} onChange={(e)=>setIsClubAdmin(e.target.checked)} /> Admin de club (acceso total al club)</label>}
-            {canManage && roleId && <div className="space-y-2 border-t border-border pt-3">
-              <div className="font-semibold text-sm">Permisos de rol (staff)</div>
-              <div className="space-y-1">
-                <Label>Rol</Label>
-                <select className="h-11 w-full rounded-sm border border-border bg-white px-2" value={roleId} onChange={(e)=>{ const id=e.target.value; setRoleId(id); const rr=(rolesQ.data ?? []).find((x:any)=>x.id===id); setPermDraft(rr?.permissions ?? []); }}>
-                  {(rolesQ.data ?? []).map((r:any)=><option key={r.id} value={r.id}>{r.name} ({r.code})</option>)}
-                </select>
+            {edit?.staff && canManage && <div className="space-y-2 border-t border-border pt-3">
+              <div className="flex items-center justify-between">
+                <div className="font-semibold text-sm">Roles / divisiones</div>
+                <Button size="sm" variant="outline" onClick={()=>{ setAssignError(null); setAssignDiv(divisions[0]?.id ?? ''); setAssignRole(rolesQ.data?.[0]?.id ?? ''); setAssignDate(new Date().toISOString().slice(0,10)); setAssignHead(false); setAssignOpen(true); }}>Asignar rol</Button>
               </div>
-              <div className="grid gap-1 sm:grid-cols-2 max-h-48 overflow-auto border border-border rounded-sm p-2">
-                {Object.entries(PERM_LABEL).map(([code,label]) => (
-                  <label key={code} className="flex items-center gap-2 text-xs">
-                    <input type="checkbox" checked={permDraft.includes(code)} onChange={(e)=>setPermDraft((prev)=> e.target.checked ? [...prev, code] : prev.filter((p)=>p!==code))} />
-                    <span>{label}</span>
-                  </label>
+              <div className="space-y-1">
+                {(edit.staff.assignments ?? []).length === 0 && <div className="text-xs text-muted">Sin roles asignados a divisiones.</div>}
+                {(edit.staff.assignments ?? []).map((a: any) => (
+                  <div key={a.id} className="flex items-center justify-between gap-2 text-xs">
+                    <span className="min-w-0">{roleName(a.staffRoleId)} <span className="text-muted">· {divName(a.divisionId)}</span>{a.isHead && <Badge className="ml-1">Head</Badge>}</span>
+                    <span className="text-muted">{a.startsOn}{a.endsOn ? ` → ${a.endsOn}` : ' (sin fin)'}</span>
+                  </div>
                 ))}
               </div>
-              <div className="text-[11px] text-muted">Se actualiza el rol seleccionado (aplica a todos los que lo usan).</div>
             </div>}
             {saveEdit.error && <div className="text-sm text-danger">{(saveEdit.error as any)?.data?.error?.message ?? 'Error'}</div>}
             <Button className="w-full" disabled={saveEdit.isPending || !firstName || !lastName || !email} onClick={()=>saveEdit.mutate()}>
