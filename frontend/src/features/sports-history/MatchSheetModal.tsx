@@ -1,4 +1,4 @@
-﻿import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { filesApi } from '@/api/endpoints/files';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -203,6 +203,7 @@ function LineupTab({ clubId, matchId, sheet, onSaved }: any) {
   });
   const [picked, setPicked] = useState<string | null>(null);
   const [drag, setDrag] = useState<{ id: string; x: number; y: number; moved: boolean } | null>(null);
+  const touchDevice = typeof window !== 'undefined' && window.matchMedia('(hover: none) and (pointer: coarse)').matches;
   const dragRef = useRef<{ id: string; x: number; y: number; moved: boolean } | null>(null);
   const suppressClickRef = useRef(false);
   const assignedIds = new Set(Object.values(assignments));
@@ -227,6 +228,7 @@ function LineupTab({ clubId, matchId, sheet, onSaved }: any) {
   };
   const startDrag = (e: React.PointerEvent, athleteId: string) => {
     if (e.button !== 0) return;
+    if (touchDevice) { setPicked(athleteId); return; }
     e.currentTarget.setPointerCapture?.(e.pointerId);
     const d = { id: athleteId, x: e.clientX, y: e.clientY, moved: false };
     dragRef.current = d; setDrag(d); setPicked(athleteId);
@@ -297,7 +299,7 @@ function LineupTab({ clubId, matchId, sheet, onSaved }: any) {
                 style={{ left: `${s.x}%`, top: `${s.y}%` }}>
                 <div onPointerDown={(e) => { if (id) startDrag(e, id); }} onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={endDrag}
                   className={`relative h-12 w-12 sm:h-14 sm:w-14 rounded-full border-2 shadow overflow-visible ${id ? 'border-white cursor-grab active:cursor-grabbing' : isTarget ? 'border-primary bg-primary/25 ring-2 ring-primary/40' : 'border-white/90 bg-white/70'}`}
-                  style={{ touchAction: id ? 'none' : 'auto', opacity: isDragging ? 0.35 : 1 }} title={id ? nameOf(id) : s.role}>
+                  style={{ touchAction: touchDevice ? 'auto' : id ? 'none' : 'auto', opacity: isDragging ? 0.35 : 1 }} title={id ? nameOf(id) : s.role}>
                   <div className={`h-full w-full rounded-full overflow-hidden flex items-center justify-center text-[10px] font-bold ${id ? 'bg-slate-700 text-white' : 'text-slate-700'}`}>
                     {id ? (p?.avatarUrl ? <img src={p.avatarUrl} alt="" className="h-full w-full object-cover pointer-events-none" draggable={false} /> : <span className="text-sm pointer-events-none select-none">{initials}</span>) : <span className="select-none">{s.role}</span>}
                   </div>
@@ -320,7 +322,7 @@ function LineupTab({ clubId, matchId, sheet, onSaved }: any) {
                   <button type="button" key={c.athleteId} onClick={() => onBenchClick(c.athleteId)}
                     className={`flex flex-col items-center gap-1 rounded-sm border p-2 text-center ${selected ? 'border-primary bg-primary/10 ring-1 ring-primary' : 'border-border bg-white'}`}
                     style={{ opacity: isDragging ? 0.35 : 1 }}>
-                    <div className="relative" onPointerDown={(e) => startDrag(e, c.athleteId)} onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={endDrag} style={{ touchAction: 'none' }}>
+                    <div className="relative" onPointerDown={(e) => startDrag(e, c.athleteId)} onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={endDrag} style={{ touchAction: touchDevice ? 'auto' : 'none' }}>
                       <div className="h-11 w-11 rounded-full overflow-hidden bg-slate-200 flex items-center justify-center text-xs font-semibold text-slate-700 cursor-grab active:cursor-grabbing">
                         {c.avatarUrl ? <img src={c.avatarUrl} alt="" className="h-full w-full object-cover pointer-events-none" draggable={false} /> : <span className="pointer-events-none select-none">{`${c.firstName?.[0] ?? ''}${c.lastName?.[0] ?? ''}`.toUpperCase() || '?'}</span>}
                       </div>
