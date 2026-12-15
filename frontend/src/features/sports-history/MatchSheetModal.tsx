@@ -228,7 +228,7 @@ function LineupTab({ clubId, matchId, sheet, onSaved }: any) {
   };
   const pointerRef = useRef<{ id: string; startX: number; startY: number; timer: number; longPressed: boolean; moved: boolean; pointerId: number; touch: boolean; where: 'bench' | 'slot' } | null>(null);
   const [touchDragging, setTouchDragging] = useState(false);
-  const LONG_PRESS_MS = 250;
+  const LONG_PRESS_MS = 150;
 
   function dropAt(clientX: number, clientY: number) {
     const d = dragRef.current;
@@ -385,7 +385,7 @@ function LineupTab({ clubId, matchId, sheet, onSaved }: any) {
                   <button type="button" key={c.athleteId} onClick={() => onBenchClick(c.athleteId)}
                     className={`flex flex-col items-center gap-1 rounded-sm border p-2 text-center ${selected ? 'border-primary bg-primary/10 ring-1 ring-primary' : 'border-border bg-white'}`}
                     style={{ opacity: isDragging ? 0.35 : 1 }}>
-                    <div className="relative" onPointerDown={(e) => beginPointer(e, c.athleteId, 'bench')} onPointerMove={movePointer} onPointerUp={endPointer} onPointerCancel={cancelPointer} style={{ touchAction: touchDragging ? 'none' : 'auto' }}>
+                    <div className="relative" onPointerDown={(e) => beginPointer(e, c.athleteId, 'bench')} onPointerMove={movePointer} onPointerUp={endPointer} onPointerCancel={cancelPointer} style={{ touchAction: 'none' }}>
                       <div className="h-11 w-11 rounded-full overflow-hidden bg-slate-200 flex items-center justify-center text-xs font-semibold text-slate-700 cursor-grab active:cursor-grabbing">
                         {c.avatarUrl ? <img src={c.avatarUrl} alt="" className="h-full w-full object-cover pointer-events-none" draggable={false} /> : <span className="pointer-events-none select-none">{`${c.firstName?.[0] ?? ''}${c.lastName?.[0] ?? ''}`.toUpperCase() || '?'}</span>}
                       </div>
