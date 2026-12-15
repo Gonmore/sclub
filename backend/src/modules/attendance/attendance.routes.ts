@@ -28,6 +28,19 @@ function combine(dateStr: string, timeStr: string): Date {
 }
 
 export const attendanceRoutes: FastifyPluginAsync = async (app) => {
+  function assertDivisionPerm(ctx: any, perm: any, divisionId: string) {
+    if (ctx.isTenantAdmin || ctx.isClubAdmin) return;
+    if (ctx.perms.get('*')?.has(perm)) return;
+    if (ctx.perms.get(divisionId)?.has(perm)) return;
+    throw new AppError('FORBIDDEN', 403, `Missing permission: ${perm} in division`);
+  }
+  async function assertSessionDivisionPerms(ctx: any, perm: any, sessionId: string, extraIds: string[] = []) {
+    const rows = await db.select({ divisionId: attendanceSessionDivisions.divisionId }).from(attendanceSessionDivisions).where(eq(attendanceSessionDivisions.sessionId, sessionId));
+    const ids = [...new Set([...rows.map((r: any) => r.divisionId), ...extraIds])];
+    if (!ids.length) throw new AppError('DIVISION_REQUIRED', 422, 'Session has no divisions');
+    for (const id of ids) assertDivisionPerm(ctx, perm, id);
+  }
+
   // Schedules
   app.get('/:clubId/attendance/locations', { preHandler: [authenticate, clubContext, requireModule('attendance')] }, async (req) => {
     return db.select().from(attendanceLocations).where(and(eq(attendanceLocations.clubId, req.ctx!.clubId), eq(attendanceLocations.isActive, true)));
@@ -131,6 +144,7 @@ export const attendanceRoutes: FastifyPluginAsync = async (app) => {
     const ctx = req.ctx!; const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
     const [s] = await db.select().from(attendanceSessions).where(and(eq(attendanceSessions.id, id), eq(attendanceSessions.clubId, ctx.clubId)));
     if (!s) throw new AppError('NOT_FOUND', 404, 'Session not found');
+    await assertSessionDivisionPerms(ctx, 'attendance.manage', s.id);
     if (s.status !== 'scheduled') throw new AppError('SESSION_NOT_OPENABLE', 409, 'Session not openable');
     const [u] = await db.update(attendanceSessions).set({ status: 'open', openedAt: new Date(), openedBy: req.authUser!.id, updatedAt: new Date() }).where(eq(attendanceSessions.id, id)).returning();
     return u;
@@ -139,6 +153,7 @@ export const attendanceRoutes: FastifyPluginAsync = async (app) => {
     const ctx = req.ctx!; const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
     const [s] = await db.select().from(attendanceSessions).where(and(eq(attendanceSessions.id, id), eq(attendanceSessions.clubId, ctx.clubId)));
     if (!s) throw new AppError('NOT_FOUND', 404, 'Session not found');
+    await assertSessionDivisionPerms(ctx, 'attendance.manage', s.id);
     if (s.status !== 'open') throw new AppError('SESSION_NOT_OPEN', 409, 'Session not open');
     const eligible = await eligibleAthleteIds(id, new Date());
     const existing = await db.select().from(attendanceRecords).where(eq(attendanceRecords.sessionId, id));
@@ -198,6 +213,7 @@ export const attendanceRoutes: FastifyPluginAsync = async (app) => {
     }).parse(req.body);
     const [s] = await db.select().from(attendanceSessions).where(and(eq(attendanceSessions.id, id), eq(attendanceSessions.clubId, ctx.clubId)));
     if (!s) throw new AppError('NOT_FOUND', 404, 'Session not found');
+    await assertSessionDivisionPerms(ctx, 'attendance.manage', s.id, body.divisionIds ?? []);
     if (s.status === 'cancelled') throw new AppError('SESSION_NOT_EDITABLE', 409, 'Session not editable');
     const keys = Object.keys(body).filter((k) => (body as any)[k] !== undefined);
     const locationOnly = keys.length > 0 && keys.every((k) => ['locationLat', 'locationLng', 'geofenceRadiusMeters', 'locationRequired', 'venueId', 'locationId', 'locationName'].includes(k));
@@ -230,6 +246,9 @@ export const attendanceRoutes: FastifyPluginAsync = async (app) => {
   app.post('/:clubId/attendance/sessions/:id/cancel', { preHandler: [authenticate, clubContext, requireModule('attendance'), requirePermission('attendance.manage')] }, async (req) => {
     const ctx = req.ctx!; const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
     const body = z.object({ reason: z.string().min(1) }).parse(req.body);
+    const [s] = await db.select().from(attendanceSessions).where(and(eq(attendanceSessions.id, id), eq(attendanceSessions.clubId, ctx.clubId)));
+    if (!s) throw new AppError('NOT_FOUND', 404, 'Session not found');
+    await assertSessionDivisionPerms(ctx, 'attendance.manage', s.id);
     const recs = await db.select({ id: attendanceRecords.id }).from(attendanceRecords).where(eq(attendanceRecords.sessionId, id)).limit(1);
     if (recs.length) throw new AppError('SESSION_HAS_RECORDS', 409, 'Session has records');
     const [u] = await db.update(attendanceSessions).set({ status: 'cancelled', cancelReason: body.reason, updatedAt: new Date() }).where(and(eq(attendanceSessions.id, id), eq(attendanceSessions.clubId, ctx.clubId))).returning();
@@ -276,6 +295,7 @@ export const attendanceRoutes: FastifyPluginAsync = async (app) => {
     const ctx = req.ctx!; const { id, athleteId } = z.object({ id: z.string().uuid(), athleteId: z.string().uuid() }).parse(req.params);
     const body = z.object({ status: z.enum(['present', 'late', 'absent', 'justified']), reason: z.string().optional() }).parse(req.body);
     const [s] = await db.select().from(attendanceSessions).where(eq(attendanceSessions.id, id));
+    await assertSessionDivisionPerms(ctx, 'attendance.manage', s.id);
     const eligible = await eligibleAthleteIds(id, new Date());
     if (!eligible.includes(athleteId)) throw new AppError('ATHLETE_NOT_ELIGIBLE', 422, 'Athlete not eligible');
     if (s.status === 'closed' && !body.reason) throw new AppError('REASON_REQUIRED', 422, 'Reason required');

@@ -281,6 +281,11 @@ export const competitionsRoutes: FastifyPluginAsync = async (app) => {
       relegations: z.object({ directTo: z.number().int(), indirectTo: z.number().int().nullable().optional() }).nullable().optional(),
       qualifiers: z.number().int().nullable().optional(),
     }).parse(req.body);
+    const [comp] = await db.select().from(competitions).where(and(eq(competitions.id, id), eq(competitions.clubId, ctx.clubId)));
+    if (!comp) throw new AppError('NOT_FOUND', 404, 'Competition not found');
+    if (!ctx.isTenantAdmin && !ctx.isClubAdmin) {
+      if (!ctx.perms.get('*')?.has('competition.write') && !ctx.perms.get(comp.divisionId)?.has('competition.write')) throw new AppError('FORBIDDEN', 403, 'Missing permission: competition.write in division');
+    }
     const patch: any = { ...body };
     if (body.name !== undefined) patch.name = body.name.trim();
     if (body.prizes) patch.prizes = body.prizes.map((p) => ({ position: p.position, sporting: p.sporting ?? null, economic: p.economic ?? null }));
