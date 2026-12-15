@@ -297,7 +297,7 @@ function LineupTab({ clubId, matchId, sheet, onSaved }: any) {
     const p = pointerRef.current;
     if (!p) return;
     window.clearTimeout(p.timer);
-    if (p.longPressed) {
+    if (p.longPressed || (!p.touch && p.moved)) {
       dropAt(e.clientX, e.clientY);
     } else if (!p.moved && p.where === 'bench') {
       setPicked(p.id);
@@ -362,7 +362,7 @@ function LineupTab({ clubId, matchId, sheet, onSaved }: any) {
                 style={{ left: `${s.x}%`, top: `${s.y}%` }}>
                 <div onPointerDown={id ? (e) => beginPointer(e, id, 'slot') : undefined} onPointerMove={movePointer} onPointerUp={endPointer} onPointerCancel={cancelPointer}
                   className={`relative h-12 w-12 sm:h-14 sm:w-14 rounded-full border-2 shadow overflow-visible ${id ? 'border-white cursor-grab active:cursor-grabbing' : isTarget ? 'border-primary bg-primary/25 ring-2 ring-primary/40' : 'border-white/90 bg-white/70'}`}
-                  style={{ touchAction: id ? 'none' : 'auto', opacity: isDragging ? 0.35 : 1 }} title={id ? nameOf(id) : s.role}>
+                  style={{ touchAction: touchDragging ? 'none' : id ? 'none' : 'auto', opacity: isDragging ? 0.35 : 1 }} title={id ? nameOf(id) : s.role}>
                   <div className={`h-full w-full rounded-full overflow-hidden flex items-center justify-center text-[10px] font-bold ${id ? 'bg-slate-700 text-white' : 'text-slate-700'}`}>
                     {id ? (p?.avatarUrl ? <img src={p.avatarUrl} alt="" className="h-full w-full object-cover pointer-events-none" draggable={false} /> : <span className="text-sm pointer-events-none select-none">{initials}</span>) : <span className="select-none">{s.role}</span>}
                   </div>
@@ -385,7 +385,7 @@ function LineupTab({ clubId, matchId, sheet, onSaved }: any) {
                   <button type="button" key={c.athleteId} onClick={() => onBenchClick(c.athleteId)}
                     className={`flex flex-col items-center gap-1 rounded-sm border p-2 text-center ${selected ? 'border-primary bg-primary/10 ring-1 ring-primary' : 'border-border bg-white'}`}
                     style={{ opacity: isDragging ? 0.35 : 1 }}>
-                    <div className="relative" onPointerDown={(e) => beginPointer(e, c.athleteId, 'bench')} onPointerMove={movePointer} onPointerUp={endPointer} onPointerCancel={cancelPointer} style={{ touchAction: 'auto' }}>
+                    <div className="relative" onPointerDown={(e) => beginPointer(e, c.athleteId, 'bench')} onPointerMove={movePointer} onPointerUp={endPointer} onPointerCancel={cancelPointer} style={{ touchAction: touchDragging ? 'none' : 'auto' }}>
                       <div className="h-11 w-11 rounded-full overflow-hidden bg-slate-200 flex items-center justify-center text-xs font-semibold text-slate-700 cursor-grab active:cursor-grabbing">
                         {c.avatarUrl ? <img src={c.avatarUrl} alt="" className="h-full w-full object-cover pointer-events-none" draggable={false} /> : <span className="pointer-events-none select-none">{`${c.firstName?.[0] ?? ''}${c.lastName?.[0] ?? ''}`.toUpperCase() || '?'}</span>}
                       </div>
