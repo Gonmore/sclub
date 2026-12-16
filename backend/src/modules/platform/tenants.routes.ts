@@ -1,7 +1,8 @@
-﻿import type { FastifyPluginAsync } from 'fastify';
+import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
 import { authenticate, requirePlatformAdmin } from '../../plugins/auth.js';
 import { paginationQuerySchema } from '../../lib/pagination.js';
+import { AppError } from '../../lib/errors.js';
 import { addAdminSchema, createTenantSchema, patchTenantSchema } from './tenants.schemas.js';
 import * as svc from './tenants.service.js';
 
@@ -12,9 +13,20 @@ export const platformTenantsRoutes: FastifyPluginAsync = async (app) => {
   });
 
   app.post('/', { preHandler: [authenticate, requirePlatformAdmin] }, async (req, reply) => {
-    const body = createTenantSchema.parse(req.body);
-    const result = await svc.createTenant(body, req.authUser!.id, req.ip);
-    return reply.status(201).send(result);
+    let body: any;
+    try { body = createTenantSchema.parse(req.body); }
+    catch (e: any) {
+      const issues = Array.isArray(e?.issues) ? e.issues : [];
+      const msg = issues.length ? `Datos inválidos: ${issues.map((i: any) => `${i.path.join('.') || 'body'}: ${i.message}`).join('; ')}` : 'Datos inválidos';
+      throw new AppError('VALIDATION_ERROR', 422, msg);
+    }
+    try {
+      const result = await svc.createTenant(body, req.authUser!.id, req.ip);
+      return reply.status(201).send(result);
+    } catch (e: any) {
+      if (e?.statusCode && e.statusCode >= 400 && e.statusCode < 500) throw e;
+      throw new AppError('TENANT_CREATE_FAILED', 422, `No se pudo crear el tenant: ${e?.message ?? 'error desconocido'}`);
+    }
   });
 
   app.get('/:id', { preHandler: [authenticate, requirePlatformAdmin] }, async (req) => {

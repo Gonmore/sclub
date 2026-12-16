@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Dialog, DialogContent, DialogHeader } from '@/components/ui/dialog';
 import { useCtxStore } from '@/stores/context.store';
 
 export function TenantsPage() {
@@ -21,14 +22,15 @@ export function TenantsPage() {
   const [ownerEmail, setOwnerEmail] = useState('');
   const [ownerName, setOwnerName] = useState('');
   const [ownerPass, setOwnerPass] = useState('');
+  const [createOpen, setCreateOpen] = useState(false);
   const create = useMutation({
     mutationFn: () => { const limits = clubLimits.map((v) => Math.max(0, Math.min(3, Number(v) || 0))); return platformApi.createTenant({ name, slug, maxClubs: Number(maxClubs), maxModulesPerClub: Math.max(0, ...limits), clubModuleLimits: limits.map((maxModules) => ({ maxModules })), owner: { email: ownerEmail, fullName: ownerName, password: ownerPass } }); },
-    onSuccess: () => { setName(''); setSlug(''); setOwnerEmail(''); setOwnerName(''); setOwnerPass(''); setClubLimits(['1', '1', '1']); qc.invalidateQueries({ queryKey: ['platform-tenants'] }); },
+    onSuccess: () => { setName(''); setSlug(''); setOwnerEmail(''); setOwnerName(''); setOwnerPass(''); setClubLimits(['1', '1', '1']); setCreateOpen(false); qc.invalidateQueries({ queryKey: ['platform-tenants'] }); },
   });
 
   return (
     <div>
-      <PageHeader title="Tenants" description="Crea y administra los clubes de la plataforma" />
+      <PageHeader title="Tenants" description="Crea y administra los clubes de la plataforma" action={<Button onClick={() => { setName(''); setSlug(''); setOwnerEmail(''); setOwnerName(''); setOwnerPass(''); setClubLimits(['1', '1', '1']); setCreateOpen(true); }}>Crear nuevo tenant</Button>} />
       <div className="grid gap-4 lg:grid-cols-[1fr_380px]">
         <div className="space-y-3">
           {q.isLoading && <div className="space-y-3">{[1, 2, 3].map((i) => <Skeleton key={i} className="h-20 w-full" />)}</div>}
@@ -48,32 +50,38 @@ export function TenantsPage() {
           ))}
         </div>
 
-        <Card><CardContent className="p-4 space-y-3">
-          <h3 className="font-semibold">Nuevo tenant</h3>
-          <div className="space-y-1"><Label>Nombre</Label><Input value={name} onChange={(e) => setName(e.target.value)} /></div>
-          <div className="space-y-1"><Label>Slug</Label><Input value={slug} onChange={(e) => setSlug(e.target.value)} /></div>
-          <div className="space-y-1"><Label>Máx. clubes</Label><Input type="number" min={1} max={20} value={maxClubs} onChange={(e) => { const n = Math.max(1, Math.min(20, Number(e.target.value) || 1)); setMaxClubs(String(n)); setClubLimits((prev) => Array.from({ length: n }, (_, i) => prev[i] ?? '0')); }} /></div>
-          <div className="space-y-1">
-            <Label>Módulos por club</Label>
-            <div className="grid grid-cols-2 gap-2">
-              {Array.from({ length: Math.max(0, Number(maxClubs) || 0) }, (_, i) => (
-                <div key={i} className="space-y-1">
-                  <div className="text-[11px] text-muted">Club {i + 1}</div>
-                  <Input type="number" min={0} max={3} value={clubLimits[i] ?? '0'} onChange={(e) => setClubLimits((prev) => prev.map((v, idx) => idx === i ? e.target.value : v))} />
+        <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+          <DialogContent>
+            <DialogHeader title="Crear nuevo tenant" />
+            <div className="space-y-3">
+              <div className="space-y-1"><Label>Nombre</Label><Input value={name} onChange={(e) => setName(e.target.value)} /></div>
+              <div className="space-y-1"><Label>Slug</Label><Input value={slug} onChange={(e) => setSlug(e.target.value)} /></div>
+              <div className="space-y-1"><Label>Máx. clubes</Label><Input type="number" min={1} max={20} value={maxClubs} onChange={(e) => { const n = Math.max(1, Math.min(20, Number(e.target.value) || 1)); setMaxClubs(String(n)); setClubLimits((prev) => Array.from({ length: n }, (_, i) => prev[i] ?? '0')); }} /></div>
+              <div className="space-y-1">
+                <Label>Módulos por club</Label>
+                <div className="grid grid-cols-2 gap-2">
+                  {Array.from({ length: Math.max(0, Number(maxClubs) || 0) }, (_, i) => (
+                    <div key={i} className="space-y-1">
+                      <div className="text-[11px] text-muted">Club {i + 1}</div>
+                      <Input type="number" min={0} max={3} value={clubLimits[i] ?? '0'} onChange={(e) => setClubLimits((prev) => prev.map((v, idx) => idx === i ? e.target.value : v))} />
+                    </div>
+                  ))}
                 </div>
-              ))}
+                <div className="text-[11px] text-muted">0 = sin módulos, 1–3 = límite de módulos habilitables en ese club.</div>
+              </div>
+              <div className="space-y-1"><Label>Owner email</Label><Input value={ownerEmail} onChange={(e) => setOwnerEmail(e.target.value)} /></div>
+              <div className="space-y-1"><Label>Owner nombre</Label><Input value={ownerName} onChange={(e) => setOwnerName(e.target.value)} /></div>
+              <div className="space-y-1"><Label>Owner contraseña</Label><Input type="password" value={ownerPass} onChange={(e) => setOwnerPass(e.target.value)} /></div>
+              {create.error && <div className="text-sm text-danger">{(create.error as any)?.data?.error?.message ?? 'Error'}</div>}
+              <div className="flex gap-2">
+                <Button className="flex-1" disabled={create.isPending || !name || !slug || !ownerEmail || !ownerName || !ownerPass} onClick={() => create.mutate()}>
+                  {create.isPending ? 'Creando...' : 'Crear tenant'}
+                </Button>
+                <Button variant="ghost" onClick={() => setCreateOpen(false)}>Cancelar</Button>
+              </div>
             </div>
-            <div className="text-[11px] text-muted">0 = sin módulos, 1–3 = límite de módulos habilitables en ese club.</div>
-          </div>
-          <div className="space-y-1"><Label>Owner email</Label><Input value={ownerEmail} onChange={(e) => setOwnerEmail(e.target.value)} /></div>
-          <div className="space-y-1"><Label>Owner nombre</Label><Input value={ownerName} onChange={(e) => setOwnerName(e.target.value)} /></div>
-          <div className="space-y-1"><Label>Owner contraseña</Label><Input value={ownerPass} onChange={(e) => setOwnerPass(e.target.value)} /></div>
-          {create.error && <div className="text-sm text-danger">{(create.error as any)?.data?.error?.message ?? 'Error'}</div>}
-          <Button className="w-full" disabled={create.isPending || !name || !slug || !ownerEmail || !ownerName || !ownerPass}
-            onClick={() => create.mutate()}>
-            {create.isPending ? 'Creando...' : 'Crear tenant'}
-          </Button>
-        </CardContent></Card>
+          </DialogContent>
+        </Dialog>
       </div>
     </div>
   );
