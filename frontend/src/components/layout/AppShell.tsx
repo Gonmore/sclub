@@ -1,4 +1,4 @@
-﻿import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { Building2, Home, LogOut, Menu, UserCog, ClipboardList, Trophy, Package, BarChart3, CalendarCheck, Wallet, Layers, Activity } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
@@ -32,7 +32,7 @@ export function AppShell() {
   }
 
   const showHealth = !!club?.modules.includes('history') && canAny('history.read', 'medical.read', 'physical.read', 'physical.write', 'medical.write');
-  const navItems = [
+  const baseNav = [
     { to: '/', label: 'Inicio', icon: Home, show: true },
     { to: '/clubs', label: 'Clubes', icon: Building2, show: canAny('club.manage', 'staff.read') || isTenantAdmin },
     { to: '/divisions', label: 'Divisiones', icon: Layers, show: canAny('club.manage') || isTenantAdmin },
@@ -46,6 +46,12 @@ export function AppShell() {
     { to: '/health-progress', label: 'Salud y Progreso', icon: Activity, show: showHealth },
     { to: '/platform/tenants', label: 'Tenants', icon: Building2, show: !!user?.isPlatformAdmin },
   ].filter((i) => i.show);
+  const navItems = user?.isPlatformAdmin
+    ? [
+        { to: '/', label: 'Inicio', icon: Home, show: true },
+        { to: '/platform/tenants', label: 'Tenants', icon: Building2, show: true },
+      ]
+    : baseNav;
 
   return (
     <div className="min-h-screen bg-background text-text lg:grid lg:grid-cols-[260px_1fr]">

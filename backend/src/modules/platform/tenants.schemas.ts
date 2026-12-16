@@ -5,6 +5,7 @@ export const createTenantSchema = z.object({
   slug: z.string().min(3).max(80).regex(/^[a-z0-9-]+$/),
   maxClubs: z.number().int().min(1),
   maxModulesPerClub: z.number().int().min(0).max(3),
+  clubModuleLimits: z.array(z.object({ maxModules: z.number().int().min(0).max(3) })).optional(),
   currency: z.string().length(3).optional(),
   timezone: z.string().optional(),
   locale: z.string().optional(),

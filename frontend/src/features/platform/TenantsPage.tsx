@@ -1,4 +1,4 @@
-﻿import { useState } from 'react';
+import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { platformApi, type Tenant } from '@/api/endpoints/platform';
 import { PageHeader } from '@/components/common/PageHeader';
@@ -17,13 +17,13 @@ export function TenantsPage() {
   const [name, setName] = useState('');
   const [slug, setSlug] = useState('');
   const [maxClubs, setMaxClubs] = useState('3');
-  const [maxMods, setMaxMods] = useState('3');
+  const [clubLimits, setClubLimits] = useState<string[]>(['1', '1', '1']);
   const [ownerEmail, setOwnerEmail] = useState('');
   const [ownerName, setOwnerName] = useState('');
   const [ownerPass, setOwnerPass] = useState('');
   const create = useMutation({
-    mutationFn: () => platformApi.createTenant({ name, slug, maxClubs: Number(maxClubs), maxModulesPerClub: Number(maxMods), owner: { email: ownerEmail, fullName: ownerName, password: ownerPass } }),
-    onSuccess: () => { setName(''); setSlug(''); setOwnerEmail(''); setOwnerName(''); setOwnerPass(''); qc.invalidateQueries({ queryKey: ['platform-tenants'] }); },
+    mutationFn: () => { const limits = clubLimits.map((v) => Math.max(0, Math.min(3, Number(v) || 0))); return platformApi.createTenant({ name, slug, maxClubs: Number(maxClubs), maxModulesPerClub: Math.max(0, ...limits), clubModuleLimits: limits.map((maxModules) => ({ maxModules })), owner: { email: ownerEmail, fullName: ownerName, password: ownerPass } }); },
+    onSuccess: () => { setName(''); setSlug(''); setOwnerEmail(''); setOwnerName(''); setOwnerPass(''); setClubLimits(['1', '1', '1']); qc.invalidateQueries({ queryKey: ['platform-tenants'] }); },
   });
 
   return (
@@ -52,9 +52,18 @@ export function TenantsPage() {
           <h3 className="font-semibold">Nuevo tenant</h3>
           <div className="space-y-1"><Label>Nombre</Label><Input value={name} onChange={(e) => setName(e.target.value)} /></div>
           <div className="space-y-1"><Label>Slug</Label><Input value={slug} onChange={(e) => setSlug(e.target.value)} /></div>
-          <div className="grid grid-cols-2 gap-2">
-            <div className="space-y-1"><Label>Máx. clubes</Label><Input type="number" value={maxClubs} onChange={(e) => setMaxClubs(e.target.value)} /></div>
-            <div className="space-y-1"><Label>Máx. módulos</Label><Input type="number" value={maxMods} onChange={(e) => setMaxMods(e.target.value)} /></div>
+          <div className="space-y-1"><Label>Máx. clubes</Label><Input type="number" min={1} max={20} value={maxClubs} onChange={(e) => { const n = Math.max(1, Math.min(20, Number(e.target.value) || 1)); setMaxClubs(String(n)); setClubLimits((prev) => Array.from({ length: n }, (_, i) => prev[i] ?? '0')); }} /></div>
+          <div className="space-y-1">
+            <Label>Módulos por club</Label>
+            <div className="grid grid-cols-2 gap-2">
+              {Array.from({ length: Math.max(0, Number(maxClubs) || 0) }, (_, i) => (
+                <div key={i} className="space-y-1">
+                  <div className="text-[11px] text-muted">Club {i + 1}</div>
+                  <Input type="number" min={0} max={3} value={clubLimits[i] ?? '0'} onChange={(e) => setClubLimits((prev) => prev.map((v, idx) => idx === i ? e.target.value : v))} />
+                </div>
+              ))}
+            </div>
+            <div className="text-[11px] text-muted">0 = sin módulos, 1–3 = límite de módulos habilitables en ese club.</div>
           </div>
           <div className="space-y-1"><Label>Owner email</Label><Input value={ownerEmail} onChange={(e) => setOwnerEmail(e.target.value)} /></div>
           <div className="space-y-1"><Label>Owner nombre</Label><Input value={ownerName} onChange={(e) => setOwnerName(e.target.value)} /></div>

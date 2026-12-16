@@ -1,5 +1,5 @@
-﻿import { sql } from 'drizzle-orm';
-import { boolean, char, check, index, integer, text, timestamp, uniqueIndex, uuid, varchar } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
+import { boolean, char, check, index, integer, jsonb, text, timestamp, uniqueIndex, uuid, varchar } from 'drizzle-orm/pg-core';
 import { pgTable } from 'drizzle-orm/pg-core';
 import { citext, pk, timestamps } from './_shared.js';
 import { tenantRoleEnum, tenantStatusEnum } from './enums.js';
@@ -12,6 +12,7 @@ export const tenants = pgTable('tenants', {
   status: tenantStatusEnum('status').notNull().default('active'),
   maxClubs: integer('max_clubs').notNull(),
   maxModulesPerClub: integer('max_modules_per_club').notNull(),
+    clubModuleLimits: jsonb('club_module_limits').$type<{ maxModules: number }[]>().notNull().default([]),
   currency: char('currency', { length: 3 }).notNull(),
   timezone: varchar('timezone', { length: 64 }).notNull(),
   locale: varchar('locale', { length: 10 }).notNull(),

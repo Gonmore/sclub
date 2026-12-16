@@ -1,6 +1,6 @@
 ﻿import { apiFetch } from '@/api/client';
 
-export type Tenant = { id: string; name: string; slug: string; status: string; maxClubs: number; maxModulesPerClub: number; currency: string; timezone: string; locale: string; contactEmail?: string | null; usage?: { clubsUsed: number } };
+export type Tenant = { id: string; name: string; slug: string; status: string; maxClubs: number; maxModulesPerClub: number; clubModuleLimits?: { maxModules: number }[]; currency: string; timezone: string; locale: string; contactEmail?: string | null; createdAt?: string; usage?: { clubsUsed: number } };
 
 export const platformApi = {
   listTenants: (params: Record<string, string | number | undefined>) => {

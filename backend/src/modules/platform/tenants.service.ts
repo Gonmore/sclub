@@ -43,6 +43,7 @@ export async function createTenant(input: any, actorUserId: string, ip?: string 
   validateTimezone(input.timezone ?? env.DEFAULT_TIMEZONE);
 
   return db.transaction(async (tx) => {
+    if ((input.clubModuleLimits ?? []).length > input.maxClubs) throw new AppError('QUOTA_EXCEEDED', 422, 'More club module limits than maxClubs');
     const slugExists = await tx.query.tenants.findFirst({ where: eq(tenants.slug, input.slug) });
     if (slugExists) throw new AppError('SLUG_TAKEN', 409, 'Tenant slug already exists');
     const email = input.owner.email.toLowerCase();
@@ -59,6 +60,7 @@ export async function createTenant(input: any, actorUserId: string, ip?: string 
       slug: input.slug,
       maxClubs: input.maxClubs,
       maxModulesPerClub: input.maxModulesPerClub,
+      clubModuleLimits: input.clubModuleLimits ?? [],
       currency: (input.currency ?? env.DEFAULT_CURRENCY).toUpperCase(),
       timezone: input.timezone ?? env.DEFAULT_TIMEZONE,
       locale: input.locale ?? env.DEFAULT_LOCALE,
