@@ -19,6 +19,7 @@ export const tenants = pgTable('tenants', {
   contactEmail: citext('contact_email'),
   notes: text('notes'),
   createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+  licenseExpiresAt: timestamp('license_expires_at', { withTimezone: true }),
   ...timestamps,
 }, (t) => [
   uniqueIndex('tenants_slug_uq').on(t.slug),
