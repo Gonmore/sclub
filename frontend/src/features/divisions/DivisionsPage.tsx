@@ -84,24 +84,24 @@ export function DivisionsPage() {
     <div>
       <PageHeader title="Divisiones" description="Crea y gestiona las divisiones del club (mayor e inferiores)" />
       {!clubId && <EmptyState title="Selecciona un club" description="Elige un club en la barra de contexto." />}
-      {clubId && !canManage && <EmptyState title="Sin permiso" description="Necesitas permiso de gestiÃƒÂ³n de club para administrar divisiones." />}
+      {clubId && !canManage && <EmptyState title="Sin permiso" description="Necesitas permiso de gestión de club para administrar divisiones." />}
       {clubId && canManage && (
         <div className="space-y-3">
           <div className="flex justify-end">
-            <Button onClick={openCreate}>Nueva divisiÃ³n</Button>
+            <Button onClick={openCreate}>Nueva división</Button>
           </div>
           {error && !open && <div className="text-sm text-danger">{error}</div>}
           {q.isLoading && <div className="text-muted">Cargando...</div>}
           {q.error && <ErrorState message={(q.error as any)?.message} onRetry={() => q.refetch()} />}
-          {q.data?.length === 0 && <EmptyState title="Sin divisiones" description="Crea la primera divisiÃ³n." />}
+          {q.data?.length === 0 && <EmptyState title="Sin divisiones" description="Crea la primera división." />}
           {q.data?.map((d) => (
             <Card key={d.id}><CardContent className="p-3 flex items-center justify-between gap-2">
               <div className="min-w-0">
-                <div className="font-semibold truncate">{d.name} <span className="text-muted font-normal">Â· {BRANCH_LABELS[d.branch] ?? d.branch}</span></div>
+                <div className="font-semibold truncate">{d.name} <span className="text-muted font-normal">· {BRANCH_LABELS[d.branch] ?? d.branch}</span></div>
                 <div className="text-xs text-muted truncate">
                   {KIND_LABELS[d.kind] ?? d.kind}
-                  {d.birthYearFrom || d.birthYearTo ? ` Â· ${d.birthYearFrom ?? '...'}-${d.birthYearTo ?? '...'}` : ''}
-                  {d.categoryCode ? ` Â· ${d.categoryCode}` : ''}
+                  {d.birthYearFrom || d.birthYearTo ? ` · ${d.birthYearFrom ?? '...'}-${d.birthYearTo ?? '...'}` : ''}
+                  {d.categoryCode ? ` · ${d.categoryCode}` : ''}
                 </div>
               </div>
               <div className="flex items-center gap-2 shrink-0">
@@ -133,25 +133,25 @@ export function DivisionsPage() {
               </div>
             </div>
             <div className="grid grid-cols-2 gap-2">
-              <div className="space-y-1"><Label>AÃ±o nac. desde</Label><Input type="number" value={form.birthYearFrom} onChange={(e) => setForm({ ...form, birthYearFrom: e.target.value })} placeholder="2010" /></div>
-              <div className="space-y-1"><Label>AÃ±o nac. hasta</Label><Input type="number" value={form.birthYearTo} onChange={(e) => setForm({ ...form, birthYearTo: e.target.value })} placeholder="2012" /></div>
+              <div className="space-y-1"><Label>Año nac. desde</Label><Input type="number" value={form.birthYearFrom} onChange={(e) => setForm({ ...form, birthYearFrom: e.target.value })} placeholder="2010" /></div>
+              <div className="space-y-1"><Label>Año nac. hasta</Label><Input type="number" value={form.birthYearTo} onChange={(e) => setForm({ ...form, birthYearTo: e.target.value })} placeholder="2012" /></div>
             </div>
             <div className="grid grid-cols-2 gap-2">
-              <div className="space-y-1"><Label>CÃ³digo categorÃ­a</Label><Input value={form.categoryCode} onChange={(e) => setForm({ ...form, categoryCode: e.target.value })} placeholder="SUB-15" /></div>
+              <div className="space-y-1"><Label>Código categoría</Label><Input value={form.categoryCode} onChange={(e) => setForm({ ...form, categoryCode: e.target.value })} placeholder="SUB-15" /></div>
               <div className="space-y-1">
                 <Label title="Orden de listado">Orden (opcional)</Label>
                 <Input type="number" value={form.sortOrder} onChange={(e) => setForm({ ...form, sortOrder: e.target.value })} />
-                <div className="text-xs text-muted">Orden de apariciÃ³n en la lista (de menor a mayor). Deja vacÃ­o para usar el orden automÃ¡tico.</div>
+                <div className="text-xs text-muted">Orden de aparición en la lista (de menor a mayor). Deja vacío para usar el orden automático.</div>
               </div>
             </div>
             {INFERIOR_KINDS.includes(form.kind) && (
               <div className="rounded-sm border border-border p-2 space-y-2 bg-slate-50">
                 <label className="flex items-center gap-2 text-sm">
                   <input type="checkbox" checked={form.isPaid} onChange={(e) => setForm({ ...form, isPaid: e.target.checked })} />
-                  DivisiÃ³n de paga (mensualidad)
+                  División de paga (mensualidad)
                 </label>
                 {form.isPaid && <div className="space-y-1"><Label>Mensualidad</Label><Input type="number" value={form.monthlyFee} onChange={(e) => setForm({ ...form, monthlyFee: e.target.value })} placeholder="0.00" /></div>}
-                <div className="text-xs text-muted">Los jugadores de esta divisiÃ³n aparecerÃ¡n en Finanzas como clientes que pagan mes a mes.</div>
+                <div className="text-xs text-muted">Los jugadores de esta división aparecerán en Finanzas como clientes que pagan mes a mes.</div>
               </div>
             )}
             <div className="flex flex-col sm:flex-row gap-2">
@@ -160,10 +160,13 @@ export function DivisionsPage() {
               </Button>
               <Button variant="ghost" onClick={() => setOpen(false)}>Cancelar</Button>
             </div>
-            <div className="text-xs text-muted">El rango de aÃ±os define la elegibilidad por edad. Para la divisiÃ³n mayor puedes dejar ambos vacÃ­os.</div>
+            <div className="text-xs text-muted">El rango de años define la elegibilidad por edad. Para la división mayor puedes dejar ambos vacíos.</div>
           </div>
         </DialogContent>
       </Dialog>
     </div>
   );
 }
+
+
+
