@@ -13,11 +13,16 @@ import { clubsApi, disciplinesApi } from '@/api/endpoints/clubs';
 import { uploadFile } from '@/api/endpoints/files';
 import { useMeContext } from '@/hooks/usePermissions';
 import { useCtxStore } from '@/stores/context.store';
+import { validateFields, type FieldErrors } from '@/lib/form';
 
 const MODULE_LABELS: Record<string, string> = { attendance: 'Asistencia', finance: 'Finanzas', history: 'Históricos' };
 const MODULES = ['attendance', 'finance', 'history'];
 function slugify(s: string): string {
   return s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+}
+
+function FieldError({ message }: { message?: string }) {
+  return message ? <div className="text-xs text-danger mt-1">{message}</div> : null;
 }
 
 export function ClubsPage() {
@@ -126,12 +131,13 @@ function CreateClubForm({ tenantId, disciplines, onSaved }: { tenantId: string; 
   const [file, setFile] = useState<File | null>(null);
   const [modules, setModules] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const create = useMutation({
     mutationFn: async () => {
       let s = slugify(name); let i = 2;
       let created: any;
       for (;;) {
-        try { created = await clubsApi.create(tenantId, { name, slug: s, disciplineId: discId, shortName: shortName || null, city: city || null, primaryColor: primary, secondaryColor: secondary }); break; }
+        try { created = await clubsApi.create(tenantId, { name: name.trim(), slug: s, disciplineId: discId, shortName: shortName.trim() || null, city: city.trim() || null, primaryColor: primary, secondaryColor: secondary }); break; }
         catch (e: any) { if (e?.data?.error?.code === 'SLUG_TAKEN') s = `${slugify(name)}-${i++}`; else throw e; }
       }
       if (file) { const logoId = await uploadFile(file, { purpose: 'club_logo', clubId: created.id }); await clubsApi.update(created.id, { logoFileId: logoId }); }
@@ -139,24 +145,32 @@ function CreateClubForm({ tenantId, disciplines, onSaved }: { tenantId: string; 
       return created;
     },
     onSuccess: onSaved,
-    onError: (e: any) => setError(e?.data?.error?.message ?? 'Error'),
+    onError: (e: any) => setError(e?.message ?? 'Error al crear club'),
   });
+  function submit() {
+    const errs = validateFields({ name: [[name, 'Nombre es requerido']], disciplineId: [[discId, 'Disciplina es requerida']] });
+    setFieldErrors(errs);
+    if (Object.keys(errs).length) return;
+    setError(null);
+    create.mutate();
+  }
   return (
     <div className="space-y-3">
-      <div className="space-y-1"><Label>Nombre</Label><Input value={name} onChange={(e) => setName(e.target.value)} /></div>
+      <div className="space-y-1"><Label>Nombre *</Label><Input value={name} onChange={(e) => { setName(e.target.value); setFieldErrors((p) => ({ ...p, name: '' })); }} />{fieldErrors.name && <FieldError message={fieldErrors.name} />}</div>
       <div className="space-y-1"><Label>Nombre corto</Label><Input value={shortName} onChange={(e) => setShortName(e.target.value)} /></div>
       <div className="space-y-1"><Label>Ciudad</Label><Input value={city} onChange={(e) => setCity(e.target.value)} /></div>
-      <div className="space-y-1"><Label>Disciplina</Label>
-        <select className="h-11 w-full rounded-sm border border-border bg-white px-2" value={discId} onChange={(e) => setDiscId(e.target.value)}>
+      <div className="space-y-1"><Label>Disciplina *</Label>
+        <select className="h-11 w-full rounded-sm border border-border bg-white px-2" value={discId} onChange={(e) => { setDiscId(e.target.value); setFieldErrors((p) => ({ ...p, disciplineId: '' })); }}>
           <option value="">Seleccionar...</option>
           {disciplines.map((d: any) => <option key={d.id} value={d.id}>{d.name}</option>)}
         </select>
+        {fieldErrors.disciplineId && <FieldError message={fieldErrors.disciplineId} />}
       </div>
       <ColorFields primary={primary} setPrimary={setPrimary} secondary={secondary} setSecondary={setSecondary} />
       <div className="space-y-1"><Label>Logo</Label><input type="file" accept="image/*" className="text-sm" onChange={(e) => setFile(e.target.files?.[0] ?? null)} /></div>
       <ModuleToggles modules={modules} onToggle={(code, enable) => setModules((prev) => enable ? [...new Set([...prev, code])] : prev.filter((x) => x !== code))} />
       {error && <div className="text-sm text-danger">{error}</div>}
-      <Button className="w-full" disabled={create.isPending || !name || !discId} onClick={() => create.mutate()}>{create.isPending ? 'Creando...' : 'Crear club'}</Button>
+      <Button className="w-full" disabled={create.isPending} onClick={submit}>{create.isPending ? 'Creando...' : 'Crear club'}</Button>
     </div>
   );
 }
@@ -170,30 +184,39 @@ function EditClubForm({ club, onSaved }: { club: any; onSaved: () => void }) {
   const [logoFileId, setLogoFileId] = useState<string | null>(club.logoFileId ?? null);
   const [modules, setModules] = useState<string[]>(club.modules ?? []);
   const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const save = useMutation({
-    mutationFn: () => clubsApi.update(club.id, { name, shortName: shortName || null, city: city || null, primaryColor: primary, secondaryColor: secondary, logoFileId }),
+    mutationFn: () => clubsApi.update(club.id, { name: name.trim(), shortName: shortName.trim() || null, city: city.trim() || null, primaryColor: primary, secondaryColor: secondary, logoFileId }),
     onSuccess: onSaved,
-    onError: (e: any) => setError(e?.data?.error?.message ?? 'Error'),
+    onError: (e: any) => setError(e?.message ?? 'Error al guardar'),
   });
   const toggleMod = useMutation({
     mutationFn: ({ code, enable }: any) => enable ? clubsApi.enableModule(club.id, code) : clubsApi.disableModule(club.id, code),
-    onSuccess: () => setModules((prev) => prev),
+    onSuccess: (_: any, vars: any) => setModules((prev) => vars.enable ? [...new Set([...prev, vars.code])] : prev.filter((x) => x !== vars.code)),
+    onError: (e: any) => setError(e?.message ?? 'Error al cambiar módulo'),
   });
   async function onLogo(e: any) {
     const f = e.target.files?.[0]; if (!f) return;
     try { const id = await uploadFile(f, { purpose: 'club_logo', clubId: club.id }); setLogoFileId(id); }
     catch (err: any) { setError(err?.message ?? 'Error subiendo logo'); }
   }
+  function submit() {
+    const errs = validateFields({ name: [[name, 'Nombre es requerido']] });
+    setFieldErrors(errs);
+    if (Object.keys(errs).length) return;
+    setError(null);
+    save.mutate();
+  }
   return (
     <div className="space-y-3">
-      <div className="space-y-1"><Label>Nombre</Label><Input value={name} onChange={(e) => setName(e.target.value)} /></div>
+      <div className="space-y-1"><Label>Nombre *</Label><Input value={name} onChange={(e) => { setName(e.target.value); setFieldErrors((p) => ({ ...p, name: '' })); }} />{fieldErrors.name && <FieldError message={fieldErrors.name} />}</div>
       <div className="space-y-1"><Label>Nombre corto</Label><Input value={shortName} onChange={(e) => setShortName(e.target.value)} /></div>
       <div className="space-y-1"><Label>Ciudad</Label><Input value={city} onChange={(e) => setCity(e.target.value)} /></div>
       <ColorFields primary={primary} setPrimary={setPrimary} secondary={secondary} setSecondary={setSecondary} />
       <div className="space-y-1"><Label>Logo</Label><input type="file" accept="image/*" className="text-sm" onChange={onLogo} /></div>
       <ModuleToggles modules={modules} onToggle={(code, enable) => toggleMod.mutate({ code, enable })} />
       {error && <div className="text-sm text-danger">{error}</div>}
-      <Button className="w-full" disabled={save.isPending} onClick={() => save.mutate()}>{save.isPending ? 'Guardando...' : 'Guardar'}</Button>
+      <Button className="w-full" disabled={save.isPending} onClick={submit}>{save.isPending ? 'Guardando...' : 'Guardar'}</Button>
     </div>
   );
 }

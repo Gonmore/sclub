@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+﻿import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { platformApi, type Tenant } from '@/api/endpoints/platform';
 import { PageHeader } from '@/components/common/PageHeader';
@@ -10,6 +10,7 @@ import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Dialog, DialogContent, DialogHeader } from '@/components/ui/dialog';
 import { useCtxStore } from '@/stores/context.store';
+import { validateFields, type FieldErrors } from '@/lib/form';
 
 const MODULES = [
   { value: 'attendance', label: 'Asistencia' },
@@ -36,6 +37,7 @@ export function TenantsPage() {
   const [managementId, setManagementId] = useState<string | null>(null);
   const [extendDays, setExtendDays] = useState('30');
   const [modules, setModules] = useState<Record<string, string[]>>({});
+  const [createErrors, setCreateErrors] = useState<FieldErrors>({});
 
   const management = useQuery({
     queryKey: ['platform-tenant', managementId],
@@ -94,13 +96,13 @@ export function TenantsPage() {
       <div className="space-y-3">
         {q.isLoading && <div className="space-y-3">{[1, 2, 3].map((i) => <Skeleton key={i} className="h-24 w-full" />)}</div>}
         {q.error && <ErrorState message={errorMessage(q.error)} onRetry={() => q.refetch()} />}
-        {q.data && q.data.data.length === 0 && <EmptyState title="Sin tenants" description="Crea el primero con el botón Crear nuevo tenant." />}
+        {q.data && q.data.data.length === 0 && <EmptyState title="Sin tenants" description="Crea el primero con el botÃ³n Crear nuevo tenant." />}
         {q.data?.data.map((t: Tenant) => (
           <Card key={t.id}><CardContent className="p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
             <div className="min-w-0">
               <div className="font-semibold">{t.name} <span className="text-muted font-normal">/{t.slug}</span></div>
-              <div className="text-sm text-muted">{t.status} · Clubes {t.usage?.clubsUsed ?? 0}/{t.maxClubs} · Módulos máx. {t.maxModulesPerClub}</div>
-              <div className="text-xs text-muted">Licencia: {t.licenseExpiresAt ? new Date(t.licenseExpiresAt).toLocaleString() : 'Sin vencimiento'} · {t.currency} · {t.timezone}</div>
+              <div className="text-sm text-muted">{t.status} Â· Clubes {t.usage?.clubsUsed ?? 0}/{t.maxClubs} Â· MÃ³dulos mÃ¡x. {t.maxModulesPerClub}</div>
+              <div className="text-xs text-muted">Licencia: {t.licenseExpiresAt ? new Date(t.licenseExpiresAt).toLocaleString() : 'Sin vencimiento'} Â· {t.currency} Â· {t.timezone}</div>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <Button size="sm" variant="outline" onClick={() => openManage(t)}>Gestionar</Button>
@@ -118,9 +120,9 @@ export function TenantsPage() {
           <div className="space-y-3">
             <div className="space-y-1"><Label>Nombre</Label><Input value={name} onChange={(e) => setName(e.target.value)} /></div>
             <div className="space-y-1"><Label>Slug</Label><Input value={slug} onChange={(e) => setSlug(e.target.value)} /></div>
-            <div className="space-y-1"><Label>Máx. clubes</Label><Input type="number" min={1} max={20} value={maxClubs} onChange={(e) => { const n = Math.max(1, Math.min(20, Number(e.target.value) || 1)); setMaxClubs(String(n)); setClubLimits((prev) => Array.from({ length: n }, (_, i) => prev[i] ?? '0')); }} /></div>
+            <div className="space-y-1"><Label>MÃ¡x. clubes</Label><Input type="number" min={1} max={20} value={maxClubs} onChange={(e) => { const n = Math.max(1, Math.min(20, Number(e.target.value) || 1)); setMaxClubs(String(n)); setClubLimits((prev) => Array.from({ length: n }, (_, i) => prev[i] ?? '0')); }} /></div>
             <div className="space-y-1">
-              <Label>Módulos por club</Label>
+              <Label>MÃ³dulos por club</Label>
               <div className="grid grid-cols-2 gap-2">
                 {Array.from({ length: Math.max(0, Number(maxClubs) || 0) }, (_, i) => (
                   <div key={i} className="space-y-1">
@@ -129,11 +131,11 @@ export function TenantsPage() {
                   </div>
                 ))}
               </div>
-              <div className="text-[11px] text-muted">0 = sin módulos, 1–3 = límite de módulos habilitables en ese club.</div>
+              <div className="text-[11px] text-muted">0 = sin mÃ³dulos, 1â€“3 = lÃ­mite de mÃ³dulos habilitables en ese club.</div>
             </div>
             <div className="space-y-1"><Label>Owner email</Label><Input value={ownerEmail} onChange={(e) => setOwnerEmail(e.target.value)} /></div>
             <div className="space-y-1"><Label>Owner nombre</Label><Input value={ownerName} onChange={(e) => setOwnerName(e.target.value)} /></div>
-            <div className="space-y-1"><Label>Owner contraseña</Label><Input type="password" value={ownerPass} onChange={(e) => setOwnerPass(e.target.value)} /></div>
+            <div className="space-y-1"><Label>Owner contraseÃ±a</Label><Input type="password" value={ownerPass} onChange={(e) => setOwnerPass(e.target.value)} /></div>
             {create.error && <div className="text-sm text-danger">{errorMessage(create.error)}</div>}
             <div className="flex gap-2">
               <Button className="flex-1" disabled={create.isPending || !name || !slug || !ownerEmail || !ownerName || !ownerPass} onClick={() => create.mutate()}>
@@ -154,15 +156,15 @@ export function TenantsPage() {
             <div className="max-h-[70vh] space-y-4 overflow-y-auto pr-1">
               <div className="rounded-lg border p-3 text-sm">
                 <div className="font-semibold">{management.data.tenant.name} <span className="text-muted">/{management.data.tenant.slug}</span></div>
-                <div className="text-muted">Estado: {management.data.tenant.status} · Licencia: {management.data.tenant.licenseExpiresAt ? new Date(management.data.tenant.licenseExpiresAt).toLocaleString() : 'Sin vencimiento'}</div>
-                <div className="text-muted">Cluyes {management.data.usage?.clubsUsed ?? 0}/{management.data.tenant.maxClubs} · Módulos máx. por club {management.data.tenant.maxModulesPerClub}</div>
+                <div className="text-muted">Estado: {management.data.tenant.status} Â· Licencia: {management.data.tenant.licenseExpiresAt ? new Date(management.data.tenant.licenseExpiresAt).toLocaleString() : 'Sin vencimiento'}</div>
+                <div className="text-muted">Cluyes {management.data.usage?.clubsUsed ?? 0}/{management.data.tenant.maxClubs} Â· MÃ³dulos mÃ¡x. por club {management.data.tenant.maxModulesPerClub}</div>
               </div>
 
               <div className="space-y-2">
                 <div className="font-semibold">Extender licencia</div>
                 <div className="flex gap-2">
                   <Input type="number" min={1} max={3650} value={extendDays} onChange={(e) => setExtendDays(e.target.value)} className="w-28" />
-                  <Button disabled={extend.isPending || !Number(extendDays)} onClick={() => extend.mutate()}>{extend.isPending ? 'Extendendo...' : 'Extender por días'}</Button>
+                  <Button disabled={extend.isPending || !Number(extendDays)} onClick={() => extend.mutate()}>{extend.isPending ? 'Extendendo...' : 'Extender por dÃ­as'}</Button>
                 </div>
                 {extend.error && <div className="text-sm text-danger">{errorMessage(extend.error)}</div>}
               </div>
@@ -174,14 +176,14 @@ export function TenantsPage() {
               {changeStatus.error && <div className="text-sm text-danger">{errorMessage(changeStatus.error)}</div>}
 
               <div className="space-y-3">
-                <div className="font-semibold">Clubes y módulos</div>
+                <div className="font-semibold">Clubes y mÃ³dulos</div>
                 {(management.data.usage?.clubs ?? []).length === 0 && <div className="text-sm text-muted">Este tenant no tiene clubes creados.</div>}
                 {(management.data.usage?.clubs ?? []).map((c) => {
                   const selected = modules[c.id] ?? [];
                   const dirty = JSON.stringify(selected.sort()) !== JSON.stringify((c.modules ?? []).slice().sort());
                   return (
                     <div key={c.id} className="rounded-lg border p-3 space-y-2">
-                      <div className="font-medium">{c.name} <span className="text-xs text-muted">/{c.slug} · {c.status}</span></div>
+                      <div className="font-medium">{c.name} <span className="text-xs text-muted">/{c.slug} Â· {c.status}</span></div>
                       <div className="flex flex-wrap gap-3">
                         {MODULES.map((m) => (
                           <label key={m.value} className="flex items-center gap-1.5 text-sm">
@@ -191,7 +193,7 @@ export function TenantsPage() {
                         ))}
                       </div>
                       <Button size="sm" disabled={saveModules.isPending || !dirty} onClick={() => saveModules.mutate({ tenantId: management.data.tenant.id, clubId: c.id, mods: selected })}>
-                        {saveModules.isPending ? 'Guardando...' : 'Guardar módulos'}
+                        {saveModules.isPending ? 'Guardando...' : 'Guardar mÃ³dulos'}
                       </Button>
                       {saveModules.error && <div className="text-xs text-danger">{errorMessage(saveModules.error)}</div>}
                     </div>

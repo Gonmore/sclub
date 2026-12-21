@@ -1,4 +1,4 @@
-import { useState } from 'react';
+﻿import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { PageHeader } from '@/components/common/PageHeader';
 import { EmptyState, ErrorState } from '@/components/common/states';
@@ -13,6 +13,7 @@ import { clubsApi, type Division } from '@/api/endpoints/clubs';
 import { useCtxStore } from '@/stores/context.store';
 import { useMeContext } from '@/hooks/usePermissions';
 import { useAuthStore } from '@/stores/auth.store';
+import { validateFields, type FieldErrors } from '@/lib/form';
 
 const KIND_LABELS: Record<string, string> = { school: 'Escolar', youth: 'Inferior', reserve: 'Reserva', senior: 'Mayor' };
 const BRANCH_LABELS: Record<string, string> = { male: 'Masculino', female: 'Femenino', mixed: 'Mixto' };
@@ -20,6 +21,7 @@ const BRANCH_LABELS: Record<string, string> = { male: 'Masculino', female: 'Feme
 type FormState = { id?: string; branch: string; name: string; kind: string; birthYearFrom: string; birthYearTo: string; categoryCode: string; sortOrder: string; isPaid: boolean; monthlyFee: string };
 const emptyForm: FormState = { branch: 'male', name: '', kind: 'youth', birthYearFrom: '', birthYearTo: '', categoryCode: '', sortOrder: '', isPaid: false, monthlyFee: '' };
 const INFERIOR_KINDS = ['school', 'youth'];
+function FieldError({ message }: { message?: string }) { return message ? <div className="text-xs text-danger mt-1">{message}</div> : null; }
 
 export function DivisionsPage() {
   const qc = useQueryClient();
@@ -34,6 +36,7 @@ export function DivisionsPage() {
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState<FormState>(emptyForm);
   const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
 
   const q = useQuery({ queryKey: ['divisions', clubId], queryFn: () => clubsApi.divisions(clubId!), enabled: !!clubId && canManage });
 
@@ -53,44 +56,52 @@ export function DivisionsPage() {
       if (f.id) return clubsApi.updateDivision(clubId!, f.id, body);
       return clubsApi.createDivision(clubId!, body);
     },
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['divisions', clubId] }); setOpen(false); setError(null); },
-    onError: (e: any) => setError(e?.data?.error?.message ?? 'Error'),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['divisions', clubId] }); setOpen(false); setError(null); setFieldErrors({}); },
+    onError: (e: any) => setError(e?.message ?? 'Error al guardar'),
   });
 
   const toggle = useMutation({
     mutationFn: async (d: Division) => d.isActive ? clubsApi.deactivateDivision(clubId!, d.id) : clubsApi.activateDivision(clubId!, d.id),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['divisions', clubId] }),
-    onError: (e: any) => setError(e?.data?.error?.message ?? 'Error'),
+    onError: (e: any) => setError(e?.message ?? 'Error'),
   });
 
-  function openCreate() { setForm(emptyForm); setError(null); setOpen(true); }
+  function openCreate() { setForm(emptyForm); setError(null); setFieldErrors({}); setOpen(true); }
   function openEdit(d: Division) {
     setForm({ id: d.id, branch: d.branch, name: d.name, kind: d.kind, birthYearFrom: d.birthYearFrom?.toString() ?? '', birthYearTo: d.birthYearTo?.toString() ?? '', categoryCode: d.categoryCode ?? '', sortOrder: d.sortOrder?.toString() ?? '', isPaid: d.isPaid ?? false, monthlyFee: d.monthlyFee ?? '' });
-    setError(null); setOpen(true);
+    setError(null); setFieldErrors({}); setOpen(true);
+  }
+
+  function submit() {
+    const errs = validateFields({ name: [[form.name, 'Nombre es requerido']] });
+    setFieldErrors(errs);
+    if (Object.keys(errs).length) return;
+    setError(null);
+    save.mutate(form);
   }
 
   return (
     <div>
       <PageHeader title="Divisiones" description="Crea y gestiona las divisiones del club (mayor e inferiores)" />
       {!clubId && <EmptyState title="Selecciona un club" description="Elige un club en la barra de contexto." />}
-      {clubId && !canManage && <EmptyState title="Sin permiso" description="Necesitas permiso de gestiÃ³n de club para administrar divisiones." />}
+      {clubId && !canManage && <EmptyState title="Sin permiso" description="Necesitas permiso de gestiÃƒÂ³n de club para administrar divisiones." />}
       {clubId && canManage && (
         <div className="space-y-3">
           <div className="flex justify-end">
-            <Button onClick={openCreate}>Nueva división</Button>
+            <Button onClick={openCreate}>Nueva divisiÃ³n</Button>
           </div>
           {error && !open && <div className="text-sm text-danger">{error}</div>}
           {q.isLoading && <div className="text-muted">Cargando...</div>}
           {q.error && <ErrorState message={(q.error as any)?.message} onRetry={() => q.refetch()} />}
-          {q.data?.length === 0 && <EmptyState title="Sin divisiones" description="Crea la primera división." />}
+          {q.data?.length === 0 && <EmptyState title="Sin divisiones" description="Crea la primera divisiÃ³n." />}
           {q.data?.map((d) => (
             <Card key={d.id}><CardContent className="p-3 flex items-center justify-between gap-2">
               <div className="min-w-0">
-                <div className="font-semibold truncate">{d.name} <span className="text-muted font-normal">· {BRANCH_LABELS[d.branch] ?? d.branch}</span></div>
+                <div className="font-semibold truncate">{d.name} <span className="text-muted font-normal">Â· {BRANCH_LABELS[d.branch] ?? d.branch}</span></div>
                 <div className="text-xs text-muted truncate">
                   {KIND_LABELS[d.kind] ?? d.kind}
-                  {d.birthYearFrom || d.birthYearTo ? ` · ${d.birthYearFrom ?? '...'}-${d.birthYearTo ?? '...'}` : ''}
-                  {d.categoryCode ? ` · ${d.categoryCode}` : ''}
+                  {d.birthYearFrom || d.birthYearTo ? ` Â· ${d.birthYearFrom ?? '...'}-${d.birthYearTo ?? '...'}` : ''}
+                  {d.categoryCode ? ` Â· ${d.categoryCode}` : ''}
                 </div>
               </div>
               <div className="flex items-center gap-2 shrink-0">
@@ -108,7 +119,7 @@ export function DivisionsPage() {
           <DialogHeader title={form.id ? 'Editar división' : 'Nueva división'} />
           <div className="space-y-3">
             {error && <div className="text-sm text-danger">{error}</div>}
-            <div className="space-y-1"><Label>Nombre</Label><Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Sub-15, Mayor, etc." /></div>
+            <div className="space-y-1"><Label>Nombre *</Label><Input value={form.name} onChange={(e) => { setForm({ ...form, name: e.target.value }); setFieldErrors((p) => ({ ...p, name: '' })); }} placeholder="Sub-15, Mayor, etc." />{fieldErrors.name && <FieldError message={fieldErrors.name} />}</div>
             <div className="grid grid-cols-2 gap-2">
               <div className="space-y-1"><Label>Rama</Label>
                 <select className="h-11 w-full rounded-sm border border-border bg-white px-2" value={form.branch} onChange={(e) => setForm({ ...form, branch: e.target.value })}>
@@ -122,25 +133,25 @@ export function DivisionsPage() {
               </div>
             </div>
             <div className="grid grid-cols-2 gap-2">
-              <div className="space-y-1"><Label>Año nac. desde</Label><Input type="number" value={form.birthYearFrom} onChange={(e) => setForm({ ...form, birthYearFrom: e.target.value })} placeholder="2010" /></div>
-              <div className="space-y-1"><Label>Año nac. hasta</Label><Input type="number" value={form.birthYearTo} onChange={(e) => setForm({ ...form, birthYearTo: e.target.value })} placeholder="2012" /></div>
+              <div className="space-y-1"><Label>AÃ±o nac. desde</Label><Input type="number" value={form.birthYearFrom} onChange={(e) => setForm({ ...form, birthYearFrom: e.target.value })} placeholder="2010" /></div>
+              <div className="space-y-1"><Label>AÃ±o nac. hasta</Label><Input type="number" value={form.birthYearTo} onChange={(e) => setForm({ ...form, birthYearTo: e.target.value })} placeholder="2012" /></div>
             </div>
             <div className="grid grid-cols-2 gap-2">
-              <div className="space-y-1"><Label>Código categoría</Label><Input value={form.categoryCode} onChange={(e) => setForm({ ...form, categoryCode: e.target.value })} placeholder="SUB-15" /></div>
+              <div className="space-y-1"><Label>CÃ³digo categorÃ­a</Label><Input value={form.categoryCode} onChange={(e) => setForm({ ...form, categoryCode: e.target.value })} placeholder="SUB-15" /></div>
               <div className="space-y-1">
                 <Label title="Orden de listado">Orden (opcional)</Label>
                 <Input type="number" value={form.sortOrder} onChange={(e) => setForm({ ...form, sortOrder: e.target.value })} />
-                <div className="text-xs text-muted">Orden de aparición en la lista (de menor a mayor). Deja vacío para usar el orden automático.</div>
+                <div className="text-xs text-muted">Orden de apariciÃ³n en la lista (de menor a mayor). Deja vacÃ­o para usar el orden automÃ¡tico.</div>
               </div>
             </div>
             {INFERIOR_KINDS.includes(form.kind) && (
               <div className="rounded-sm border border-border p-2 space-y-2 bg-slate-50">
                 <label className="flex items-center gap-2 text-sm">
                   <input type="checkbox" checked={form.isPaid} onChange={(e) => setForm({ ...form, isPaid: e.target.checked })} />
-                  División de paga (mensualidad)
+                  DivisiÃ³n de paga (mensualidad)
                 </label>
                 {form.isPaid && <div className="space-y-1"><Label>Mensualidad</Label><Input type="number" value={form.monthlyFee} onChange={(e) => setForm({ ...form, monthlyFee: e.target.value })} placeholder="0.00" /></div>}
-                <div className="text-xs text-muted">Los jugadores de esta división aparecerán en Finanzas como clientes que pagan mes a mes.</div>
+                <div className="text-xs text-muted">Los jugadores de esta divisiÃ³n aparecerÃ¡n en Finanzas como clientes que pagan mes a mes.</div>
               </div>
             )}
             <div className="flex flex-col sm:flex-row gap-2">
@@ -149,7 +160,7 @@ export function DivisionsPage() {
               </Button>
               <Button variant="ghost" onClick={() => setOpen(false)}>Cancelar</Button>
             </div>
-            <div className="text-xs text-muted">El rango de años define la elegibilidad por edad. Para la división mayor puedes dejar ambos vacíos.</div>
+            <div className="text-xs text-muted">El rango de aÃ±os define la elegibilidad por edad. Para la divisiÃ³n mayor puedes dejar ambos vacÃ­os.</div>
           </div>
         </DialogContent>
       </Dialog>

@@ -1,4 +1,3 @@
-import { useEffect } from 'react';
 import { useMeContext } from '@/hooks/usePermissions';
 import { useCtxStore } from '@/stores/context.store';
 
@@ -10,15 +9,6 @@ export function ContextBar() {
   const clubs = tenant?.clubs ?? [];
   const club = clubs.find((c) => c.id === ctx.clubId) ?? clubs[0];
   const divisions = club?.divisions ?? [];
-
-  useEffect(() => {
-    if (q.isLoading || !tenants.length) return;
-    const patch: Partial<{ tenantId: string | null; clubId: string | null; divisionId: string | null }> = {};
-    if (!ctx.tenantId && tenant) patch.tenantId = tenant.id;
-    if (!ctx.clubId && club) patch.clubId = club.id;
-    if (club && ctx.divisionId && !club.divisions.some((d) => d.id === ctx.divisionId)) patch.divisionId = null;
-    if (Object.keys(patch).length) ctx.set(patch);
-  }, [q.isLoading, tenants.length, ctx.tenantId, ctx.clubId, ctx.divisionId, tenant?.id, club?.id]);
 
   if (q.isLoading) return <div className="text-sm text-muted">Cargando contexto...</div>;
   if (!tenants.length) return <div className="text-sm text-muted">Vista plataforma · sin memberships de tenant</div>;
