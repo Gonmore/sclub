@@ -41,7 +41,7 @@ Implementado F5–F7. `JOBS_ENABLED`. generateSessions, autoClose, generateFeeCh
 
 ## 8. Migraciones y despliegue
 - Drizzle Kit SQL versionado en `backend/drizzle/migrations`.
-- `0000_extensions` (citext, pgcrypto, btree_gist), `0001_core` (F1), `0002`–`0017` (clubes, plantillas, competencias, inventario, asistencia, finanzas, históricos, config competencias, prev_position, match clock, athlete register, división fee, payment check, mantenimiento de inventario).
+- `0000_extensions` (citext, pgcrypto, btree_gist), `0001_core` (F1), `0002`–`0020` (clubes, plantillas, competencias, inventario, asistencia, finanzas, históricos, config competencias, prev_position, match clock, athlete register, división fee, payment check, mantenimiento de inventario, salud/progreso, ubicación de asistencia, ubicaciones guardadas).
 - `db/migrate.ts` usa advisory lock `sclub:migrations`.
 - `deploy.sh` lee `deploy.env`, build/push, pull remoto, corre `backend-migrate` antes de `up -d`, seed opcional por `RUN_SEED_ON_DEPLOY`.
 - Compose prod usa red externa `red-interna` y profile `tools`.
@@ -73,11 +73,22 @@ Implementado F5–F7. `JOBS_ENABLED`. generateSessions, autoClose, generateFeeCh
 ## 12. Convenciones de UI (PWA móvil) — obligatorio
 - **Todas las vistas** deben verse bien a **360 px** (móvil) y 1280 px (escritorio). Base `grid grid-cols-1 lg:grid-cols-[...]`; filas `flex-col sm:flex-row` o una línea con `truncate`; acciones `w-full sm:w-auto`; targets táctiles ≥ 44 px; sin scroll horizontal; `pb` seguro.
 - **Todos los modales** usan `components/ui/dialog.tsx`: `w-[92vw] max-w-md max-h-[85vh] overflow-y-auto`, cabecera fija, cuerpo con scroll, acciones `flex-col sm:flex-row`. No crear modales ad-hoc.
+- **Validación de formularios**: nunca mostrar el genérico "Invalid request". El backend (src/plugins/errors.ts) traduce issues de Zod a Campo: es requerido/... y los incluye en error.message; el cliente (rontend/src/api/client.ts) muestra ese mensaje. En formularios nuevos/edición: validar campos requeridos antes de enviar, marcar *, mostrar error inline por campo y no bloquear el botón solo por disabled sin feedback (permitir submit → mostrar errores).
+- **Codificación de textos UI**: todo archivo fuente/UI debe guardarse en **UTF-8** (sin mojibake tipo Ã³, Ã±, Â·). No pegar/reescribir textos con encoding dañado; verificar con búsqueda de Ã|Â|â€ antes de cerrar cambios.
+- **Menú y permisos**: el nav se renderiza según rol/permisos y módulos del contexto (/me/context); mientras el contexto carga o no está resuelto, no ocultar la navegación base (evita el caso “solo Inicio/Cerrar sesión”).
 - **Verificación por fase**: revisar cada vista nueva a 360 px y 1280 px antes de cerrar.
 
 ## 13. Refinamientos de competencias (FIFA-like) — 2026-12-02/03
 - **Config de competencia**: `team_count`, `group_count`, `prizes[{position,sporting,economic}]`, `relegations{directTo,indirectTo}`, `qualifiers`, `bracket_pairs`.
 - **Rivales**: `competition_teams.status(active/relegated/promoted)`, `source(manual/copied/promoted)`, `carried_from_id`, `prev_position` (flechas persistentes).
 - **Jornadas**: `matchday` por ronda (1–18 para 10 equipos ida/vuelta, 5 partidos/jornada); `POST /competitions/:id/matchdays/:md/status` (completed/in_progress/pending) actualiza `prev_position` al completar.
+
+## 14. Salud y Progreso (módulo history) — 2026-12-08
+- **Vista** `/health-progress` (nav visible solo con módulo `history`): listado por jugador (fila) con disponibilidad derivada de lesiones activas/rehab, última medición y acciones ❤️ (salud/lesión/historia) / ⏱ (rendimiento/progreso) / Ver resumen. Deep-link `?athleteId=&tab=`.
+- **Plantilla**: botón de estadísticas en cuadrante inferior-izquierdo (solo módulo `history`) abre modal resumen deportivo+salud+progreso con acceso a los mismos modales editables.
+- **Datos**: `health_measurements` (snapshot antropométrico/FC/PA), extensiones de `injuries` + `injury_attachments` + catálogo `injury_catalog`, `performance_metric_definitions` (sistema/custom por club) y `performance_tests` (sesión, contexto `preseason|regular|offseason`).
+- **Reglas**: mediciones/tests son append-only; POST de medición/test devuelve resumen (deltas/tendencia, referencia orientativa no diagnóstica). Disponibilidad médica se deriva de lesiones (no usa `athletes.status` admin). Reportes `history` incluyen `health`/`performance` y `athleteId` para drill-down a la vista individual.
+- **Permisos**: lecturas gated por módulo `history`; escrituras `medical.write` (salud/lesiones) y `physical.write` (rendimiento/métricas).
 - **UI**: selector `< Jornada X / N >` centrado con fecha/estado; partido 1 fila `H h : a A (OK)`; completado propio → nota (historial), ajeno → editar; propio borde sólido + Preparar abajo; tabla con flechas a la derecha del nombre; rivales grid con lápiz (modal activar/desactivar/relegar/nombre/logo).
 - **Seed demo**: `Liga Clausura 2026` (10 equipos, 18 jornadas, md1–4 completadas, md5 en progreso, resto pendiente).
+

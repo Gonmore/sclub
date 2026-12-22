@@ -1,4 +1,4 @@
-import { useState } from 'react';
+﻿import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { PageHeader } from '@/components/common/PageHeader';
 import { EmptyState, ErrorState } from '@/components/common/states';
@@ -11,6 +11,10 @@ import { Dialog, DialogContent, DialogHeader } from '@/components/ui/dialog';
 import { Pencil, Power } from 'lucide-react';
 import { clubsApi, type Division } from '@/api/endpoints/clubs';
 import { useCtxStore } from '@/stores/context.store';
+import { useMeContext } from '@/hooks/usePermissions';
+import { useAuthStore } from '@/stores/auth.store';
+import { PhotoObjectivesPanel } from '@/components/common/PhotoObjectivesPanel';
+import { validateFields, type FieldErrors } from '@/lib/form';
 
 const KIND_LABELS: Record<string, string> = { school: 'Escolar', youth: 'Inferior', reserve: 'Reserva', senior: 'Mayor' };
 const BRANCH_LABELS: Record<string, string> = { male: 'Masculino', female: 'Femenino', mixed: 'Mixto' };
@@ -18,15 +22,24 @@ const BRANCH_LABELS: Record<string, string> = { male: 'Masculino', female: 'Feme
 type FormState = { id?: string; branch: string; name: string; kind: string; birthYearFrom: string; birthYearTo: string; categoryCode: string; sortOrder: string; isPaid: boolean; monthlyFee: string };
 const emptyForm: FormState = { branch: 'male', name: '', kind: 'youth', birthYearFrom: '', birthYearTo: '', categoryCode: '', sortOrder: '', isPaid: false, monthlyFee: '' };
 const INFERIOR_KINDS = ['school', 'youth'];
+function FieldError({ message }: { message?: string }) { return message ? <div className="text-xs text-danger mt-1">{message}</div> : null; }
 
 export function DivisionsPage() {
   const qc = useQueryClient();
   const clubId = useCtxStore((s) => s.clubId);
+  const me = useMeContext();
+  const tenantId = useCtxStore((s) => s.tenantId);
+  const tenant = me.data?.tenants.find((t) => t.id === tenantId);
+  const club = tenant?.clubs.find((c) => c.id === clubId);
+  const user = useAuthStore((st) => st.user);
+  const isTenantAdmin = tenant?.role === 'owner' || tenant?.role === 'admin' || !!user?.isPlatformAdmin;
+  const canManage = !!club && (isTenantAdmin || club.isClubAdmin || (club.clubPerms ?? []).includes('club.manage') || (club.clubPerms ?? []).includes('*'));
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState<FormState>(emptyForm);
   const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
 
-  const q = useQuery({ queryKey: ['divisions', clubId], queryFn: () => clubsApi.divisions(clubId!), enabled: !!clubId });
+  const q = useQuery({ queryKey: ['divisions', clubId], queryFn: () => clubsApi.divisions(clubId!), enabled: !!clubId && canManage });
 
   const save = useMutation({
     mutationFn: async (f: FormState) => {
@@ -44,27 +57,36 @@ export function DivisionsPage() {
       if (f.id) return clubsApi.updateDivision(clubId!, f.id, body);
       return clubsApi.createDivision(clubId!, body);
     },
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['divisions', clubId] }); setOpen(false); setError(null); },
-    onError: (e: any) => setError(e?.data?.error?.message ?? 'Error'),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['divisions', clubId] }); setOpen(false); setError(null); setFieldErrors({}); },
+    onError: (e: any) => setError(e?.message ?? 'Error al guardar'),
   });
 
   const toggle = useMutation({
     mutationFn: async (d: Division) => d.isActive ? clubsApi.deactivateDivision(clubId!, d.id) : clubsApi.activateDivision(clubId!, d.id),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['divisions', clubId] }),
-    onError: (e: any) => setError(e?.data?.error?.message ?? 'Error'),
+    onError: (e: any) => setError(e?.message ?? 'Error'),
   });
 
-  function openCreate() { setForm(emptyForm); setError(null); setOpen(true); }
+  function openCreate() { setForm(emptyForm); setError(null); setFieldErrors({}); setOpen(true); }
   function openEdit(d: Division) {
     setForm({ id: d.id, branch: d.branch, name: d.name, kind: d.kind, birthYearFrom: d.birthYearFrom?.toString() ?? '', birthYearTo: d.birthYearTo?.toString() ?? '', categoryCode: d.categoryCode ?? '', sortOrder: d.sortOrder?.toString() ?? '', isPaid: d.isPaid ?? false, monthlyFee: d.monthlyFee ?? '' });
-    setError(null); setOpen(true);
+    setError(null); setFieldErrors({}); setOpen(true);
+  }
+
+  function submit() {
+    const errs = validateFields({ name: [[form.name, 'Nombre es requerido']] });
+    setFieldErrors(errs);
+    if (Object.keys(errs).length) return;
+    setError(null);
+    save.mutate(form);
   }
 
   return (
     <div>
       <PageHeader title="Divisiones" description="Crea y gestiona las divisiones del club (mayor e inferiores)" />
       {!clubId && <EmptyState title="Selecciona un club" description="Elige un club en la barra de contexto." />}
-      {clubId && (
+      {clubId && !canManage && <EmptyState title="Sin permiso" description="Necesitas permiso de gestión de club para administrar divisiones." />}
+      {clubId && canManage && (
         <div className="space-y-3">
           <div className="flex justify-end">
             <Button onClick={openCreate}>Nueva división</Button>
@@ -84,21 +106,22 @@ export function DivisionsPage() {
                 </div>
               </div>
               <div className="flex items-center gap-2 shrink-0">
-                <Badge className={d.isActive ? 'bg-success text-white' : 'bg-muted text-muted'}>{d.isActive ? 'Activa' : 'Inactiva'}</Badge>
-                <button className="text-primary hover:opacity-80" aria-label="Activar/Desactivar" disabled={toggle.isPending} onClick={() => toggle.mutate(d)}><Power className="h-5 w-5" /></button>
-                <button className="text-primary hover:opacity-80" aria-label="Editar" onClick={() => openEdit(d)}><Pencil className="h-5 w-5" /></button>
+                <Badge className={d.isActive ? 'bg-success text-white' : 'bg-slate-200 text-slate-700 border border-slate-300'}>{d.isActive ? 'Activa' : 'Inactiva'}</Badge>
+                {canManage && <button className="text-primary hover:opacity-80" aria-label="Activar/Desactivar" disabled={toggle.isPending} onClick={() => toggle.mutate(d)}><Power className="h-5 w-5" /></button>}
+                {canManage && <button className="text-primary hover:opacity-80" aria-label="Editar" onClick={() => openEdit(d)}><Pencil className="h-5 w-5" /></button>}
               </div>
             </CardContent></Card>
           ))}
         </div>
       )}
+      {clubId && <div className="mt-4"><PhotoObjectivesPanel clubId={clubId} title="Objetivos de la división" /></div>}
 
       <Dialog open={open} onOpenChange={(o) => { if (!o) setOpen(false); }}>
         <DialogContent>
           <DialogHeader title={form.id ? 'Editar división' : 'Nueva división'} />
           <div className="space-y-3">
             {error && <div className="text-sm text-danger">{error}</div>}
-            <div className="space-y-1"><Label>Nombre</Label><Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Sub-15, Mayor, etc." /></div>
+            <div className="space-y-1"><Label>Nombre *</Label><Input value={form.name} onChange={(e) => { setForm({ ...form, name: e.target.value }); setFieldErrors((p) => ({ ...p, name: '' })); }} placeholder="Sub-15, Mayor, etc." />{fieldErrors.name && <FieldError message={fieldErrors.name} />}</div>
             <div className="grid grid-cols-2 gap-2">
               <div className="space-y-1"><Label>Rama</Label>
                 <select className="h-11 w-full rounded-sm border border-border bg-white px-2" value={form.branch} onChange={(e) => setForm({ ...form, branch: e.target.value })}>
@@ -117,7 +140,11 @@ export function DivisionsPage() {
             </div>
             <div className="grid grid-cols-2 gap-2">
               <div className="space-y-1"><Label>Código categoría</Label><Input value={form.categoryCode} onChange={(e) => setForm({ ...form, categoryCode: e.target.value })} placeholder="SUB-15" /></div>
-              <div className="space-y-1"><Label>Orden</Label><Input type="number" value={form.sortOrder} onChange={(e) => setForm({ ...form, sortOrder: e.target.value })} /></div>
+              <div className="space-y-1">
+                <Label title="Orden de listado">Orden (opcional)</Label>
+                <Input type="number" value={form.sortOrder} onChange={(e) => setForm({ ...form, sortOrder: e.target.value })} />
+                <div className="text-xs text-muted">Orden de aparición en la lista (de menor a mayor). Deja vacío para usar el orden automático.</div>
+              </div>
             </div>
             {INFERIOR_KINDS.includes(form.kind) && (
               <div className="rounded-sm border border-border p-2 space-y-2 bg-slate-50">
@@ -142,3 +169,6 @@ export function DivisionsPage() {
     </div>
   );
 }
+
+
+

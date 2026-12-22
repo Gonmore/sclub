@@ -12,3 +12,5 @@ export * from './finance.js';
 export * from './sports-history.js';
 export * from './medical.js';
 export * from './health-progress.js';
+export * from './photo-objectives.js';
+

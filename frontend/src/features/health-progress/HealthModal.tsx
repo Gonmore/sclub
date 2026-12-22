@@ -18,14 +18,14 @@ function Field({ label, children }: { label: string; children: any }) {
   return <div className="space-y-1"><Label>{label}</Label>{children}</div>;
 }
 
-export function HealthModal({ open, onOpenChange, clubId, athleteId, canWrite, initialTab = 'data' }: { open: boolean; onOpenChange: (o: boolean) => void; clubId: string; athleteId: string; canWrite: boolean; initialTab?: 'data'|'injury'|'history'; }) {
+export function HealthModal({ open, onOpenChange, clubId, athleteId, canWrite, canRead = true, initialTab = 'data' }: { open: boolean; onOpenChange: (o: boolean) => void; clubId: string; athleteId: string; canWrite: boolean; canRead?: boolean; initialTab?: 'data'|'injury'|'history'; }) {
   const qc = useQueryClient();
   const [tab, setTab] = useState<'data'|'injury'|'history'>(initialTab);
   const [msg, setMsg] = useState<string | null>(null);
-  const measQ = useQuery({ queryKey: ['health-meas', clubId, athleteId], queryFn: () => healthApi.measurements(clubId, athleteId), enabled: open && !!clubId && !!athleteId });
-  const injQ = useQuery({ queryKey: ['health-inj', clubId, athleteId], queryFn: () => healthApi.injuries(clubId, athleteId), enabled: open && !!clubId && !!athleteId });
-  const histQ = useQuery({ queryKey: ['health-hist', clubId, athleteId], queryFn: () => healthApi.history(clubId, athleteId), enabled: open && !!clubId && !!athleteId && tab === 'history' });
-  const catQ = useQuery({ queryKey: ['inj-cat', clubId], queryFn: () => healthApi.injuryCatalog(clubId), enabled: open && !!clubId });
+  const measQ = useQuery({ queryKey: ['health-meas', clubId, athleteId], queryFn: () => healthApi.measurements(clubId, athleteId), enabled: open && !!clubId && !!athleteId && canRead });
+  const injQ = useQuery({ queryKey: ['health-inj', clubId, athleteId], queryFn: () => healthApi.injuries(clubId, athleteId), enabled: open && !!clubId && !!athleteId && canRead });
+  const histQ = useQuery({ queryKey: ['health-hist', clubId, athleteId], queryFn: () => healthApi.history(clubId, athleteId), enabled: open && !!clubId && !!athleteId && canRead && tab === 'history' });
+  const catQ = useQuery({ queryKey: ['inj-cat', clubId], queryFn: () => healthApi.injuryCatalog(clubId), enabled: open && !!clubId && canRead });
 
   const [m, setM] = useState<any>({ measuredOn: new Date().toISOString().slice(0,10), heightCm:'', weightKg:'', bodyFatPct:'', restingHrBpm:'', recoveryHrBpm:'', systolicBp:'', diastolicBp:'', waistCm:'', notes:'' });
   const saveMeas = useMutation({

@@ -1,6 +1,6 @@
-﻿import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
-import { Building2, Home, LogOut, Menu, Users, UserCog, ClipboardList, Trophy, Package, BarChart3, CalendarCheck, Wallet, HeartPulse, Layers, Activity } from 'lucide-react';
-import { useState } from 'react';
+import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { Building2, Home, LogOut, Menu, UserCog, ClipboardList, Trophy, Package, BarChart3, CalendarCheck, Wallet, Layers, Activity } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { useAuthStore } from '@/stores/auth.store';
 import { authApi } from '@/api/endpoints/auth';
@@ -14,34 +14,63 @@ export function AppShell() {
   const me = useMeContext();
   const tenantId = useCtxStore((s) => s.tenantId);
   const clubId = useCtxStore((s) => s.clubId);
-  const club = me.data?.tenants.find((t) => t.id === tenantId)?.clubs.find((c) => c.id === clubId);
+  const divisionId = useCtxStore((s) => s.divisionId);
+  const setCtx = useCtxStore((s) => s.set);
+  const resetCtx = useCtxStore((s) => s.reset);
   const user = useAuthStore((s) => s.user);
   const clear = useAuthStore((s) => s.clear);
+  const tenants = me.data?.tenants ?? [];
+  const tenant = tenants.find((t) => t.id === tenantId) ?? tenants[0];
+  const clubs = tenant?.clubs ?? [];
+  const club = clubs.find((c) => c.id === clubId) ?? clubs[0];
+
+  useEffect(() => {
+    if (me.isLoading || !tenants.length) return;
+    const patch: Partial<{ tenantId: string | null; clubId: string | null; divisionId: string | null }> = {};
+    if (!tenant || tenant.id !== tenantId) patch.tenantId = tenant?.id ?? null;
+    if (!club || club.id !== clubId) patch.clubId = club?.id ?? null;
+    if (club && divisionId && !club.divisions.some((d) => d.id === divisionId)) patch.divisionId = null;
+    if (Object.keys(patch).length) setCtx(patch);
+  }, [me.isLoading, tenants, tenant?.id, club?.id, tenantId, clubId, divisionId, setCtx]);
+
+  const isTenantAdmin = tenant?.role === 'owner' || tenant?.role === 'admin' || !!user?.isPlatformAdmin;
+  const isClubAdmin = isTenantAdmin || !!club?.isClubAdmin;
+  const can = (p: string) => isClubAdmin || !!club?.clubPerms?.includes(p) || !!club?.clubPerms?.includes('*');
+  const canAny = (...ps: string[]) => isClubAdmin || ps.some((p) => can(p));
   const nav = useNavigate();
   const [open, setOpen] = useState(false);
 
   async function logout() {
     await authApi.logout().catch(() => {});
     clear();
+    resetCtx();
     nav('/login');
   }
 
-  const showHealth = !!club?.modules.includes('history');
-  const navItems = [
+  const showHealth = !!club?.modules.includes('history') && canAny('history.read', 'medical.read', 'physical.read', 'physical.write', 'medical.write');
+  const contextReady = !me.isLoading;
+  const contextMissing = contextReady && !club && !user?.isPlatformAdmin;
+  const showBase = !contextReady || contextMissing;
+  const baseNav = [
     { to: '/', label: 'Inicio', icon: Home, show: true },
-    { to: '/clubs', label: 'Clubes', icon: Building2, show: true },
-    { to: '/divisions', label: 'Divisiones', icon: Layers, show: true },
-    { to: '/staff', label: 'Personal', icon: UserCog, show: true },
-    { to: '/roster', label: 'Plantilla', icon: ClipboardList, show: true },
-    { to: '/competitions', label: 'Competencias', icon: Trophy, show: true },
-    { to: '/inventory', label: 'Inventario', icon: Package, show: true },
-    { to: '/reports', label: 'Reportes', icon: BarChart3, show: true },
-    { to: '/attendance', label: 'Asistencia', icon: CalendarCheck, show: true },
-    { to: '/finance', label: 'Finanzas', icon: Wallet, show: true },
-    { to: '/health-progress', label: 'Salud y Progreso', icon: Activity, show: showHealth },
-    { to: '/tenant/members', label: 'Miembros', icon: Users, show: true },
+    { to: '/clubs', label: 'Clubes', icon: Building2, show: showBase || canAny('club.manage', 'staff.read') || isTenantAdmin },
+    { to: '/divisions', label: 'Divisiones', icon: Layers, show: showBase || canAny('club.manage') || isTenantAdmin },
+    { to: '/staff', label: 'Personal', icon: UserCog, show: showBase || canAny('staff.read', 'staff.write') || isTenantAdmin },
+    { to: '/roster', label: 'Plantilla', icon: ClipboardList, show: showBase || canAny('roster.read', 'roster.write') },
+    { to: '/competitions', label: 'Competencias', icon: Trophy, show: showBase || canAny('competition.read', 'competition.write', 'match.events.write') },
+    { to: '/inventory', label: 'Inventario', icon: Package, show: showBase || canAny('inventory.read', 'inventory.write') },
+    { to: '/reports', label: 'Reportes', icon: BarChart3, show: showBase || canAny('reports.read') },
+    { to: '/attendance', label: 'Asistencia', icon: CalendarCheck, show: showBase || (!!club?.modules.includes('attendance') && canAny('attendance.read', 'attendance.manage')) },
+    { to: '/finance', label: 'Finanzas', icon: Wallet, show: showBase || (!!club?.modules.includes('finance') && canAny('finance.read', 'finance.write')) },
+    { to: '/health-progress', label: 'Salud y Progreso', icon: Activity, show: showBase || showHealth },
     { to: '/platform/tenants', label: 'Tenants', icon: Building2, show: !!user?.isPlatformAdmin },
   ].filter((i) => i.show);
+  const navItems = user?.isPlatformAdmin && !tenants.length
+    ? [
+        { to: '/', label: 'Inicio', icon: Home, show: true },
+        { to: '/platform/tenants', label: 'Tenants', icon: Building2, show: true },
+      ].filter((i) => i.show)
+    : baseNav;
 
   return (
     <div className="min-h-screen bg-background text-text lg:grid lg:grid-cols-[260px_1fr]">

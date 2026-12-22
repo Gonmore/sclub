@@ -1,4 +1,4 @@
-﻿-- 0018_health_progress.sql
+-- 0018_health_progress.sql
 
 ALTER TABLE injuries ADD COLUMN IF NOT EXISTS notes text;
 ALTER TABLE injuries ADD COLUMN IF NOT EXISTS cleared_notes text;

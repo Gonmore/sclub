@@ -8,11 +8,12 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogHeader } from '@/components/ui/dialog';
-import { PackagePlus, Trash2, RefreshCw, Gift, SlidersHorizontal, Wrench } from 'lucide-react';
+import { PackagePlus, Trash2, RefreshCw, Gift, SlidersHorizontal, Wrench, Package, Dumbbell, Shirt, Boxes } from 'lucide-react';
 import { inventoryApi } from '@/api/endpoints/inventory';
 import { staffApi } from '@/api/endpoints/staff';
 import { athletesApi } from '@/api/endpoints/athletes';
 import { useCtxStore } from '@/stores/context.store';
+import { useClubPerms, useMeContext } from '@/hooks/usePermissions';
 
 type Action = 'lot' | 'writeoff' | 'loan' | 'permanent' | 'adjust' | 'maintenance';
 const ACTIONS: { key: Action; label: string; icon: typeof PackagePlus }[] = [
@@ -41,14 +42,41 @@ const MOVE_LABELS: Record<string, string> = {
 export function InventoryPage() {
   const qc = useQueryClient();
   const clubId = useCtxStore((s) => s.clubId);
+  const perms = useClubPerms(clubId);
+  const canRead = perms.can('inventory.read') || perms.can('inventory.write');
+  const canWrite = perms.can('inventory.write');
   const [openItem, setOpenItem] = useState<string | null>(null);
   const [action, setAction] = useState<Action | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
+  const [tab, setTab] = useState<'inventory' | 'loans' | 'movements'>('inventory');
+  const [groupFilter, setGroupFilter] = useState<string | null>(null);
+
+  const me = useMeContext();
+  const club = me.data?.tenants.flatMap((t) => t.clubs).find((c) => c.id === clubId);
+  const clubColor = club?.primaryColor || '#0ea5e9';
+
+  const GROUPS = [
+    { key: 'material', label: 'Material', icon: Package },
+    { key: 'gym', label: 'Gym', icon: Dumbbell },
+    { key: 'indumentaria', label: 'Indumentaria', icon: Shirt },
+    { key: 'otros', label: 'Otros', icon: Boxes },
+  ];
+
+  function groupOf(item: any, categories: any[]): string {
+    const cat = categories.find((c) => c.id === item.categoryId);
+    const text = `${cat?.name ?? ''} ${item.name ?? ''}`.toLowerCase();
+    if (/(gym|pesa|pesas|mancuerna|barra|fitness|muscul)/.test(text)) return 'gym';
+    if (item.kind === 'apparel' || /(indumentaria|uniforme|camiseta|short|media|apparel)/.test(text)) return 'indumentaria';
+    if (item.kind === 'training_material' || /(material|cono|balon|pelota|valla|escalera|aro|entrenamiento)/.test(text)) return 'material';
+    return 'otros';
+  }
 
   const catsQ = useQuery({ queryKey: ['inv-cats', clubId], queryFn: () => inventoryApi.categories(clubId!), enabled: !!clubId });
   const itemsQ = useQuery({ queryKey: ['inv-items', clubId], queryFn: () => inventoryApi.items(clubId!), enabled: !!clubId });
   const movQ = useQuery({ queryKey: ['inv-mov', clubId], queryFn: () => inventoryApi.movements(clubId!), enabled: !!clubId });
   const loansQ = useQuery({ queryKey: ['inv-loans', clubId], queryFn: () => inventoryApi.loans(clubId!), enabled: !!clubId });
+
+  const filteredItems = (itemsQ.data ?? []).filter((i: any) => !groupFilter || groupOf(i, catsQ.data ?? []) === groupFilter);
 
   function closeModal() { setOpenItem(null); setAction(null); }
   function onDone() {
@@ -60,52 +88,100 @@ export function InventoryPage() {
 
   return (
     <div>
-      <PageHeader title="Inventario" description="Activos, material e indumentaria · operaciones y movimientos" />
+      <div className="flex items-center justify-between gap-2 mb-3">
+        <h1 className="text-2xl font-display font-semibold tracking-wide text-secondary">Inventario</h1>
+        {canWrite && tab === 'inventory' && <Button size="sm" onClick={() => setCreateOpen(true)}><PackagePlus className="h-4 w-4 mr-1" />Crear ítem</Button>}
+      </div>
       {!clubId && <EmptyState title="Selecciona un club" description="Elige un club en la barra de contexto." />}
-      {clubId && (
+      {clubId && !canRead && <EmptyState title="Sin permiso" description="No tienes permiso para ver inventario." />}
+      {clubId && canRead && (
         <div className="space-y-3">
-          {itemsQ.isLoading && <div className="text-muted">Cargando...</div>}
-          {itemsQ.error && <ErrorState message={(itemsQ.error as any)?.message} onRetry={() => itemsQ.refetch()} />}
-          {itemsQ.data?.length === 0 && <EmptyState title="Sin ítems" description="Crea el primer ítem." />}
-          {itemsQ.data?.map((i) => (
-            <Card key={i.id}><CardContent className="p-2.5 flex items-center justify-between gap-2">
-              <div className="min-w-0">
-                <div className="font-medium truncate">{i.name} <span className="text-muted font-normal">({i.sku})</span></div>
-                <div className="text-xs text-muted truncate">Disp. {i.qtyAvailable} · Prestado {i.qtyOnLoan}</div>
-              </div>
-              <div className="flex items-center gap-2 shrink-0">
-                {i.isLowStock && <Badge className="bg-warning text-white">Bajo stock</Badge>}
-                <Badge>{i.kind}</Badge>
-                <button className="text-primary hover:opacity-80" aria-label="Acciones" onClick={() => { setOpenItem(i.id); setAction(null); }}><RefreshCw className="h-5 w-5" /></button>
-              </div>
-            </CardContent></Card>
-          ))}
+          <div className="flex gap-2 mb-1">
+            {(['inventory', 'loans', 'movements'] as const).map((t) => (
+              <Button key={t} size="sm" variant={tab === t ? 'default' : 'outline'} onClick={() => setTab(t)}>
+                {t === 'inventory' ? 'Inventario' : t === 'loans' ? 'Préstamos' : 'Movimientos'}
+              </Button>
+            ))}
+          </div>
 
-          {loansQ.data && loansQ.data.length > 0 && (
-            <Card><CardContent className="p-4 space-y-2">
-              <h3 className="font-semibold">Préstamos</h3>
-              {loansQ.data.filter((l: any) => l.status === 'open' || l.status === 'partially_returned').map((l: any) => <LoanRow key={l.id} clubId={clubId} loan={l} items={itemsQ.data ?? []} onDone={() => { loansQ.refetch(); itemsQ.refetch(); movQ.refetch(); }} />)}
-            </CardContent></Card>
+          {tab === 'inventory' && (
+            <div className="space-y-3">
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                {GROUPS.map((g) => {
+                  const count = (itemsQ.data ?? []).filter((i: any) => groupOf(i, catsQ.data ?? []) === g.key).length;
+                  const active = groupFilter === g.key;
+                  return (
+                    <button
+                      key={g.key}
+                      type="button"
+                      onClick={() => setGroupFilter((prev) => (prev === g.key ? null : g.key))}
+                      className={`relative rounded-xl border bg-white p-3 flex flex-col items-center justify-center gap-1 transition ${active ? 'border-primary ring-1 ring-primary/30' : 'border-border hover:border-primary/40'}`}
+                    >
+                      <g.icon className="h-5 w-5" style={{ color: clubColor }} />
+                      <span className="text-xs font-medium">{g.label}</span>
+                      <span
+                        className="absolute top-1.5 right-1.5 h-6 w-6 rounded-full border-2 bg-white flex items-center justify-center text-[10px] font-semibold"
+                        style={{ borderColor: clubColor, color: clubColor }}
+                      >
+                        {count}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {itemsQ.isLoading && <div className="text-muted">Cargando...</div>}
+              {itemsQ.error && <ErrorState message={(itemsQ.error as any)?.message} onRetry={() => itemsQ.refetch()} />}
+              {!itemsQ.isLoading && filteredItems.length === 0 && (
+                <EmptyState title="Sin ítems" description={groupFilter ? 'No hay ítems en este grupo.' : 'Crea el primer ítem.'} />
+              )}
+              {filteredItems.map((i: any) => (
+                <Card key={i.id}><CardContent className="p-2.5 flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="font-medium truncate">{i.name} <span className="text-muted font-normal">({i.sku})</span></div>
+                    <div className="text-xs text-muted truncate">Disp. {i.qtyAvailable} · Prestado {i.qtyOnLoan}</div>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    {i.isLowStock && <Badge className="bg-warning text-white">Bajo stock</Badge>}
+                    <Badge>{i.kind}</Badge>
+                    <button className="text-primary hover:opacity-80 disabled:opacity-40" aria-label="Acciones" disabled={!canWrite} title={!canWrite ? 'Sin permiso de edición' : undefined} onClick={() => { setOpenItem(i.id); setAction(null); }}><RefreshCw className="h-5 w-5" /></button>
+                  </div>
+                </CardContent></Card>
+              ))}
+            </div>
           )}
 
-          <Card><CardContent className="p-4">
-            <h3 className="font-semibold mb-2">Movimientos</h3>
-            {movQ.data?.slice(0, 20).map((m: any) => (
-              <div key={m.id} className="text-sm border-b border-border py-1">
-                <div className="flex justify-between gap-2">
-                  <span className="font-medium truncate">{m.itemName ?? m.itemSku ?? m.itemId?.slice(0, 6)} <span className="text-muted font-normal">· {MOVE_LABELS[m.type] ?? m.type}</span></span>
-                  <span className="shrink-0 flex items-center gap-1.5">
-                    <span className="rounded-full border border-border px-2 py-0.5 text-[10px] text-muted">cant: {m.quantity}</span>
-                    <span className="text-muted text-xs">{m.createdAt?.slice(0, 10)}</span>
-                  </span>
-                </div>
-                {m.recipientName && <div className="text-xs text-muted truncate">→ {m.recipientName}</div>}
-              </div>
-            ))}
-            {movQ.data?.length === 0 && <div className="text-sm text-muted">Sin movimientos</div>}
-          </CardContent></Card>
+          {tab === 'loans' && (
+            <div className="space-y-3">
+              {loansQ.data && loansQ.data.length > 0 ? (
+                <Card><CardContent className="p-4 space-y-2">
+                  <h3 className="font-semibold">Préstamos</h3>
+                  {loansQ.data.filter((l: any) => l.status === 'open' || l.status === 'partially_returned').map((l: any) => <LoanRow key={l.id} clubId={clubId} loan={l} items={itemsQ.data ?? []} onDone={() => { loansQ.refetch(); itemsQ.refetch(); movQ.refetch(); }} />)}
+                </CardContent></Card>
+              ) : (
+                <EmptyState title="Sin préstamos" description="No hay préstamos abiertos." />
+              )}
+            </div>
+          )}
 
-          <Button className="w-full" onClick={() => setCreateOpen(true)}>Crear ítem</Button>
+          {tab === 'movements' && (
+            <Card><CardContent className="p-4">
+              <h3 className="font-semibold mb-2">Movimientos</h3>
+              {movQ.data?.slice(0, 20).map((m: any) => (
+                <div key={m.id} className="text-sm border-b border-border py-1">
+                  <div className="flex justify-between gap-2">
+                    <span className="font-medium truncate">{m.itemName ?? m.itemSku ?? m.itemId?.slice(0, 6)} <span className="text-muted font-normal">· {MOVE_LABELS[m.type] ?? m.type}</span></span>
+                    <span className="shrink-0 flex items-center gap-1.5">
+                      <span className="rounded-full border border-border px-2 py-0.5 text-[10px] text-muted">cant: {m.quantity}</span>
+                      <span className="text-muted text-xs">{m.createdAt?.slice(0, 10)}</span>
+                    </span>
+                  </div>
+                  {m.recipientName && <div className="text-xs text-muted truncate">→ {m.recipientName}</div>}
+                </div>
+              ))}
+              {movQ.data?.length === 0 && <div className="text-sm text-muted">Sin movimientos</div>}
+            </CardContent></Card>
+          )}
         </div>
       )}
 

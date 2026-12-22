@@ -80,9 +80,9 @@ const patchClubSchema = z.object({
 
 const divisionSchema = z.object({
   branch: z.enum(['male', 'female', 'mixed']),
-  name: z.string().min(1).max(60),
+  name: z.string().trim().min(1).max(60),
   kind: z.enum(['school', 'youth', 'reserve', 'senior']),
-  categoryCode: z.string().max(20).optional(),
+  categoryCode: z.string().trim().max(20).optional().transform((v) => v ? v.replace(/\s+/g, '-') : undefined),
   birthYearFrom: z.number().int().optional(),
   birthYearTo: z.number().int().optional(),
   isPaid: z.boolean().optional(),
@@ -159,11 +159,17 @@ export const clubRoutes: FastifyPluginAsync = async (app) => {
 
   app.post('/:clubId/divisions', { preHandler: [authenticate, clubContext, requirePermission('club.manage')] }, async (req, reply) => {
     const ctx = req.ctx!;
-    const body = divisionSchema.parse(req.body);
+    let body: any;
+    try { body = divisionSchema.parse(req.body); }
+    catch { throw new AppError('VALIDATION_ERROR', 422, 'Revisa los datos de la división: nombre, tipo, años y categoría.'); }
     const dup = await db.query.divisions.findFirst({ where: and(eq(divisions.clubId, ctx.clubId), eq(divisions.branch, body.branch), eq(divisions.name, body.name)) });
-    if (dup) throw new AppError('DIVISION_EXISTS', 409, 'Division already exists');
-    const [created] = await db.insert(divisions).values({ tenantId: ctx.tenantId, clubId: ctx.clubId, ...body }).returning();
-    return reply.status(201).send(created);
+    if (dup) throw new AppError('DIVISION_EXISTS', 409, 'Ya existe una división con ese nombre y rama');
+    try {
+      const [created] = await db.insert(divisions).values({ tenantId: ctx.tenantId, clubId: ctx.clubId, ...body }).returning();
+      return reply.status(201).send(created);
+    } catch (e: any) {
+      throw new AppError('DIVISION_CREATE_FAILED', 422, `No se pudo crear la división: ${e?.message ?? 'error desconocido'}`);
+    }
   });
 
   app.patch('/:clubId/divisions/:id', { preHandler: [authenticate, clubContext, requirePermission('club.manage')] }, async (req) => {

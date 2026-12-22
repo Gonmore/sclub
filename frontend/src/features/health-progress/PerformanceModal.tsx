@@ -8,12 +8,12 @@ import { healthApi } from '@/api/endpoints/health';
 
 function Field({ label, children }: { label: string; children: any }) { return <div className="space-y-1"><Label>{label}</Label>{children}</div>; }
 
-export function PerformanceModal({ open, onOpenChange, clubId, athleteId, canWrite, initialTab = 'tests' }: { open: boolean; onOpenChange: (o:boolean)=>void; clubId:string; athleteId:string; canWrite:boolean; initialTab?: 'tests'|'progress'; }) {
+export function PerformanceModal({ open, onOpenChange, clubId, athleteId, canWrite, canRead = true, initialTab = 'tests' }: { open: boolean; onOpenChange: (o:boolean)=>void; clubId:string; athleteId:string; canWrite:boolean; canRead?: boolean; initialTab?: 'tests'|'progress'; }) {
   const qc = useQueryClient();
   const [tab, setTab] = useState<'tests'|'progress'>(initialTab);
   const [msg, setMsg] = useState<string | null>(null);
-  const metricsQ = useQuery({ queryKey: ['perf-metrics', clubId], queryFn: () => healthApi.metrics(clubId), enabled: open && !!clubId });
-  const progressQ = useQuery({ queryKey: ['perf-progress', clubId, athleteId], queryFn: () => healthApi.progress(clubId, athleteId), enabled: open && !!clubId && !!athleteId });
+  const metricsQ = useQuery({ queryKey: ['perf-metrics', clubId], queryFn: () => healthApi.metrics(clubId), enabled: open && !!clubId && canWrite });
+  const progressQ = useQuery({ queryKey: ['perf-progress', clubId, athleteId], queryFn: () => healthApi.progress(clubId, athleteId), enabled: open && !!clubId && !!athleteId && canRead });
   const [measuredOn, setMeasuredOn] = useState(new Date().toISOString().slice(0,10));
   const [context, setContext] = useState<'preseason'|'regular'|'offseason'>('regular');
   const [values, setValues] = useState<Record<string, string>>({});

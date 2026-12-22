@@ -10,8 +10,11 @@ import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogHeader } from '@/components/ui/dialog';
 import { Checkbox } from '@/components/ui/checkbox';
 import { athletesApi } from '@/api/endpoints/athletes';
+import { photoObjectivesApi } from '@/api/endpoints/photoObjectives';
+import { uploadFile } from '@/api/endpoints/files';
 import { useCtxStore } from '@/stores/context.store';
 import { useMeContext } from '@/hooks/usePermissions';
+import { useAuthStore } from '@/stores/auth.store';
 import { AvatarName } from '@/components/common/AvatarName';
 import { Link2, Pencil, Power, Share2, Copy, BarChart3 } from 'lucide-react';
 import { AthleteStatsModal } from '@/features/health-progress/AthleteStatsModal';
@@ -31,8 +34,9 @@ export function RosterPage() {
   const divisionId = useCtxStore((s) => s.divisionId);
   const setCtx = useCtxStore((s) => s.set);
   const me = useMeContext();
-  const clubCtx = me.data?.tenants.flatMap((t) => t.clubs).find((c) => c.id === clubId);
-  const registerLink = clubCtx ? `${window.location.origin}/a/register?c=${me.data?.tenants.find((t) => t.clubs.some((c) => c.id === clubId))?.slug}.${clubCtx.slug}` : '';
+  const tenant = me.data?.tenants.find((t) => t.clubs.some((c) => c.id === clubId));
+  const clubCtx = tenant?.clubs.find((c) => c.id === clubId);
+  const registerLink = clubCtx && tenant ? `${window.location.origin}/a/register?c=${tenant.slug}.${clubCtx.slug}` : '';
   const divisions = clubCtx?.divisions ?? [];
   const division = divisions.find((d) => d.id === divisionId);
 
@@ -62,10 +66,18 @@ export function RosterPage() {
   const [targetDiv, setTargetDiv] = useState('');
   const [wizardKind, setWizardKind] = useState('senior');
   const [statsAthlete, setStatsAthlete] = useState<any | null>(null);
+  const [objAthlete, setObjAthlete] = useState<any | null>(null);
+  const user = useAuthStore((s) => s.user);
+  const isTenantAdmin = tenant?.role === 'owner' || tenant?.role === 'admin' || !!user?.isPlatformAdmin;
+  const isClubAdmin = isTenantAdmin || !!clubCtx?.isClubAdmin;
   const showHealth = !!clubCtx?.modules?.includes('history');
-  const canMedicalRead = !!clubCtx && (clubCtx.isClubAdmin || (clubCtx.clubPerms ?? []).includes('medical.read'));
-  const canMedicalWrite = !!clubCtx && (clubCtx.isClubAdmin || (clubCtx.clubPerms ?? []).includes('medical.write'));
-  const canPhysicalWrite = !!clubCtx && (clubCtx.isClubAdmin || (clubCtx.clubPerms ?? []).includes('physical.write'));
+  const hasPerm = (p: string) => !!clubCtx && (isClubAdmin || (clubCtx.clubPerms ?? []).includes(p) || (clubCtx.clubPerms ?? []).includes('*'));
+  const canViewHistory = showHealth && hasPerm('history.read');
+  const canMedicalRead = canViewHistory || hasPerm('medical.read');
+  const canMedicalWrite = hasPerm('medical.write');
+  const canPhysicalRead = canViewHistory || hasPerm('physical.read') || hasPerm('physical.write');
+  const canPhysicalWrite = hasPerm('physical.write');
+  const canRosterWrite = hasPerm('roster.write');
 
   const q = useQuery({ queryKey: ['athletes', clubId, divisionId], queryFn: () => athletesApi.list(clubId!, { divisionId: divisionId ?? undefined }), enabled: !!clubId });
   const allQ = useQuery({ queryKey: ['athletes-all', clubId], queryFn: () => athletesApi.list(clubId!), enabled: !!clubId });
@@ -184,13 +196,15 @@ export function RosterPage() {
                     <Badge className="px-1.5 py-0 text-[10px] bg-muted text-white">{a.age ?? ageOn(a.birthDate)} años</Badge>
                     {a.googleSub && <Badge className="px-1.5 py-0 text-[10px] bg-success text-white">Registrado</Badge>}
                     {!isActive && <Badge className="px-1.5 py-0 text-[10px] bg-danger text-white">Inactivo</Badge>}
+                    {a.injuryStatus === 'active' && <span className="inline-flex items-center justify-center h-5 w-5 rounded-full bg-danger/10 text-danger text-[11px] font-bold" title={`Lesionado${a.injuryLabel ? `: ${a.injuryLabel}` : ''}. No convocable.`} aria-label="Lesionado">+</span>}
+                    {a.injuryStatus === 'recovery' && <span className="inline-flex items-center justify-center h-5 w-5 rounded-full bg-success/10 text-success text-[11px] font-bold" title={`En rehabilitación${a.injuryLabel ? `: ${a.injuryLabel}` : ''}. Convocable, no recomendado.`} aria-label="En rehabilitación">+</span>}
                   </div>
                 </div>
               </div>
               <div className="grid shrink-0 grid-cols-2 gap-x-1 gap-y-1" aria-label="Acciones del jugador">
                 <div className="flex h-9 items-center justify-start">
                   {a.rosterEntry?.id ? (
-                    <button aria-label="Cambiar dorsal" className="text-primary hover:opacity-80" onClick={() => { setJerseyRid(a.rosterEntry.id); setJerseyAthleteId(a.id); setJerseyValue(a.rosterEntry.jerseyNumber?.toString() ?? ''); setJerseyOpen(true); setError(null); }}>
+                    <button aria-label="Cambiar dorsal" className="text-primary hover:opacity-80 disabled:opacity-40" disabled={!canRosterWrite} onClick={() => { setJerseyRid(a.rosterEntry.id); setJerseyAthleteId(a.id); setJerseyValue(a.rosterEntry.jerseyNumber?.toString() ?? ''); setJerseyOpen(true); setError(null); }}>
                       <Badge>#{a.rosterEntry?.jerseyNumber ?? '-'}</Badge>
                     </button>
                   ) : (
@@ -198,7 +212,7 @@ export function RosterPage() {
                   )}
                 </div>
                 <div className="flex h-9 items-center justify-end">
-                  <button className="flex h-9 w-9 items-center justify-center text-primary hover:opacity-80" aria-label="Editar" onClick={() => startEdit(a)}><Pencil className="h-5 w-5" /></button>
+                  <button className="flex h-9 w-9 items-center justify-center text-primary hover:opacity-80 disabled:opacity-40" aria-label="Editar" disabled={!canRosterWrite} onClick={() => startEdit(a)}><Pencil className="h-5 w-5" /></button>
                 </div>
                 <div className="flex h-9 items-center justify-start">
                   {showHealth && (
@@ -210,7 +224,7 @@ export function RosterPage() {
                 <div className="flex h-9 items-center justify-end">
                   <button
                     type="button"
-                    disabled={setAthleteStatus.isPending}
+                    disabled={setAthleteStatus.isPending || !canRosterWrite}
                     aria-label={isActive ? 'Desactivar atleta' : 'Activar atleta'}
                     title={isActive ? 'Desactivar atleta' : 'Activar atleta'}
                     onClick={() => setAthleteStatus.mutate({ athleteId: a.id, status: isActive ? 'inactive' : 'active' })}
@@ -220,6 +234,7 @@ export function RosterPage() {
                   </button>
                 </div>
               </div>
+              {canRosterWrite && <div className="mt-2"><Button size="sm" variant="outline" onClick={() => setObjAthlete(a)}>Objetivos/Docs</Button></div>}
               </CardContent></Card>
               );
             })}
@@ -261,7 +276,7 @@ export function RosterPage() {
 
           <Card><CardContent className="p-4 space-y-3">
             <div className="text-sm text-muted">Asistente de alta en 3 pasos</div>
-            <Button className="w-full" onClick={() => { setStep(0); setTargetDiv(''); setWizardOpen(true); setError(null); }}>Agregar jugador a la plantilla</Button>
+            <Button className="w-full" disabled={!canRosterWrite} title={!canRosterWrite ? 'Sin permiso de edición' : undefined} onClick={() => { setStep(0); setTargetDiv(''); setWizardOpen(true); setError(null); }}>Agregar jugador a la plantilla</Button>
             <div className="text-xs text-muted">{division?.name}{minDate || maxDate ? ` · ${division?.birthYearFrom ?? '?'}-${division?.birthYearTo ?? currentYear}` : ''}</div>
           </CardContent></Card>
         </div>
@@ -451,6 +466,14 @@ export function RosterPage() {
         </DialogContent>
       </Dialog>
 
+
+      <Dialog open={!!objAthlete} onOpenChange={(o) => { if (!o) setObjAthlete(null); }}>
+        <DialogContent>
+          <DialogHeader title={objAthlete ? 'Objetivos/Docs: ' + objAthlete.firstName + ' ' + objAthlete.lastName : 'Objetivos'} />
+          {objAthlete && clubId && <AthleteObjectives clubId={clubId} athlete={objAthlete} divisionId={divisionId} />}
+        </DialogContent>
+      </Dialog>
+
       {statsAthlete && clubId && (
         <AthleteStatsModal
           open={!!statsAthlete}
@@ -459,9 +482,43 @@ export function RosterPage() {
           athlete={statsAthlete}
           canMedicalRead={canMedicalRead}
           canMedicalWrite={canMedicalWrite}
+          canPhysicalRead={canPhysicalRead}
           canPhysicalWrite={canPhysicalWrite}
         />
       )}
+    </div>
+  );
+}
+
+function AthleteObjectives({ clubId, athlete, divisionId }: { clubId: string; athlete: any; divisionId: string | null }) {
+  const qc = useQueryClient();
+  const objs = useQuery({ queryKey: ['photo-obj-ath', clubId, athlete.id], queryFn: () => photoObjectivesApi.list(clubId, { scope: 'athlete', athleteId: athlete.id, divisionId: divisionId || undefined }) });
+  const [uploading, setUploading] = useState<string | null>(null);
+  async function handleUpload(o: any, file: File) {
+    setUploading(o.id);
+    try {
+      const purpose = o.kind === 'document' ? 'athlete_document' : 'athlete_photo_extra';
+      const fileId = await uploadFile(file, { purpose, clubId });
+      await photoObjectivesApi.linkFile(clubId, o.id, fileId, athlete.id);
+      qc.invalidateQueries({ queryKey: ['photo-obj-ath', clubId, athlete.id] });
+    } catch (e: any) {
+      alert(e?.message || 'Error');
+    } finally { setUploading(null); }
+  }
+  return (
+    <div className="space-y-3">
+      {objs.isLoading && <div className="text-muted text-sm">Cargando...</div>}
+      {objs.data?.length === 0 && <div className="text-sm text-muted">Sin objetivos de jugador.</div>}
+      {objs.data?.map((o: any) => (
+        <div key={o.id} className="space-y-1 border border-border rounded p-2">
+          <div className="flex items-center justify-between gap-2">
+            <div className="font-medium">{o.name} <span className="text-xs text-muted">({o.kind})</span></div>
+            <div className="text-xs text-muted">{o.current ?? 0}/{o.target ?? o.targetCount}</div>
+          </div>
+          <div className="h-2 w-full rounded bg-muted overflow-hidden"><div className="h-full bg-primary" style={{ width: ((o.current||0)/(o.target||o.targetCount||1)*100) + '%' }} /></div>
+          <input type="file" className="text-xs" disabled={uploading === o.id} onChange={(e) => { const f = e.target.files?.[0]; if (f) handleUpload(o, f); }} />
+        </div>
+      ))}
     </div>
   );
 }

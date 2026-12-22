@@ -1,4 +1,4 @@
-import type { FastifyPluginAsync } from 'fastify';
+﻿import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
 import { and, eq } from 'drizzle-orm';
 import { db } from '../../db/client.js';
@@ -12,7 +12,7 @@ const IMAGE_MIME = ['image/jpeg', 'image/png', 'image/webp'];
 const DOC_MIME = ['application/pdf', ...IMAGE_MIME];
 
 const presignSchema = z.object({
-  purpose: z.enum(['club_logo', 'opponent_logo', 'athlete_photo', 'staff_photo', 'absence_attachment', 'medical_document', 'finance_attachment', 'sponsorship_contract', 'other']),
+  purpose: z.enum(['club_logo', 'opponent_logo', 'athlete_photo', 'staff_photo', 'absence_attachment', 'medical_document', 'finance_attachment', 'sponsorship_contract', 'other', 'club_photo', 'division_photo', 'athlete_photo_extra', 'athlete_document']),
   clubId: z.string().uuid().optional(),
   fileName: z.string().min(1).max(255),
   mimeType: z.string(),
@@ -27,7 +27,7 @@ function ext(name: string): string {
 function assertMime(purpose: string, mime: string, size: number) {
   const isImage = IMAGE_MIME.includes(mime);
   const isDoc = DOC_MIME.includes(mime);
-  if (purpose === 'medical_document' || purpose === 'finance_attachment' || purpose === 'sponsorship_contract' || purpose === 'absence_attachment') {
+  if (purpose === 'medical_document' || purpose === 'finance_attachment' || purpose === 'sponsorship_contract' || purpose === 'absence_attachment' || purpose === 'athlete_document') {
     if (!isDoc) throw new AppError('FILE_TYPE_NOT_ALLOWED', 422, 'File type not allowed');
     if (size > env.UPLOAD_MAX_MB_DOCUMENT * 1024 * 1024) throw new AppError('FILE_TOO_LARGE', 422, 'File too large');
     return;

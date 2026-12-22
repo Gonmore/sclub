@@ -2172,7 +2172,7 @@ sequenceDiagram
 ### Fase 4 — Inventario y Reportes Base · Estado: Planificado
 ### Fase 5 — Asistencia (gestión + pública) · Estado: Planificado
 ### Fase 6 — Finanzas · Estado: Planificado
-### Fase 7 — Históricos (deportiva + clínica) · Estado: Planificado
+### Fase 7 — Históricos (deportiva + clínica) · Estado: Implementado (base) + extensión Salud y Progreso 2026-12-08
 
 ## Plantilla por endpoint (al implementar)
 #### `METHOD /ruta`

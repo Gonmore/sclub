@@ -7,6 +7,7 @@ export type MeContextClub = {
   logoUrl: string | null;
   primaryColor?: string | null;
   secondaryColor?: string | null;
+  city?: string | null;
   discipline: string;
   modules: string[];
   isClubAdmin: boolean;
@@ -19,6 +20,9 @@ export type MeContextTenant = {
   slug: string;
   role: string;
   status: string;
+  locale?: string | null;
+  currency?: string | null;
+  timezone?: string | null;
   clubs: MeContextClub[];
 };
 

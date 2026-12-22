@@ -1,4 +1,4 @@
-﻿# Bitácora — SClub
+# Bitácora — SClub
 
 > Una entrada por sesión de trabajo. Formato: fecha · fase · resumen · decisiones · archivos · verificación · pendientes.
 
@@ -385,3 +385,16 @@
 - **Planilla (ajuste menor)**: ícono de asistencia cambiado a zapatilla SVG lineal (rontend/src/features/sports-history/MatchSheetModal.tsx).
 - **Docs**: API_REFERENCE/ARCHITECTURE/PLAN actualizados (endpoint mantenimiento, oponentes logo, enum/migración 0017).
 - **Verificación**: cambios locales sin suite completa en esta sesión (build/typecheck previos puntuales durante implementación).
+
+## 2026-12-08 · Salud y Progreso (módulo history) — base + ajustes UI/permisos
+- **DB (0018)**: `health_measurements` (snapshots antropometría/FC/PA, IMC), extensión de `injuries` (notas/alta/custom/catalog), `injury_catalog`, `injury_attachments`, `performance_metric_definitions` (sistema/custom por club), `performance_tests` (contexto preseason/regular/offseason). Journal actualizado.
+- **Backend**: módulo `health-progress` (`/clubs/:clubId/health/*`, `/athletes/:aid/health/*`, `/athletes/:aid/performance/*`, `/athletes/:aid/sports-summary`). Mediciones/tests append-only; POST devuelve resumen (deltas/tendencia/referencia orientativa). Lecturas gated por módulo `history`; escrituras `medical.write` / `physical.write`.
+- **Frontend**: nueva vista `/health-progress` (fila por jugador, ❤️ salud/lesión/historia, ⏱ rendimiento/progreso, “Ver resumen”, deep-link `?athleteId=&tab=`). Plantilla: botón estadísticas en cuadrante inferior-izquierdo (solo módulo `history`) abre `AthleteStatsModal` + `HealthModal` + `PerformanceModal` reutilizables/editables según permiso.
+- **Reportes**: `history` agrega kinds `health` y `performance` y `athleteId` para drill-down a `/health-progress`.
+- **Fix**: se quitó BOM UTF-8 de `0018_health_progress.sql` y `_journal.json` (rompía `JSON.parse` del migrador Drizzle).
+- **Verificación**: `cd backend && npx tsc --noEmit` OK; `cd frontend && npm run build` OK. Migración SQL no aplicada en esta sesión.
+
+## 2026-12-22 · Objetivos de imágenes/documentación
+- **Resumen**: módulo base para definir objetivos de imágenes/documentación por club/división/jugador y seguir progreso. Backend: migración 0023 (photo_objectives, photo_objective_files), endpoints CRUD + vinculación de archivos, nuevos propósitos de archivo. Frontend: panel reutilizable en Clubes y Divisiones, botón Objetivos/Docs en Plantilla con carga por objetivo. Validación de archivos ready y conteo de progreso.
+- **Archivos**: backend/src/db/schema/{enums,photo-objectives}.ts, backend/drizzle/migrations/0023_photo_objectives.sql, backend/src/modules/photo-objectives/*, backend/src/app.ts, backend/src/modules/files/files.routes.ts; frontend/src/api/endpoints/photoObjectives.ts, frontend/src/components/common/PhotoObjectivesPanel.tsx, frontend/src/features/{clubs/ClubsPage,divisions/DivisionsPage,roster/RosterPage}.tsx; docs.
+- **Verificación**: backend typecheck OK; frontend typecheck + build OK.

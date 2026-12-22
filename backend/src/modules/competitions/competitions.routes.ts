@@ -4,7 +4,7 @@ import { and, eq, inArray, sql } from 'drizzle-orm';
 import { db } from '../../db/client.js';
 import { seasons, opponents, competitions, competitionStages, competitionTeams, stageTeamGroups, matches, divisions, clubs } from '../../db/schema/index.js';
 import { authenticate } from '../../plugins/auth.js';
-import { clubContext, requirePermission } from '../../plugins/tenant-context.js';
+import { clubContext, requireDivisionPermission, requirePermission } from '../../plugins/tenant-context.js';
 import { AppError } from '../../lib/errors.js';
 import { audit } from '../../lib/audit.js';
 import { roundRobin, doubleRoundRobin, computeStandings, bracketRounds } from './lib/competitions.js';
@@ -221,7 +221,7 @@ export const competitionsRoutes: FastifyPluginAsync = async (app) => {
     if (q.divisionId) where.push(eq(competitions.divisionId, q.divisionId));
     return db.select().from(competitions).where(and(...where));
   });
-  app.post('/:clubId/competitions', { preHandler: [authenticate, clubContext, requirePermission('competition.write')] }, async (req, reply) => {
+  app.post('/:clubId/competitions', { preHandler: [authenticate, clubContext, requireDivisionPermission('competition.write')] }, async (req, reply) => {
     const ctx = req.ctx!; const body = competitionSchema.parse(req.body);
     const [season] = await db.select().from(seasons).where(and(eq(seasons.id, body.seasonId), eq(seasons.clubId, ctx.clubId)));
     if (!season) throw new AppError('NOT_FOUND', 404, 'Season not found');
@@ -281,6 +281,11 @@ export const competitionsRoutes: FastifyPluginAsync = async (app) => {
       relegations: z.object({ directTo: z.number().int(), indirectTo: z.number().int().nullable().optional() }).nullable().optional(),
       qualifiers: z.number().int().nullable().optional(),
     }).parse(req.body);
+    const [comp] = await db.select().from(competitions).where(and(eq(competitions.id, id), eq(competitions.clubId, ctx.clubId)));
+    if (!comp) throw new AppError('NOT_FOUND', 404, 'Competition not found');
+    if (!ctx.isTenantAdmin && !ctx.isClubAdmin) {
+      if (!ctx.perms.get('*')?.has('competition.write') && !ctx.perms.get(comp.divisionId)?.has('competition.write')) throw new AppError('FORBIDDEN', 403, 'Missing permission: competition.write in division');
+    }
     const patch: any = { ...body };
     if (body.name !== undefined) patch.name = body.name.trim();
     if (body.prizes) patch.prizes = body.prizes.map((p) => ({ position: p.position, sporting: p.sporting ?? null, economic: p.economic ?? null }));

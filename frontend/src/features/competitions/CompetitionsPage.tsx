@@ -11,9 +11,10 @@ import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogHeader } from '@/components/ui/dialog';
 import { ChevronDown, ChevronRight, Pencil, ArrowUp, ArrowDown, Minus, FileText, Check } from 'lucide-react';
 import { competitionsApi } from '@/api/endpoints/competitions';
+import { clubsApi } from '@/api/endpoints/clubs';
 import { historyApi } from '@/api/endpoints/history';
 import { uploadFile, filesApi } from '@/api/endpoints/files';
-import { MatchSheetModal } from '@/features/sports-history/MatchSheetModal';
+import { MatchSheetModal, FORMATIONS } from '@/features/sports-history/MatchSheetModal';
 import { useCtxStore } from '@/stores/context.store';
 
 const FORMAT_LABELS: Record<string, string> = { league: 'Liga', knockout: 'Copa', league_knockout: 'Liga + Copa', groups_knockout: 'Grupos + Copa', friendly: 'Amistoso' };
@@ -35,6 +36,8 @@ export function CompetitionsPage() {
 
   const seasonsQ = useQuery({ queryKey: ['seasons', clubId], queryFn: () => competitionsApi.seasons(clubId!), enabled: !!clubId });
   const compsQ = useQuery({ queryKey: ['competitions', clubId, divisionId], queryFn: () => competitionsApi.list(clubId!, { divisionId: divisionId ?? undefined }), enabled: !!clubId });
+  const divisionsQ = useQuery({ queryKey: ['divisions', clubId], queryFn: () => clubsApi.divisions(clubId!), enabled: !!clubId });
+  const effectiveDivisionId = divisionId ?? divisionsQ.data?.[0]?.id ?? null;
   const createSeason = useMutation({
     mutationFn: (body: any) => competitionsApi.createSeason(clubId!, body),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['seasons', clubId] }),
@@ -197,12 +200,13 @@ export function CompetitionsPage() {
           <div className="space-y-4">
             <Card><CardContent className="p-4 space-y-2">
               <h3 className="font-semibold">Nueva temporada</h3>
-              <div className="space-y-1"><Label>Nombre</Label><Input value={seasonName} onChange={(e) => setSeasonName(e.target.value)} /></div>
-              {seasonName && seasons.some((s) => s.name === seasonName.trim()) && <div className="text-sm text-warning">Ya existe una temporada con ese nombre.</div>}
-              {createSeason.error && (createSeason.error as any)?.data?.error?.code !== 'SEASON_EXISTS' && <div className="text-sm text-danger">{(createSeason.error as any)?.data?.error?.message ?? 'Error al crear temporada'}</div>}
-              <Button className="w-full" disabled={createSeason.isPending || !seasonName.trim() || seasons.some((s) => s.name === seasonName.trim())} onClick={() => createSeason.mutate({ name: seasonName.trim(), startsOn: `${seasonName.trim()}-01-01`, endsOn: `${seasonName.trim()}-12-31` })}>Crear temporada</Button>
+              <Button className="w-full" onClick={() => setSeasonEdit({ id: null, name: '', startsOn: '', endsOn: '', status: 'planned' })}>Crear temporada</Button>
             </CardContent></Card>
-            <Card><CardContent className="p-4 space-y-2"><h3 className="font-semibold">Nueva competencia</h3><Button className="w-full" onClick={() => setCreateFor(openSeason)}>Crear competencia</Button></CardContent></Card>
+            <Card><CardContent className="p-4 space-y-2">
+              <h3 className="font-semibold">Nueva competencia</h3>
+              {!effectiveDivisionId && <div className="text-xs text-warning">Selecciona una división para crear la competencia.</div>}
+              <Button className="w-full" onClick={() => setCreateFor(openSeason)}>Crear competencia</Button>
+            </CardContent></Card>
           </div>
         </div>
       )}
@@ -210,13 +214,13 @@ export function CompetitionsPage() {
       <Dialog open={createFor !== null} onOpenChange={(o) => { if (!o) setCreateFor(null); }}>
         <DialogContent>
           <DialogHeader title="Crear competencia" />
-          {createFor && <CompetitionWizard clubId={clubId!} seasonId={createFor} seasons={seasons} divisionId={divisionId} comps={comps} onSaved={() => { setCreateFor(null); qc.invalidateQueries({ queryKey: ['competitions', clubId] }); }} />}
+          {createFor && <CompetitionWizard clubId={clubId!} seasonId={createFor} seasons={seasons} divisionId={divisionId} divisions={divisionsQ.data} comps={comps} onSaved={() => { setCreateFor(null); qc.invalidateQueries({ queryKey: ['competitions', clubId] }); }} />}
         </DialogContent>
       </Dialog>
 
       <Dialog open={!!seasonEdit} onOpenChange={(o) => { if (!o) setSeasonEdit(null); }}>
         <DialogContent>
-          <DialogHeader title="Editar temporada" />
+          <DialogHeader title={seasonEdit?.id ? 'Editar temporada' : 'Nueva temporada'} />
           {seasonEdit && <SeasonForm clubId={clubId!} season={seasonEdit} onSaved={() => { setSeasonEdit(null); qc.invalidateQueries({ queryKey: ['seasons', clubId] }); qc.invalidateQueries({ queryKey: ['competitions', clubId] }); }} />}
         </DialogContent>
       </Dialog>
@@ -397,32 +401,129 @@ function RivalForm({ clubId, team, onSaved }: any) {
 function MatchHistory({ clubId, matchId }: { clubId: string; matchId: string }) {
   const q = useQuery({ queryKey: ['sheet', clubId, matchId], queryFn: () => historyApi.sheet(clubId, matchId) });
   if (!q.data) return <div className="text-sm text-muted">Cargando...</div>;
+  const sheet = q.data;
+  const match = sheet.match;
+  const clubName = (sheet as any).club?.name ?? match?.homeName ?? 'Mi equipo';
+  const rival = match?.homeName && match.homeName !== clubName ? match.homeName : (match?.awayName && match.awayName !== clubName ? match.awayName : (match?.awayName || match?.homeName || 'Rival'));
+  const callups = (sheet.callups ?? []).filter((c: any) => c.athleteStatus !== 'inactive');
+  const nameOf = (id: string | null | undefined) => {
+    if (!id) return 'Rival';
+    const c = callups.find((x: any) => x.athleteId === id);
+    return [c?.firstName, c?.lastName].filter(Boolean).join(' ') || c?.athleteId?.slice(0, 8) || id.slice(0, 8);
+  };
+  const formation = match?.formation && FORMATIONS[match.formation] ? match.formation : '4-3-3';
+  const slots = FORMATIONS[formation] ?? FORMATIONS['4-3-3'];
+  const startersBySlot = new Map<number, any>();
+  for (const c of callups) if (c.isStarter && typeof c.slotIndex === 'number') startersBySlot.set(c.slotIndex, c);
+  const subs = callups.filter((c: any) => !c.isStarter);
+  const eventTypeName = (id: string) => sheet.discipline?.eventTypes?.find((e: any) => e.id === id)?.code ?? '';
+  const eventIcon = (code: string) => {
+    if (code === 'goal') return <span className="text-success font-bold">⚽</span>;
+    if (code === 'own_goal') return <span className="text-danger font-bold">🔴</span>;
+    if (code === 'substitution') return <span className="text-info font-bold">↻</span>;
+    if (code === 'yellow_card') return <span className="text-warning font-bold">🟨</span>;
+    if (code === 'red_card') return <span className="text-danger font-bold">🟥</span>;
+    return <span className="text-muted">•</span>;
+  };
+  const eventText = (e: any) => {
+    const code = eventTypeName(e.eventTypeId);
+    if (code === 'goal') return `Gol de ${nameOf(e.athleteId)}${e.relatedAthleteId ? ` (asist. ${nameOf(e.relatedAthleteId)})` : ''}${e.notes ? ` · ${e.notes}` : ''}`;
+    if (code === 'own_goal') return `Gol en contra${e.notes ? ` · ${e.notes}` : ''}`;
+    if (code === 'substitution') return `Sustitución: entra ${nameOf(e.athleteId)} (banquillo)${e.relatedAthleteId ? `, sale ${nameOf(e.relatedAthleteId)} (titular)` : ''}`;
+    if (code === 'yellow_card') return `Tarjeta amarilla: ${nameOf(e.athleteId)}`;
+    if (code === 'red_card') return `Tarjeta roja: ${nameOf(e.athleteId)}`;
+    return `${code || 'Evento'}${e.athleteId ? `: ${nameOf(e.athleteId)}` : ''}${e.notes ? ` · ${e.notes}` : ''}`;
+  };
+
   return (
-    <div className="space-y-3 text-sm">
-      <div className="font-medium">{q.data.match?.homeName ?? ''} {q.data.match?.homeScore ?? '-'} : {q.data.match?.awayScore ?? '-'} {q.data.match?.awayName ?? ''}</div>
-      <div>
-        <div className="font-semibold mb-1">Convocatoria</div>
-        {q.data.callups?.length ? q.data.callups.map((c: any) => <div key={c.id} className="border-b border-border py-1">#{c.jerseyNumber ?? '-'} {c.athleteId?.slice(0, 8)} {c.isStarter ? '(titular)' : ''}</div>) : <div className="text-muted">Sin convocados.</div>}
+    <div className="space-y-4 text-sm">
+      <div className="font-medium text-center">{clubName} {match?.homeScore ?? '-'} : {match?.awayScore ?? '-'} {rival}</div>
+
+      <div className="space-y-2">
+        <div className="font-semibold">Convocatoria / Alineación</div>
+        <div className="relative w-full overflow-hidden rounded-sm border border-border bg-green-800" style={{ aspectRatio: '2 / 3' }}>
+          <img src="/img/futbol.jpg" alt="Cancha" className="absolute inset-0 h-full w-full object-cover opacity-80 pointer-events-none" />
+          {slots.map((s, idx) => {
+            const c = startersBySlot.get(idx);
+            const jersey = c?.jerseyNumber ?? (c ? '?' : null);
+            const initials = c ? `${c.firstName?.[0] ?? ''}${c.lastName?.[0] ?? ''}`.toUpperCase() : '';
+            const leftBadges = c ? sheet.events
+              .filter((e: any) => e.athleteId === c.athleteId || e.relatedAthleteId === c.athleteId)
+              .map((e: any) => {
+                const code = eventTypeName(e.eventTypeId);
+                if (code === 'goal' && e.athleteId === c.athleteId) return { key: e.id, emoji: '⚽', title: `${e.minute}' gol` };
+                if (code === 'goal' && e.relatedAthleteId === c.athleteId) return { key: e.id + '-assist', emoji: '👟', title: `${e.minute}' asistencia` };
+                if (code === 'yellow_card' && e.athleteId === c.athleteId) return { key: e.id, emoji: '🟨', title: `${e.minute}' amarilla` };
+                if (code === 'red_card' && e.athleteId === c.athleteId) return { key: e.id, emoji: '🟥', title: `${e.minute}' roja` };
+                if (code === 'substitution' && e.athleteId === c.athleteId) return { key: e.id + '-in', emoji: '🔄', title: `${e.minute}' entra` };
+                if (code === 'substitution' && e.relatedAthleteId === c.athleteId) return { key: e.id + '-out', emoji: '↩️', title: `${e.minute}' sale` };
+                return null;
+              })
+              .filter(Boolean) as { key: string; emoji: string; title: string }[] : [];
+
+            return (
+              <div key={idx} className="absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center" style={{ left: `${s.x}%`, top: `${s.y}%` }}>
+                <div className={`relative h-10 w-10 sm:h-12 sm:w-12 rounded-full border-2 shadow flex items-center justify-center text-[10px] font-bold ${c ? 'border-white bg-slate-700 text-white' : 'border-white/90 bg-white/70 text-slate-700'}`}>
+                  <div className="h-full w-full rounded-full overflow-hidden flex items-center justify-center">
+                    {c ? (c.avatarUrl ? <img src={c.avatarUrl} alt="" className="h-full w-full object-cover" /> : <span>{initials || '•'}</span>) : <span>{s.role}</span>}
+                  </div>
+                  {c && <span className="absolute -top-1 -right-1 min-w-[18px] rounded-full bg-amber-400 px-1 text-center text-[9px] font-bold leading-4 text-slate-900 shadow">{jersey ?? '-'}</span>}
+                  {leftBadges.length > 0 && (
+                    <div className="absolute -top-1 -left-1 flex flex-col gap-0.5">
+                      {leftBadges.map((b) => <span key={b.key} className="rounded-full bg-black/70 px-1 text-[9px] leading-4 text-white shadow" title={b.title}>{b.emoji}</span>)}
+                    </div>
+                  )}
+                </div>
+                {c && <span className="mt-1 max-w-[84px] truncate rounded bg-black/65 px-1 text-[9px] leading-4 text-white">{nameOf(c.athleteId)}</span>}
+              </div>
+            );
+          })}
+        </div>
+        {subs.length > 0 && (
+          <div className="space-y-1">
+            <div className="text-xs font-medium text-muted">Suplentes</div>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+              {subs.map((c: any) => (
+                <div key={c.id} className="flex items-center gap-2 rounded-sm border border-border bg-white p-2">
+                  <span className="min-w-[24px] rounded-full bg-amber-400 px-1 text-center text-[10px] font-bold text-slate-900">{c.jerseyNumber ?? '-'}</span>
+                  <span className="truncate text-xs">{nameOf(c.athleteId)}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+        {callups.length === 0 && <div className="text-muted">Sin convocados.</div>}
       </div>
-      <div>
-        <div className="font-semibold mb-1">Eventos</div>
-        {q.data.events?.length ? q.data.events.map((e: any) => <div key={e.id} className="border-b border-border py-1">{e.minute}' {e.period} · {e.teamSide}</div>) : <div className="text-muted">Sin eventos.</div>}
+
+      <div className="space-y-2">
+        <div className="font-semibold">Eventos</div>
+        {sheet.events?.length ? (
+          <div className="space-y-1">
+            {sheet.events.map((e: any) => (
+              <div key={e.id} className="flex items-start gap-2 border-b border-border py-1.5">
+                <span className="shrink-0">{eventIcon(eventTypeName(e.eventTypeId))}</span>
+                <span className="min-w-[36px] shrink-0 text-xs text-muted">{e.minute}'</span>
+                <span className="text-xs">{eventText(e)}</span>
+              </div>
+            ))}
+          </div>
+        ) : <div className="text-muted">Sin eventos.</div>}
       </div>
     </div>
   );
 }
-
 function SeasonForm({ clubId, season, onSaved }: any) {
-  const [name, setName] = useState(season.name);
-  const [startsOn, setStartsOn] = useState(season.startsOn);
-  const [endsOn, setEndsOn] = useState(season.endsOn);
-  const [status, setStatus] = useState(season.status);
-  const save = useMutation({
-    mutationFn: () => competitionsApi.updateSeason(clubId, season.id, { name: name.trim(), startsOn, endsOn, status }),
-    onSuccess: onSaved,
-  });
+  const isCreate = !season?.id;
+  const [name, setName] = useState(season?.name ?? '');
+  const [startsOn, setStartsOn] = useState(season?.startsOn ?? '');
+  const [endsOn, setEndsOn] = useState(season?.endsOn ?? '');
+  const [status, setStatus] = useState(season?.status ?? 'planned');
+  const update = useMutation({ mutationFn: () => competitionsApi.updateSeason(clubId, season.id, { name: name.trim(), startsOn, endsOn, status }), onSuccess: onSaved });
+  const create = useMutation({ mutationFn: () => competitionsApi.createSeason(clubId, { name: name.trim(), startsOn, endsOn }), onSuccess: onSaved });
+  const save = isCreate ? create : update;
   return (
     <div className="space-y-3">
+      {isCreate && <div className="rounded-sm border border-border bg-slate-50 p-2 text-xs text-muted">Esta temporada se creará para todas las divisiones del club.</div>}
       <div className="space-y-1"><Label>Nombre</Label><Input value={name} onChange={(e) => setName(e.target.value)} /></div>
       <div className="grid grid-cols-2 gap-2">
         <div className="space-y-1"><Label>Inicio</Label><Input type="date" value={startsOn} onChange={(e) => setStartsOn(e.target.value)} /></div>
@@ -434,18 +535,16 @@ function SeasonForm({ clubId, season, onSaved }: any) {
           <option value="active">Activa</option>
           <option value="closed">Pasada / cerrada</option>
         </select>
-        {status === 'closed' && season.status !== 'closed' && <div className="text-xs text-warning">Al cerrar se validará que no queden partidos abiertos y se generarán snapshots.</div>}
+        {!isCreate && status === 'closed' && season.status !== 'closed' && <div className="text-xs text-warning">Al cerrar se validará que no queden partidos abiertos y se generarán snapshots.</div>}
       </div>
       {save.error && <div className="text-sm text-danger">{(save.error as any)?.data?.error?.message}</div>}
       <div className="flex flex-col sm:flex-row gap-2">
-        <Button className="flex-1" disabled={save.isPending || !name.trim() || endsOn < startsOn} onClick={() => save.mutate()}>{save.isPending ? 'Guardando...' : 'Guardar temporada'}</Button>
+        <Button className="flex-1" disabled={save.isPending || !name.trim() || !startsOn || !endsOn || endsOn < startsOn} onClick={() => save.mutate()}>{save.isPending ? 'Guardando...' : isCreate ? 'Crear temporada' : 'Guardar temporada'}</Button>
         <Button variant="ghost" onClick={onSaved}>Cancelar</Button>
       </div>
     </div>
   );
-}
-
-function CompetitionForm({ clubId, comp, onSaved }: any) {
+}function CompetitionForm({ clubId, comp, onSaved }: any) {
   const [name, setName] = useState(comp.name);
   const [status, setStatus] = useState(comp.status);
   const [prizes, setPrizes] = useState<any[]>(() => comp.prizes?.length ? comp.prizes.map((p: any) => ({ ...p, sporting: p.sporting ?? '', economic: p.economic ?? '' })) : [
@@ -499,9 +598,10 @@ function CompetitionForm({ clubId, comp, onSaved }: any) {
   );
 }
 
-function CompetitionWizard({ clubId, seasonId: initialSeasonId, seasons, divisionId, comps, onSaved }: any) {
+function CompetitionWizard({ clubId, seasonId: initialSeasonId, seasons, divisionId: initialDivisionId, divisions, comps, onSaved }: any) {
   const [step, setStep] = useState(1);
   const [seasonId, setSeasonId] = useState(initialSeasonId ?? '');
+  const [divisionSel, setDivisionSel] = useState<string | null>(initialDivisionId ?? null);
   const [name, setName] = useState('');
   const [format, setFormat] = useState('league');
   const [status, setStatus] = useState('planned');
@@ -520,13 +620,14 @@ function CompetitionWizard({ clubId, seasonId: initialSeasonId, seasons, divisio
   const [error, setError] = useState<string | null>(null);
   const create = useMutation({
     mutationFn: async () => {
+      if (!divisionSel) { setError('Selecciona una división para crear la competencia'); throw new Error('division'); }
       const opponentIds: string[] = [];
       for (const rivalName of rivals.map((r) => r.trim()).filter(Boolean)) {
         const o: any = await competitionsApi.createOpponent(clubId, { name: rivalName });
         opponentIds.push(o.id);
       }
       return competitionsApi.create(clubId, {
-        seasonId, divisionId, name, format, status, legs, opponentIds, teamCount: opponentIds.length + 1,
+        seasonId, divisionId: divisionSel ?? '', name, format, status, legs, opponentIds, teamCount: opponentIds.length + 1,
         prizes: prizes.filter((p) => p.position).map((p) => ({ position: p.position, sporting: p.sporting || null, economic: p.economic || null })),
         relegations: directTo ? { directTo: Number(directTo), indirectTo: indirectTo ? Number(indirectTo) : null } : undefined,
         qualifiers: format === 'league_knockout' ? Number(qualifiers) : undefined,
@@ -547,6 +648,13 @@ function CompetitionWizard({ clubId, seasonId: initialSeasonId, seasons, divisio
             {(seasons ?? []).map((s: any) => <option key={s.id} value={s.id}>{s.name} ({s.status})</option>)}
           </select>
           {(seasons ?? []).length === 0 && <div className="text-xs text-muted">Crea una temporada primero.</div>}
+        </div>
+        <div className="space-y-1"><Label>División</Label>
+          <select className="h-11 w-full rounded-sm border border-border bg-white px-2" value={divisionSel ?? ''} onChange={(e) => setDivisionSel(e.target.value || null)}>
+            <option value="">Selecciona una división...</option>
+            {(divisions ?? []).map((d: any) => <option key={d.id} value={d.id}>{d.name}</option>)}
+          </select>
+          {(divisions ?? []).length === 0 && <div className="text-xs text-muted">No hay divisiones activas. Crea una antes.</div>}
         </div>
         <div className="space-y-1"><Label>Nombre</Label><Input value={name} onChange={(e) => setName(e.target.value)} /></div>
         <div className="space-y-1"><Label>Formato</Label><select className="h-11 w-full rounded-sm border border-border bg-white px-2" value={format} onChange={(e) => setFormat(e.target.value)}><option value="league">Liga</option><option value="knockout">Copa</option><option value="league_knockout">Liga + Copa</option><option value="friendly">Amistoso</option></select></div>
@@ -569,7 +677,7 @@ function CompetitionWizard({ clubId, seasonId: initialSeasonId, seasons, divisio
             </div>
           ))}
         </div>
-        <div className="flex gap-2"><Button className="flex-1" onClick={() => setStep(3)}>Continuar</Button><Button variant="ghost" onClick={() => setStep(1)}>Atrás</Button></div>
+        <div className="flex flex-wrap gap-2"><Button className="flex-1" onClick={() => setStep(3)}>Continuar</Button><Button variant="ghost" onClick={() => setStep(1)}>Atrás</Button><Button variant="outline" onClick={() => setStep(4)}>Omitir</Button></div>
       </div>}
       {step === 3 && <div className="space-y-3">
         {format === 'league' && <>
@@ -589,12 +697,12 @@ function CompetitionWizard({ clubId, seasonId: initialSeasonId, seasons, divisio
         </>}
         {format === 'knockout' && <div className="space-y-1"><Label>Equipos</Label><select className="h-11 w-full rounded-sm border border-border bg-white px-2" value={knockoutTeams} onChange={(e) => setKnockoutTeams(Number(e.target.value))}><option value={2}>2</option><option value={4}>4</option><option value={8}>8</option><option value={16}>16</option></select></div>}
         {format === 'league_knockout' && <div className="space-y-1"><Label>Clasificados</Label><Input type="number" value={qualifiers} onChange={(e) => setQualifiers(e.target.value)} /></div>}
-        <div className="flex gap-2"><Button className="flex-1" onClick={() => setStep(4)}>Continuar</Button><Button variant="ghost" onClick={() => setStep(2)}>Atrás</Button></div>
+        <div className="flex flex-wrap gap-2"><Button className="flex-1" onClick={() => setStep(4)}>Continuar</Button><Button variant="ghost" onClick={() => setStep(2)}>Atrás</Button><Button variant="outline" onClick={() => setStep(4)}>Omitir</Button></div>
       </div>}
       {step === 4 && <div className="space-y-3">
-        <div className="text-sm">Resumen: <b>{name}</b> · {(seasons ?? []).find((s: any) => s.id === seasonId)?.name ?? ''} · {FORMAT_LABELS[format]} · {status === 'planned' ? 'Futura' : status === 'in_progress' ? 'En curso' : 'Finalizada'}{rivals.some((r) => r.trim()) ? ` · Rivales: ${rivals.filter((r) => r.trim()).join(', ')}` : ''}{directTo ? ` · ${directTo} descensos` : ''}</div>
+        <div className="text-sm">Resumen: <b>{name}</b> · {(seasons ?? []).find((s: any) => s.id === seasonId)?.name ?? ''} · {(divisions ?? []).find((d: any) => d.id === divisionSel)?.name ?? 'Sin división'} · {FORMAT_LABELS[format]} · {status === 'planned' ? 'Futura' : status === 'in_progress' ? 'En curso' : 'Finalizada'}{rivals.some((r) => r.trim()) ? ` · Rivales: ${rivals.filter((r) => r.trim()).join(', ')}` : ''}{directTo ? ` · ${directTo} descensos` : ''}</div>
         {create.error && <div className="text-sm text-danger">{(create.error as any)?.data?.error?.message}</div>}
-        <div className="flex gap-2"><Button className="flex-1" disabled={create.isPending} onClick={() => create.mutate()}>{create.isPending ? 'Creando...' : 'Crear competencia'}</Button><Button variant="ghost" onClick={() => setStep(3)}>Atrás</Button></div>
+        <div className="flex flex-col gap-2">{!divisionSel && <div className="text-sm text-warning">Elige una división para crear la competencia.</div>}<div className="flex gap-2"><Button className="flex-1" disabled={create.isPending || !divisionSel} onClick={() => create.mutate()}>{create.isPending ? 'Creando...' : 'Crear competencia'}</Button><Button variant="ghost" onClick={() => setStep(3)}>Atrás</Button></div></div>
       </div>}
     </div>
   );

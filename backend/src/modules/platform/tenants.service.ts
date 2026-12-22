@@ -1,4 +1,4 @@
-﻿import { and, desc, eq, ilike, or, sql } from 'drizzle-orm';
+import { and, desc, eq, ilike, or, sql } from 'drizzle-orm';
 import { env } from '../../config/env.js';
 import { db } from '../../db/client.js';
 import { tenantMemberships, tenants } from '../../db/schema/tenancy.js';
@@ -27,7 +27,9 @@ export async function listTenants(query: PaginationQuery & { search?: string; st
     db.select({ total: sql<number>`count(*)::int` }).from(tenants).where(whereExpr),
   ]);
   // usage: clubsUsed placeholder until clubs table exists (Phase 2). For Phase 1 = 0.
-  const data = rows.map((t) => ({ ...t, usage: { clubsUsed: 0 } }));
+  const clubCounts = await db.select({ tenantId: clubs.tenantId, total: sql<number>`count(*)::int` }).from(clubs).groupBy(clubs.tenantId);
+  const usageMap = new Map(clubCounts.map((r) => [r.tenantId, r.total]));
+  const data = rows.map((t) => ({ ...t, usage: { clubsUsed: usageMap.get(t.id) ?? 0 } }));
   return paged(data, countRows[0]?.total ?? 0, query);
 }
 
@@ -43,6 +45,7 @@ export async function createTenant(input: any, actorUserId: string, ip?: string 
   validateTimezone(input.timezone ?? env.DEFAULT_TIMEZONE);
 
   return db.transaction(async (tx) => {
+    if ((input.clubModuleLimits ?? []).length > input.maxClubs) throw new AppError('QUOTA_EXCEEDED', 422, 'More club module limits than maxClubs');
     const slugExists = await tx.query.tenants.findFirst({ where: eq(tenants.slug, input.slug) });
     if (slugExists) throw new AppError('SLUG_TAKEN', 409, 'Tenant slug already exists');
     const email = input.owner.email.toLowerCase();
@@ -59,6 +62,7 @@ export async function createTenant(input: any, actorUserId: string, ip?: string 
       slug: input.slug,
       maxClubs: input.maxClubs,
       maxModulesPerClub: input.maxModulesPerClub,
+      clubModuleLimits: input.clubModuleLimits ?? [],
       currency: (input.currency ?? env.DEFAULT_CURRENCY).toUpperCase(),
       timezone: input.timezone ?? env.DEFAULT_TIMEZONE,
       locale: input.locale ?? env.DEFAULT_LOCALE,
@@ -94,7 +98,18 @@ export async function getTenant(id: string) {
     id: users.id, email: users.email, fullName: users.fullName, role: tenantMemberships.role, isActive: tenantMemberships.isActive,
   }).from(tenantMemberships).innerJoin(users, eq(tenantMemberships.userId, users.id))
     .where(eq(tenantMemberships.tenantId, id));
-  return { tenant, usage: { clubsUsed: 0, clubs: [] as any[] }, admins };
+  const clubList = await db.select({ id: clubs.id, name: clubs.name, slug: clubs.slug, status: clubs.status })
+    .from(clubs).where(eq(clubs.tenantId, id));
+  const moduleRows = await db.select({ clubId: clubModules.clubId, module: clubModules.module })
+    .from(clubModules).where(eq(clubModules.tenantId, id));
+  const modulesByClub = new Map<string, string[]>();
+  for (const m of moduleRows) {
+    const arr = modulesByClub.get(m.clubId) ?? [];
+    arr.push(m.module);
+    modulesByClub.set(m.clubId, arr);
+  }
+  const tenantClubs = clubList.map((c) => ({ ...c, modules: modulesByClub.get(c.id) ?? [] }));
+  return { tenant, usage: { clubsUsed: clubList.length, clubs: tenantClubs }, admins };
 }
 
 export async function patchTenant(id: string, input: any, actorUserId: string, ip?: string | null) {
@@ -124,6 +139,39 @@ export async function patchTenant(id: string, input: any, actorUserId: string, i
   });
   await audit({ tenantId: id, actorType: 'user', actorUserId, action: 'platform.tenant.update', entityType: 'tenant', entityId: id, before: current, after: updated, ip: ip ?? null });
   return updated;
+}
+
+export async function extendTenantLicense(tenantId: string, days: number, actorUserId: string, ip?: string | null) {
+  return db.transaction(async (tx) => {
+    const current = await tx.query.tenants.findFirst({ where: eq(tenants.id, tenantId) });
+    if (!current) throw new AppError('NOT_FOUND', 404, 'Tenant not found');
+    const now = new Date();
+    const currentExpiry = current.licenseExpiresAt ? new Date(current.licenseExpiresAt) : null;
+    const base = currentExpiry && currentExpiry > now ? currentExpiry : now;
+    const expiresAt = new Date(base.getTime() + days * 86400000);
+    const [updated] = await tx.update(tenants).set({ licenseExpiresAt: expiresAt, updatedAt: new Date() }).where(eq(tenants.id, tenantId)).returning();
+    await audit({ tenantId, actorType: 'user', actorUserId, action: 'platform.tenant.license.extend', entityType: 'tenant', entityId: tenantId, before: { licenseExpiresAt: current.licenseExpiresAt }, after: { licenseExpiresAt: expiresAt, days }, ip: ip ?? null }, tx);
+    return updated;
+  });
+}
+
+export async function setClubModules(tenantId: string, clubId: string, modules: string[], actorUserId: string, ip?: string | null) {
+  return db.transaction(async (tx) => {
+    const tenant = await tx.query.tenants.findFirst({ where: eq(tenants.id, tenantId) });
+    if (!tenant) throw new AppError('NOT_FOUND', 404, 'Tenant not found');
+    const club = await tx.query.clubs.findFirst({ where: and(eq(clubs.id, clubId), eq(clubs.tenantId, tenantId)) });
+    if (!club) throw new AppError('NOT_FOUND', 404, 'Club not found');
+    const allowed = new Set(['attendance', 'finance', 'history']);
+    const invalid = modules.filter((m) => !allowed.has(m));
+    if (invalid.length) throw new AppError('INVALID_MODULE', 422, `Módulos inválidos: ${invalid.join(', ')}`);
+    if (modules.length > tenant.maxModulesPerClub) throw new AppError('QUOTA_EXCEEDED', 422, `El club ya tiene ${modules.length} módulos y el máximo es ${tenant.maxModulesPerClub}`);
+    await tx.delete(clubModules).where(eq(clubModules.clubId, clubId));
+    if (modules.length) {
+      await tx.insert(clubModules).values(modules.map((module) => ({ tenantId, clubId, module: module as any })));
+    }
+    await audit({ tenantId, actorType: 'user', actorUserId, action: 'platform.tenant.club.modules.update', entityType: 'club', entityId: clubId, before: { modules }, after: { modules }, ip: ip ?? null }, tx);
+    return { clubId, modules };
+  });
 }
 
 export async function addAdmin(tenantId: string, input: any, actorUserId: string, ip?: string | null) {
