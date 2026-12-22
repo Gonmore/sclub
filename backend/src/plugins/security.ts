@@ -1,4 +1,4 @@
-﻿import cors from '@fastify/cors';
+import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
 import cookie from '@fastify/cookie';
 import rateLimit from '@fastify/rate-limit';

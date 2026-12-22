@@ -1,4 +1,4 @@
-﻿import { db } from '../db/client.js';
+import { db } from '../db/client.js';
 import { auditLogs } from '../db/schema/audit.js';
 
 export async function audit(input: {

@@ -1,4 +1,4 @@
-﻿import { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { platformApi, type Tenant } from '@/api/endpoints/platform';
 import { PageHeader } from '@/components/common/PageHeader';

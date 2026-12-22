@@ -1,4 +1,4 @@
-﻿import { createBrowserRouter, Navigate } from 'react-router-dom';
+import { createBrowserRouter, Navigate } from 'react-router-dom';
 import { AppShell } from '@/components/layout/AppShell';
 import { RequireAuth, RequirePlatformAdmin } from '@/components/guards/guards';
 import { LoginPage } from '@/features/auth/LoginPage';

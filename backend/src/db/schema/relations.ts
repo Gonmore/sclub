@@ -1,4 +1,4 @@
-﻿import { relations } from 'drizzle-orm';
+import { relations } from 'drizzle-orm';
 import { auditLogs } from './audit.js';
 import { oauthStates, refreshTokens, users } from './platform.js';
 import { tenantMemberships, tenants } from './tenancy.js';

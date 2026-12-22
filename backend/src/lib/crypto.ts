@@ -1,4 +1,4 @@
-﻿import { hash, verify, type Options } from '@node-rs/argon2';
+import { hash, verify, type Options } from '@node-rs/argon2';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 
 const argonOpts: Options = {

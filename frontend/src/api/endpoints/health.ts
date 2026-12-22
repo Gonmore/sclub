@@ -1,4 +1,4 @@
-﻿import { apiFetch } from '@/api/client';
+import { apiFetch } from '@/api/client';
 
 export const healthApi = {
   overview: (clubId: string, params: Record<string, string | undefined> = {}) => {

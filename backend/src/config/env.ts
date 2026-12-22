@@ -1,4 +1,4 @@
-﻿import { z } from 'zod';
+import { z } from 'zod';
 
 const bool = z.enum(['0', '1', 'true', 'false', 'TRUE', 'FALSE']).transform((v) => ['1', 'true', 'TRUE'].includes(v));
 const int = z.coerce.number().int();

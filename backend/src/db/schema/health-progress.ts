@@ -1,4 +1,4 @@
-﻿import { sql } from 'drizzle-orm';
+import { sql } from 'drizzle-orm';
 import { boolean, check, date, index, jsonb, numeric, pgTable, smallint, text, uuid, varchar } from 'drizzle-orm/pg-core';
 import { pk, timestamps } from './_shared.js';
 import { performanceContextEnum, performanceDirectionEnum } from './enums.js';

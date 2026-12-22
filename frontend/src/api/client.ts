@@ -1,4 +1,4 @@
-﻿import { env } from '@/config/env';
+import { env } from '@/config/env';
 import { useAuthStore } from '@/stores/auth.store';
 
 export type ApiError = { error: { code: string; message: string; details?: any; requestId?: string } };

@@ -1,4 +1,4 @@
-﻿import 'dotenv/config';
+import 'dotenv/config';
 import { env } from './config/env.js';
 import { buildApp } from './app.js';
 import { closeDb } from './db/client.js';

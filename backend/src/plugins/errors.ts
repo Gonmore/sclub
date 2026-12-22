@@ -1,4 +1,4 @@
-﻿import type { FastifyError, FastifyPluginAsync } from 'fastify';
+import type { FastifyError, FastifyPluginAsync } from 'fastify';
 import { ZodError } from 'zod';
 import { isAppError } from '../lib/errors.js';
 

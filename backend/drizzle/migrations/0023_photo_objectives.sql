@@ -1,4 +1,4 @@
-﻿ALTER TYPE file_purpose ADD VALUE IF NOT EXISTS 'club_photo';
+ALTER TYPE file_purpose ADD VALUE IF NOT EXISTS 'club_photo';
 ALTER TYPE file_purpose ADD VALUE IF NOT EXISTS 'division_photo';
 ALTER TYPE file_purpose ADD VALUE IF NOT EXISTS 'athlete_photo_extra';
 ALTER TYPE file_purpose ADD VALUE IF NOT EXISTS 'athlete_document';

@@ -1,4 +1,4 @@
-﻿export class AppError extends Error {
+export class AppError extends Error {
   readonly code: string;
   readonly statusCode: number;
   readonly details?: unknown;

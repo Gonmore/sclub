@@ -1,4 +1,4 @@
-﻿import { char, customType, numeric, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { char, customType, numeric, timestamp, uuid } from 'drizzle-orm/pg-core';
 
 export const citext = customType<{ data: string }>({ dataType: () => 'citext' });
 export const pk = () => uuid('id').primaryKey().defaultRandom();

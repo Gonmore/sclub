@@ -1,4 +1,4 @@
-﻿import { sql } from 'drizzle-orm';
+import { sql } from 'drizzle-orm';
 import { check, date, index, numeric, pgTable, smallint, text, uuid, varchar } from 'drizzle-orm/pg-core';
 import { pk, timestamps } from './_shared.js';
 import { conditionStatusEnum, injuryContextEnum, injurySeverityEnum, injuryStatusEnum, medicalDocTypeEnum } from './enums.js';

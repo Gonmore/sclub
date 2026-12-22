@@ -1,4 +1,4 @@
-﻿import { and, eq, gt, isNull } from 'drizzle-orm';
+import { and, eq, gt, isNull } from 'drizzle-orm';
 import { env } from '../../config/env.js';
 import { db } from '../../db/client.js';
 import { oauthStates, refreshTokens, users, staffMembers, tenantMemberships } from '../../db/schema/index.js';

@@ -1,4 +1,4 @@
-﻿import { SignJWT, jwtVerify } from 'jose';
+import { SignJWT, jwtVerify } from 'jose';
 import { env } from '../config/env.js';
 
 const secret = new TextEncoder().encode(env.JWT_ACCESS_SECRET);

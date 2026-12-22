@@ -1,4 +1,4 @@
-﻿import { create } from 'zustand';
+import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 
 type User = { id: string; email: string; fullName: string; isPlatformAdmin: boolean; mustChangePassword: boolean; isActive: boolean; avatarUrl?: string | null };

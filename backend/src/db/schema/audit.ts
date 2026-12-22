@@ -1,4 +1,4 @@
-﻿import { index, jsonb, timestamp, uuid, varchar } from 'drizzle-orm/pg-core';
+import { index, jsonb, timestamp, uuid, varchar } from 'drizzle-orm/pg-core';
 import { pgTable } from 'drizzle-orm/pg-core';
 import { pk } from './_shared.js';
 import { auditActorTypeEnum } from './enums.js';

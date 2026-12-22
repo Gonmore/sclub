@@ -1,4 +1,4 @@
-﻿import type { FastifyPluginAsync } from 'fastify';
+import type { FastifyPluginAsync } from 'fastify';
 import { and, eq } from 'drizzle-orm';
 import { db } from '../../db/client.js';
 import { tenantMemberships, tenants, clubs, clubModules, divisions, staffMembers, staffAssignments, staffRoles, files } from '../../db/schema/index.js';

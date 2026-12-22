@@ -1,4 +1,4 @@
-﻿import { apiFetch } from '@/api/client';
+import { apiFetch } from '@/api/client';
 
 export type User = { id: string; email: string; fullName: string; isPlatformAdmin: boolean; mustChangePassword: boolean; isActive: boolean; avatarUrl?: string | null };
 export type MeResponse = { user: User; isPlatformAdmin: boolean; mustChangePassword: boolean; memberships: Array<{ tenantId: string; tenantName: string; role: string; status: string }> };

@@ -1,4 +1,4 @@
-﻿import { pgEnum } from 'drizzle-orm/pg-core';
+import { pgEnum } from 'drizzle-orm/pg-core';
 
 export const tenantStatusEnum = pgEnum('tenant_status', ['active', 'suspended', 'archived']);
 export const tenantRoleEnum = pgEnum('tenant_role', ['owner', 'admin', 'member']);

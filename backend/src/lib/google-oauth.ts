@@ -1,4 +1,4 @@
-﻿import { createHash } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import { OAuth2Client } from 'google-auth-library';
 import { env } from '../config/env.js';
 

@@ -1,4 +1,4 @@
-﻿import { sql } from 'drizzle-orm';
+import { sql } from 'drizzle-orm';
 import { db } from '../db/client.js';
 
 export async function withAdvisoryLock<T>(key: string, fn: () => Promise<T>): Promise<T | null> {
