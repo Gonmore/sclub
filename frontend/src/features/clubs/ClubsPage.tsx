@@ -91,7 +91,7 @@ export function ClubsPage() {
               {clubsQ.data?.data.map((c: any) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
           </div>
-          {objClubId && <PhotoObjectivesPanel clubId={objClubId} title="Objetivos del club" />}
+          {objClubId && <PhotoObjectivesPanel clubId={objClubId} clubSlug={clubsQ.data?.data.find((c: any) => c.id === objClubId)?.slug} title="Objetivos del club" />}
         </div>
 
       <Dialog open={!!editId} onOpenChange={(o) => { if (!o) setEditId(null); }}>

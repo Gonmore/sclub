@@ -45,25 +45,45 @@ export const photoObjectivesRoutes: FastifyPluginAsync = async (app) => {
     const ctx = req.ctx!;
     const body = z.object({
       divisionId: z.string().uuid().optional().nullable(),
+      divisionIds: z.array(z.string().uuid()).optional(),
       scope: z.enum(['club','division','athlete']).default('club'),
       kind: z.enum(['image','document']).default('image'),
-      code: z.string().min(1).max(60),
+      code: z.string().max(60).optional(),
       name: z.string().min(1).max(120),
       description: z.string().max(500).optional(),
       targetCount: z.number().int().min(1).max(100).default(1),
       sortOrder: z.number().int().optional(),
     }).parse(req.body);
-    if (body.divisionId) {
-      const d = await db.query.divisions.findFirst({ where: and(eq(divisions.id, body.divisionId), eq(divisions.clubId, ctx.clubId)) });
-      if (!d) throw new AppError('NOT_FOUND', 404, 'Division not found');
+    const club = await db.query.clubs.findFirst({ where: eq(clubs.id, ctx.clubId) });
+    if (!club) throw new AppError('NOT_FOUND', 404, 'Club not found');
+    const scope = body.scope;
+    const ids = (scope === 'club') ? [null] : (body.divisionIds && body.divisionIds.length ? body.divisionIds : (body.divisionId ? [body.divisionId] : []));
+    if (scope !== 'club' && ids.length === 0) throw new AppError('VALIDATION_ERROR', 400, 'Selecciona al menos una division');
+    if (scope !== 'club') {
+      for (const did of ids) {
+        if (!did) continue;
+        const d = await db.query.divisions.findFirst({ where: and(eq(divisions.id, did as string), eq(divisions.clubId, ctx.clubId)) });
+        if (!d) throw new AppError('NOT_FOUND', 404, 'Division not found');
+      }
     }
-    const [row] = await db.insert(photoObjectives).values({
-      tenantId: ctx.tenantId, clubId: ctx.clubId, divisionId: body.divisionId || null,
-      scope: body.scope, kind: body.kind, code: body.code, name: body.name,
-      description: body.description || null, targetCount: body.targetCount, sortOrder: body.sortOrder || 0,
-      createdBy: req.authUser!.id,
-    }).returning();
-    return reply.status(201).send(row);
+    const baseCount = await db.select({ c: count() }).from(photoObjectives).where(eq(photoObjectives.clubId, ctx.clubId));
+    let seq = Number(baseCount[0] && baseCount[0].c ? baseCount[0].c : 0) + 1;
+    const slug = (club.slug || club.name).toUpperCase().replace(/[^A-Z0-9]/g, '');
+    const suffix = scope === 'club' ? '' : (scope === 'division' ? '_DIV' : '_ATH');
+    const created = [];
+    const divList = scope === 'club' ? [null] : ids;
+    for (const did of divList) {
+      const code = (body.code && body.code.trim()) ? body.code.trim() : ('OBJ_' + slug + suffix + '_' + String(seq).padStart(3, '0'));
+      const [row] = await db.insert(photoObjectives).values({
+        tenantId: ctx.tenantId, clubId: ctx.clubId, divisionId: did,
+        scope: scope as any, kind: body.kind, code, name: body.name,
+        description: body.description || null, targetCount: body.targetCount, sortOrder: body.sortOrder || 0,
+        createdBy: req.authUser!.id,
+      }).returning();
+      created.push(row);
+      seq++;
+    }
+    return reply.status(201).send(created.length === 1 ? created[0] : created);
   });
 
   app.patch('/:clubId/photo-objectives/:id', { preHandler: [authenticate, clubContext, requirePermission('club.manage')] }, async (req) => {
