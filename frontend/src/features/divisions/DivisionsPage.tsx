@@ -13,6 +13,7 @@ import { clubsApi, type Division } from '@/api/endpoints/clubs';
 import { useCtxStore } from '@/stores/context.store';
 import { useMeContext } from '@/hooks/usePermissions';
 import { useAuthStore } from '@/stores/auth.store';
+import { PhotoObjectivesPanel } from '@/components/common/PhotoObjectivesPanel';
 import { validateFields, type FieldErrors } from '@/lib/form';
 
 const KIND_LABELS: Record<string, string> = { school: 'Escolar', youth: 'Inferior', reserve: 'Reserva', senior: 'Mayor' };
@@ -113,6 +114,7 @@ export function DivisionsPage() {
           ))}
         </div>
       )}
+      {clubId && <div className="mt-4"><PhotoObjectivesPanel clubId={clubId} title="Objetivos de la división" /></div>}
 
       <Dialog open={open} onOpenChange={(o) => { if (!o) setOpen(false); }}>
         <DialogContent>

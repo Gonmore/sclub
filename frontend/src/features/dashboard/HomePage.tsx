@@ -28,7 +28,7 @@ export function HomePage() {
                 </div>
                 <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${t.status === 'active' ? 'bg-success text-white' : 'bg-slate-200 text-slate-700'}`}>{t.status}</span>
               </div>
-              <div className="text-sm text-muted">Cluyes {t.usage?.clubsUsed ?? 0}/{t.maxClubs} · Módulos máx. {t.maxModulesPerClub}</div>
+              <div className="text-sm text-muted">Clubes {t.usage?.clubsUsed ?? 0}/{t.maxClubs} · Módulos máx. {t.maxModulesPerClub}</div>
               <div className="text-xs text-muted">
                 {t.createdAt ? `Creado ${new Date(t.createdAt).toLocaleDateString()}` : 'Sin fecha'}{t.currency ? ` · ${t.currency}` : ''}{t.timezone ? ` · ${t.timezone}` : ''}
               </div>

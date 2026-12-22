@@ -92,3 +92,11 @@
 - `GET/POST /clubs/:clubId/athletes/:aid/performance/tests` — batch por sesión (`preseason|regular|offseason`); POST devuelve resumen tendencia/contexto.
 - `GET /clubs/:clubId/athletes/:aid/performance/progress?metricKeys=` · `GET /clubs/:clubId/athletes/:aid/sports-summary`.
 - Permisos: lecturas gated por módulo `history`; escrituras salud `medical.write`, rendimiento/métricas `physical.write`.
+
+### Extensión Objetivos de imágenes/documentación · Estado: Implementado
+- GET /clubs/:clubId/photo-objectives?divisionId&scope&athleteId — lista objetivos con progreso (current/target; para scope athlete: completedAthletes/totalAthletes).
+- POST /clubs/:clubId/photo-objectives — crea objetivo (scope club/division/athlete, kind image/document, code, name, targetCount).
+- PATCH /clubs/:clubId/photo-objectives/:id, DELETE .../:id (soft).
+- POST /clubs/:clubId/photo-objectives/:id/files — vincula un archivo ready (ileId, thleteId?).
+- DELETE /clubs/:clubId/photo-objectives/:id/files/:fileId.
+- Propósitos de archivo nuevos: club_photo, division_photo, thlete_photo_extra, thlete_document.

@@ -5,7 +5,8 @@ export const tenantRoleEnum = pgEnum('tenant_role', ['owner', 'admin', 'member']
 export const oauthPurposeEnum = pgEnum('oauth_purpose', ['staff_login', 'attendance_checkin', 'absence_request', 'athlete_register']);
 export const auditActorTypeEnum = pgEnum('audit_actor_type', ['user', 'athlete', 'system']);
 export const filePurposeEnum = pgEnum('file_purpose', ['club_logo', 'opponent_logo', 'athlete_photo', 'staff_photo',
-  'absence_attachment', 'medical_document', 'finance_attachment', 'sponsorship_contract', 'other']);
+  'absence_attachment', 'medical_document', 'finance_attachment', 'sponsorship_contract', 'other',
+  'club_photo', 'division_photo', 'athlete_photo_extra', 'athlete_document']);
 export const fileStatusEnum = pgEnum('file_status', ['pending', 'ready', 'deleted']);
 export const moduleCodeEnum = pgEnum('module_code', ['attendance', 'finance', 'history']);
 export const clubStatusEnum = pgEnum('club_status', ['active', 'archived']);
@@ -56,3 +57,8 @@ export const competitionTeamStatusEnum = pgEnum('competition_team_status', ['act
 export const competitionTeamSourceEnum = pgEnum('competition_team_source', ['manual', 'copied', 'promoted']);
 export const performanceContextEnum = pgEnum('performance_context', ['preseason', 'regular', 'offseason']);
 export const performanceDirectionEnum = pgEnum('performance_direction', ['higher_better', 'lower_better']);
+
+export const photoObjectiveScopeEnum = pgEnum('photo_objective_scope', ['club', 'division', 'athlete']);
+export const photoObjectiveKindEnum = pgEnum('photo_objective_kind', ['image', 'document']);
+
+

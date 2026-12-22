@@ -73,6 +73,9 @@ Implementado F5–F7. `JOBS_ENABLED`. generateSessions, autoClose, generateFeeCh
 ## 12. Convenciones de UI (PWA móvil) — obligatorio
 - **Todas las vistas** deben verse bien a **360 px** (móvil) y 1280 px (escritorio). Base `grid grid-cols-1 lg:grid-cols-[...]`; filas `flex-col sm:flex-row` o una línea con `truncate`; acciones `w-full sm:w-auto`; targets táctiles ≥ 44 px; sin scroll horizontal; `pb` seguro.
 - **Todos los modales** usan `components/ui/dialog.tsx`: `w-[92vw] max-w-md max-h-[85vh] overflow-y-auto`, cabecera fija, cuerpo con scroll, acciones `flex-col sm:flex-row`. No crear modales ad-hoc.
+- **Validación de formularios**: nunca mostrar el genérico "Invalid request". El backend (src/plugins/errors.ts) traduce issues de Zod a Campo: es requerido/... y los incluye en error.message; el cliente (rontend/src/api/client.ts) muestra ese mensaje. En formularios nuevos/edición: validar campos requeridos antes de enviar, marcar *, mostrar error inline por campo y no bloquear el botón solo por disabled sin feedback (permitir submit → mostrar errores).
+- **Codificación de textos UI**: todo archivo fuente/UI debe guardarse en **UTF-8** (sin mojibake tipo Ã³, Ã±, Â·). No pegar/reescribir textos con encoding dañado; verificar con búsqueda de Ã|Â|â€ antes de cerrar cambios.
+- **Menú y permisos**: el nav se renderiza según rol/permisos y módulos del contexto (/me/context); mientras el contexto carga o no está resuelto, no ocultar la navegación base (evita el caso “solo Inicio/Cerrar sesión”).
 - **Verificación por fase**: revisar cada vista nueva a 360 px y 1280 px antes de cerrar.
 
 ## 13. Refinamientos de competencias (FIFA-like) — 2026-12-02/03
@@ -88,3 +91,4 @@ Implementado F5–F7. `JOBS_ENABLED`. generateSessions, autoClose, generateFeeCh
 - **Permisos**: lecturas gated por módulo `history`; escrituras `medical.write` (salud/lesiones) y `physical.write` (rendimiento/métricas).
 - **UI**: selector `< Jornada X / N >` centrado con fecha/estado; partido 1 fila `H h : a A (OK)`; completado propio → nota (historial), ajeno → editar; propio borde sólido + Preparar abajo; tabla con flechas a la derecha del nombre; rivales grid con lápiz (modal activar/desactivar/relegar/nombre/logo).
 - **Seed demo**: `Liga Clausura 2026` (10 equipos, 18 jornadas, md1–4 completadas, md5 en progreso, resto pendiente).
+

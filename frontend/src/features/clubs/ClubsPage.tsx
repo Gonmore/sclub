@@ -13,6 +13,7 @@ import { clubsApi, disciplinesApi } from '@/api/endpoints/clubs';
 import { uploadFile } from '@/api/endpoints/files';
 import { useMeContext } from '@/hooks/usePermissions';
 import { useCtxStore } from '@/stores/context.store';
+import { PhotoObjectivesPanel } from '@/components/common/PhotoObjectivesPanel';
 import { validateFields, type FieldErrors } from '@/lib/form';
 
 const MODULE_LABELS: Record<string, string> = { attendance: 'Asistencia', finance: 'Finanzas', history: 'Históricos' };
@@ -31,6 +32,7 @@ export function ClubsPage() {
   const me = useMeContext();
   const [editId, setEditId] = useState<string | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
+  const [objClubId, setObjClubId] = useState<string | null>(null);
   const tenantId = ctx.tenantId ?? me.data?.tenants[0]?.id ?? null;
   const tenant = me.data?.tenants.find((t) => t.id === tenantId);
 
@@ -81,6 +83,16 @@ export function ClubsPage() {
           </div>
         </div>
       )}
+      <div className="mt-4 space-y-2">
+          <div className="flex items-center gap-2">
+            <Label>Club para objetivos</Label>
+            <select className="h-9 rounded-sm border border-border bg-white px-2" value={objClubId ?? ''} onChange={(e) => setObjClubId(e.target.value || null)}>
+              <option value="">Selecciona un club...</option>
+              {clubsQ.data?.data.map((c: any) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
+          </div>
+          {objClubId && <PhotoObjectivesPanel clubId={objClubId} title="Objetivos del club" />}
+        </div>
 
       <Dialog open={!!editId} onOpenChange={(o) => { if (!o) setEditId(null); }}>
         <DialogContent>

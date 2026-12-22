@@ -393,3 +393,8 @@
 - **Reportes**: `history` agrega kinds `health` y `performance` y `athleteId` para drill-down a `/health-progress`.
 - **Fix**: se quitó BOM UTF-8 de `0018_health_progress.sql` y `_journal.json` (rompía `JSON.parse` del migrador Drizzle).
 - **Verificación**: `cd backend && npx tsc --noEmit` OK; `cd frontend && npm run build` OK. Migración SQL no aplicada en esta sesión.
+
+## 2026-12-22 · Objetivos de imágenes/documentación
+- **Resumen**: módulo base para definir objetivos de imágenes/documentación por club/división/jugador y seguir progreso. Backend: migración 0023 (photo_objectives, photo_objective_files), endpoints CRUD + vinculación de archivos, nuevos propósitos de archivo. Frontend: panel reutilizable en Clubes y Divisiones, botón Objetivos/Docs en Plantilla con carga por objetivo. Validación de archivos ready y conteo de progreso.
+- **Archivos**: backend/src/db/schema/{enums,photo-objectives}.ts, backend/drizzle/migrations/0023_photo_objectives.sql, backend/src/modules/photo-objectives/*, backend/src/app.ts, backend/src/modules/files/files.routes.ts; frontend/src/api/endpoints/photoObjectives.ts, frontend/src/components/common/PhotoObjectivesPanel.tsx, frontend/src/features/{clubs/ClubsPage,divisions/DivisionsPage,roster/RosterPage}.tsx; docs.
+- **Verificación**: backend typecheck OK; frontend typecheck + build OK.

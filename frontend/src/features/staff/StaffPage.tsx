@@ -21,8 +21,8 @@ const PERM_LABEL: Record<string, string> = {
   'staff.read': 'Ver personal', 'staff.write': 'Editar personal', 'competition.read': 'Ver competencias',
   'competition.write': 'Editar competencias', 'match.events.write': 'Eventos partido', 'inventory.read': 'Ver inventario',
   'inventory.write': 'Operar inventario', 'attendance.read': 'Ver asistencia', 'attendance.manage': 'Gestionar asistencia',
-  'finance.read': 'Ver finanzas', 'finance.write': 'Operar finanzas', 'history.read': 'Ver histÃ³ricos',
-  'medical.read': 'Ver historia clÃ­nica', 'medical.write': 'Editar historia clÃ­nica', 'physical.write': 'Registrar antropometrÃ­a',
+  'finance.read': 'Ver finanzas', 'finance.write': 'Operar finanzas', 'history.read': 'Ver históricos',
+  'medical.read': 'Ver historia clínica', 'medical.write': 'Editar historia clínica', 'physical.write': 'Registrar antropometría',
   'reports.read': 'Ver reportes',
 };
 
@@ -108,7 +108,7 @@ export function StaffPage() {
       if (canManage && tenantId && role !== 'none') await membersApi.add(tenantId, { email, fullName: `${firstName} ${lastName}`.trim(), role, password: password || undefined });
       return staff;
     },
-    onSuccess: () => { setAddOpen(false); setFirstName(''); setLastName(''); setEmail(''); setRole('none'); setPassword(''); setIsClubAdmin(false); invalidate(); },
+    onSuccess: () => { setAddOpen(false); setFirstName(''); setLastName(''); setEmail(''); setRole('none'); setPassword(''); setIsClubAdmin(false); setAddErrors({}); invalidate(); },
   });
 
   const createRole = useMutation({
@@ -116,7 +116,7 @@ export function StaffPage() {
       if (!tenantId) throw new Error('Sin tenant');
       return staffApi.createRole(tenantId, { code: slugify(newRoleName), name: newRoleName.trim(), permissions: newPerms });
     },
-    onSuccess: () => { setAddRoleOpen(false); setNewRoleName(''); setBaseRoleId(''); setNewPerms([]); qc.invalidateQueries({ queryKey: ['staff-roles', tenantId] }); },
+    onSuccess: () => { setAddRoleOpen(false); setNewRoleName(''); setBaseRoleId(''); setNewPerms([]); setRoleFieldErrors({}); setRoleError(null); qc.invalidateQueries({ queryKey: ['staff-roles', tenantId] }); },
     onError: (e: any) => setRoleError(e?.data?.error?.message ?? 'Error al crear rol'),
   });
 
@@ -144,7 +144,7 @@ export function StaffPage() {
         }
       }
     },
-    onSuccess: () => { setEdit(null); setPassword(''); invalidate(); qc.invalidateQueries({ queryKey: ['staff-roles', tenantId] }); },
+    onSuccess: () => { setEdit(null); setPassword(''); setEditErrors({}); invalidate(); qc.invalidateQueries({ queryKey: ['staff-roles', tenantId] }); },
   });
 
   function openEdit(r: Row) {
@@ -215,9 +215,9 @@ export function StaffPage() {
                   <option value="owner">Owner</option>
                 </select>
                 {(role === 'owner' || role === 'admin') && <div className="text-xs text-muted">Owner/Admin tienen permisos totales en el tenant y sus clubes.</div>}
-                {role === 'member' && <div className="text-xs text-muted">Los miembros tienen permisos segÃºn su rol/asignaciÃ³n de staff.</div>}
+                {role === 'member' && <div className="text-xs text-muted">Los miembros tienen permisos según su rol/asignación de staff.</div>}
               </div>
-              {role !== 'none' && <div className="space-y-1"><Label>ContraseÃ±a (opcional, para login local)</Label><Input type="password" value={password} onChange={(e)=>setPassword(e.target.value)} /></div>}
+              {role !== 'none' && <div className="space-y-1"><Label>Contraseña (opcional, para login local)</Label><Input type="password" value={password} onChange={(e)=>setPassword(e.target.value)} /></div>}
             </>}
             {createStaff.error && <div className="text-sm text-danger">{(createStaff.error as any)?.data?.error?.message ?? 'Error'}</div>}
             <Button className="w-full" disabled={createStaff.isPending || !firstName || !lastName || !email} onClick={()=>createStaff.mutate()}>
@@ -247,7 +247,7 @@ export function StaffPage() {
                 </label>
               ))}
             </div>
-            <div className="text-[11px] text-muted">El cÃ³digo se genera automÃ¡ticamente desde el nombre. El rol es del tenant y se asigna por divisiÃ³n al personal.</div>
+            <div className="text-[11px] text-muted">El código se genera automáticamente desde el nombre. El rol es del tenant y se asigna por división al personal.</div>
             {roleError && <div className="text-sm text-danger">{roleError}</div>}
             <div className="flex gap-2">
               <Button className="flex-1" disabled={createRole.isPending || !newRoleName.trim()} onClick={()=>createRole.mutate()}>{createRole.isPending ? 'Guardando...' : 'Crear rol'}</Button>
@@ -259,9 +259,9 @@ export function StaffPage() {
 
       <Dialog open={assignOpen} onOpenChange={(o)=>{ if(!o) setAssignOpen(false); }}>
         <DialogContent>
-          <DialogHeader title="Asignar rol a divisiÃ³n" />
+          <DialogHeader title="Asignar rol a división" />
           <div className="space-y-3">
-            <div className="space-y-1"><Label>DivisiÃ³n</Label>
+            <div className="space-y-1"><Label>División</Label>
               <select className="h-11 w-full rounded-sm border border-border bg-white px-2" value={assignDiv} onChange={(e)=>setAssignDiv(e.target.value)}>
                 <option value="">Selecciona...</option>
                 {divisions.map((d:any)=><option key={d.id} value={d.id}>{d.name}</option>)}
@@ -275,7 +275,7 @@ export function StaffPage() {
             </div>
             <div className="grid grid-cols-2 gap-2">
               <div className="space-y-1"><Label>Desde</Label><Input type="date" value={assignDate} onChange={(e)=>setAssignDate(e.target.value)} /></div>
-              <div className="space-y-1"><Label>Head</Label><label className="flex h-11 items-center gap-2 text-sm"><input type="checkbox" checked={assignHead} onChange={(e)=>setAssignHead(e.target.checked)} /> SÃ­</label></div>
+              <div className="space-y-1"><Label>Head</Label><label className="flex h-11 items-center gap-2 text-sm"><input type="checkbox" checked={assignHead} onChange={(e)=>setAssignHead(e.target.checked)} /> Sí</label></div>
             </div>
             {assignError && <div className="text-sm text-danger">{assignError}</div>}
             <div className="flex gap-2">
@@ -302,9 +302,9 @@ export function StaffPage() {
                   <option value="owner">Owner</option>
                 </select>
                 {(role === 'owner' || role === 'admin') && <div className="text-xs text-muted">Owner/Admin tienen permisos totales en el tenant y sus clubes.</div>}
-                {role === 'member' && <div className="text-xs text-muted">Los miembros tienen permisos segÃºn su rol/asignaciÃ³n de staff.</div>}
+                {role === 'member' && <div className="text-xs text-muted">Los miembros tienen permisos según su rol/asignación de staff.</div>}
               </div>
-              {role !== 'none' && !edit?.member && <div className="space-y-1"><Label>ContraseÃ±a (opcional)</Label><Input type="password" value={password} onChange={(e)=>setPassword(e.target.value)} /></div>}
+              {role !== 'none' && !edit?.member && <div className="space-y-1"><Label>Contraseña (opcional)</Label><Input type="password" value={password} onChange={(e)=>setPassword(e.target.value)} /></div>}
               {edit?.member && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={memberActive} onChange={(e)=>setMemberActive(e.target.checked)} /> Acceso activo</label>}
             </>}
             {edit?.staff && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={isClubAdmin} onChange={(e)=>setIsClubAdmin(e.target.checked)} /> Admin de club (acceso total al club)</label>}
@@ -317,8 +317,8 @@ export function StaffPage() {
                 {(edit.staff.assignments ?? []).length === 0 && <div className="text-xs text-muted">Sin roles asignados a divisiones.</div>}
                 {(edit.staff.assignments ?? []).map((a: any) => (
                   <div key={a.id} className="flex items-center justify-between gap-2 text-xs">
-                    <span className="min-w-0">{roleName(a.staffRoleId)} <span className="text-muted">Â· {divName(a.divisionId)}</span>{a.isHead && <Badge className="ml-1">Head</Badge>}</span>
-                    <span className="text-muted">{a.startsOn}{a.endsOn ? ` â†’ ${a.endsOn}` : ' (sin fin)'}</span>
+                    <span className="min-w-0">{roleName(a.staffRoleId)} <span className="text-muted">· {divName(a.divisionId)}</span>{a.isHead && <Badge className="ml-1">Head</Badge>}</span>
+                    <span className="text-muted">{a.startsOn}{a.endsOn ? ` → ${a.endsOn}` : ' (sin fin)'}</span>
                   </div>
                 ))}
               </div>
@@ -333,6 +333,8 @@ export function StaffPage() {
     </div>
   );
 }
+
+
 
 
 

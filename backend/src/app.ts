@@ -30,6 +30,7 @@ import { financeRoutes } from './modules/finance/finance.routes.js';
 import { sportsHistoryRoutes } from './modules/sports-history/sports-history.routes.js';
 import { medicalRoutes } from './modules/medical/medical.routes.js';
 import { healthProgressRoutes } from './modules/health-progress/health-progress.routes.js';
+import { photoObjectivesRoutes } from './modules/photo-objectives/photo-objectives.routes.js';
 
 export async function buildApp() {
   const app = Fastify({
@@ -57,6 +58,8 @@ export async function buildApp() {
     await app.register(swaggerUi, { routePrefix: '/api/docs' });
   }
 
+  const FIELD_LABELS = { name: 'Nombre', slug: 'Slug', email: 'Email', password: 'Contrasena', fullName: 'Nombre completo', firstName: 'Nombre', lastName: 'Apellido', clubId: 'Club', tenantId: 'Tenant', divisionId: 'Division', disciplineId: 'Disciplina', amount: 'Monto', description: 'Descripcion', title: 'Titulo', kind: 'Tipo', quantity: 'Cantidad', code: 'Codigo', targetCount: 'Cantidad objetivo', scope: 'Alcance' };
+  const formatIssues = (issues: any[]) => { if (!Array.isArray(issues) || issues.length === 0) return 'Solicitud invalida'; return issues.slice(0, 4).map((i) => { const path = Array.isArray(i && i.path) ? i.path .filter((pp: any) => typeof pp === 'string' || typeof pp === 'number').join('.') : ''; const label = (FIELD_LABELS as any)[path] || (FIELD_LABELS as any)[(path.split('.').pop()) || ''] || path || 'Campo'; const raw = (typeof i?.message === 'string') ? i.message : 'invalido'; const msg = /required/i.test(raw) ? 'es requerido' : raw; return label + ': ' + msg; }).join('. '); };
   app.setErrorHandler((err: any, req, reply) => {
     const requestId = req.id;
     if (isAppError(err)) {
@@ -66,12 +69,12 @@ export async function buildApp() {
     }
     if (err instanceof ZodError) {
       return reply.status(400).send({
-        error: { code: 'VALIDATION_ERROR', message: 'Invalid request', details: { issues: err.issues }, requestId },
+        error: { code: 'VALIDATION_ERROR', message: formatIssues(err.issues), details: { issues: err.issues }, requestId },
       });
     }
-    if (err?.code === 'FST_ERR_VALIDATION' || err?.validation) {
+    if (err && (err.code === 'FST_ERR_VALIDATION' || err.validation)) {
       return reply.status(400).send({
-        error: { code: 'VALIDATION_ERROR', message: 'Invalid request', details: { issues: err.validation }, requestId },
+        error: { code: 'VALIDATION_ERROR', message: formatIssues(err.validation), details: { issues: err.validation }, requestId },
       });
     }
     if (err?.statusCode === 429) {
@@ -113,3 +116,5 @@ export async function buildApp() {
 
   return app;
 }
+
+
