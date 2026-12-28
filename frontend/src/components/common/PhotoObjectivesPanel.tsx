@@ -6,7 +6,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogHeader } from '@/components/ui/dialog';
-import { Plus, Trash2, Pencil } from 'lucide-react';
+import { Plus, Trash2, Pencil, ChevronLeft, ChevronRight } from 'lucide-react';
 import { photoObjectivesApi, type PhotoObjective } from '@/api/endpoints/photoObjectives';
 import { clubsApi } from '@/api/endpoints/clubs';
 
@@ -23,11 +23,10 @@ export function PhotoObjectivesPanel({ clubId, clubSlug, title }: { clubId: stri
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<PhotoObjective | null>(null);
-  const [name, setName] = useState('');
-  const [code, setCode] = useState('');
   const [scope, setScope] = useState<'club' | 'division' | 'athlete'>('club');
   const [kind, setKind] = useState<'image' | 'document'>('image');
-  const [targetCount, setTargetCount] = useState('1');
+  const [qty, setQty] = useState(1);
+  const [names, setNames] = useState<string[]>(['']);
   const [selectedDivs, setSelectedDivs] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
 
@@ -35,22 +34,21 @@ export function PhotoObjectivesPanel({ clubId, clubSlug, title }: { clubId: stri
   const divsQ = useQuery({ queryKey: ['divs', clubId], queryFn: () => clubsApi.divisions(clubId) });
 
   const slug = (clubSlug || clubId.slice(0, 6)).toUpperCase().replace(/[^A-Z0-9]/g, '');
-  const suffix = scope === 'club' ? '' : (scope === 'division' ? '_DIV' : '_ATH');
-  const existingCount = (q.data?.length ?? 0) + 1;
-  const autoCode = 'OBJ_' + slug + suffix + '_' + String(existingCount).padStart(3, '0');
 
   const save = useMutation({
     mutationFn: async () => {
-      const body: any = { scope, kind, code: (code.trim() || autoCode), name: name.trim(), targetCount: Number(targetCount) || 1 };
-      if (scope === 'club') {
-        body.divisionIds = [];
-      } else {
-        body.divisionIds = selectedDivs;
+      const divList = scope === 'club' ? [null] : selectedDivs;
+      for (const did of divList) {
+        for (const n of names) {
+          const nm = n.trim();
+          if (!nm) continue;
+          const body: any = { scope, kind, name: nm, targetCount: 1, divisionId: did, divisionIds: scope === 'club' ? [] : [did] };
+          if (editing) await photoObjectivesApi.update(clubId, editing.id, body);
+          else await photoObjectivesApi.create(clubId, body);
+        }
       }
-      if (editing) return photoObjectivesApi.update(clubId, editing.id, body);
-      return photoObjectivesApi.create(clubId, body);
     },
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['photo-obj', clubId] }); setOpen(false); setEditing(null); setName(''); setCode(''); setTargetCount('1'); setSelectedDivs([]); setError(null); },
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['photo-obj', clubId] }); setOpen(false); setEditing(null); setQty(1); setNames(['']); setSelectedDivs([]); setError(null); },
     onError: (e: any) => setError(e?.message || 'Error'),
   });
 
@@ -59,9 +57,20 @@ export function PhotoObjectivesPanel({ clubId, clubSlug, title }: { clubId: stri
     onSuccess: () => qc.invalidateQueries({ queryKey: ['photo-obj', clubId] }),
   });
 
-  function openCreate() { setEditing(null); setName(''); setCode(''); setScope('club'); setKind('image'); setTargetCount('1'); setSelectedDivs([]); setError(null); setOpen(true); }
-  function openEdit(o: PhotoObjective) { setEditing(o); setName(o.name); setCode(o.code); setScope(o.scope); setKind(o.kind); setTargetCount(String(o.targetCount)); setSelectedDivs(o.divisionId ? [o.divisionId] : []); setError(null); setOpen(true); }
+  function openCreate() { setEditing(null); setScope('club'); setKind('image'); setQty(1); setNames(['']); setSelectedDivs([]); setError(null); setOpen(true); }
+  function openEdit(o: PhotoObjective) { setEditing(o); setScope(o.scope); setKind(o.kind); setQty(1); setNames([o.name]); setSelectedDivs(o.divisionId ? [o.divisionId] : []); setError(null); setOpen(true); }
   function toggleDiv(id: string) { setSelectedDivs((prev) => prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]); }
+  function changeQty(n: number) {
+    const v = Math.max(1, n);
+    setQty(v);
+    setNames((prev) => {
+      const next = [...prev];
+      while (next.length < v) next.push('');
+      while (next.length > v) next.pop();
+      return next;
+    });
+  }
+  const placeholder = kind === 'image' ? 'foto carnet' : 'certificado de nacimiento';
 
   return (
     <Card>
@@ -96,9 +105,6 @@ export function PhotoObjectivesPanel({ clubId, clubSlug, title }: { clubId: stri
           <DialogHeader title={editing ? 'Editar objetivo' : 'Nuevo objetivo'} />
           <div className="space-y-3">
             {error && <div className="text-sm text-danger">{error}</div>}
-            <div className="space-y-1"><Label>Nombre *</Label><Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Foto carnet, CI anverso, etc." /></div>
-            <div className="space-y-1"><Label>Código (auto si vacío)</Label><Input value={code} onChange={(e) => setCode(e.target.value)} placeholder={autoCode} /></div>
-            <div className="text-xs text-muted">Se generará: {autoCode}</div>
             <div className="grid grid-cols-2 gap-2">
               <div className="space-y-1"><Label>Alcance</Label>
                 <select className="h-11 w-full rounded-sm border border-border bg-white px-2" value={scope} onChange={(e) => setScope(e.target.value as any)}>
@@ -128,8 +134,21 @@ export function PhotoObjectivesPanel({ clubId, clubSlug, title }: { clubId: stri
                 {selectedDivs.length === 0 && <div className="text-xs text-danger">Selecciona al menos una división</div>}
               </div>
             )}
-            <div className="space-y-1"><Label>Cantidad objetivo</Label><Input type="number" value={targetCount} onChange={(e) => setTargetCount(e.target.value)} /></div>
-            <Button className="w-full" disabled={save.isPending || !name.trim() || (scope !== 'club' && selectedDivs.length === 0)} onClick={() => save.mutate()}>{save.isPending ? 'Guardando...' : 'Guardar'}</Button>
+            <div className="space-y-1">
+              <Label>Cantidad</Label>
+              <div className="flex items-center gap-3">
+                <button type="button" className="h-12 w-12 rounded border border-border text-2xl font-bold" onClick={() => changeQty(qty - 1)}>‹</button>
+                <div className="text-3xl font-bold w-12 text-center">{qty}</div>
+                <button type="button" className="h-12 w-12 rounded border border-border text-2xl font-bold" onClick={() => changeQty(qty + 1)}>›</button>
+              </div>
+            </div>
+            <div className="space-y-2">
+              <Label>Nombres</Label>
+              {names.map((n, i) => (
+                <Input key={i} value={n} onChange={(e) => setNames((prev) => prev.map((x, j) => j === i ? e.target.value : x))} placeholder={placeholder} />
+              ))}
+            </div>
+            <Button className="w-full" disabled={save.isPending || names.every((n) => !n.trim()) || (scope !== 'club' && selectedDivs.length === 0)} onClick={() => save.mutate()}>{save.isPending ? 'Guardando...' : 'Guardar'}</Button>
           </div>
         </DialogContent>
       </Dialog>
