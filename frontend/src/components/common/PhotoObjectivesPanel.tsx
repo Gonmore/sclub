@@ -19,6 +19,21 @@ function ProgressBar({ current, target }: { current: number; target: number }) {
   );
 }
 
+function CircleProgress({ current, total }: { current: number; total: number }) {
+  const pct = total > 0 ? Math.min(100, (current / total) * 100) : 0;
+  const r = 22;
+  const c = 2 * Math.PI * r;
+  const dash = (pct / 100) * c;
+  return (
+    <svg width="56" height="56" viewBox="0 0 56 56">
+      <circle cx="28" cy="28" r={r} fill="none" stroke="#e2e8f0" strokeWidth="6" />
+      <circle cx="28" cy="28" r={r} fill="none" stroke="#059669" strokeWidth="6"
+        strokeDasharray={dash + ' ' + c} strokeLinecap="round" transform="rotate(-90 28 28)" />
+      <text x="28" y="32" textAnchor="middle" fontSize="11" fontWeight="700" fill="#0f172a">{Math.round(pct)}%</text>
+    </svg>
+  );
+}
+
 export function PhotoObjectivesPanel({ clubId, clubSlug, title }: { clubId: string; clubSlug?: string; title?: string }) {
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
@@ -29,9 +44,11 @@ export function PhotoObjectivesPanel({ clubId, clubSlug, title }: { clubId: stri
   const [names, setNames] = useState<string[]>(['']);
   const [selectedDivs, setSelectedDivs] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
 
   const q = useQuery({ queryKey: ['photo-obj', clubId], queryFn: () => photoObjectivesApi.list(clubId) });
   const divsQ = useQuery({ queryKey: ['divs', clubId], queryFn: () => clubsApi.divisions(clubId) });
+  const divName = (id: string | null) => (id ? (divsQ.data ?? []).find((d: any) => d.id === id)?.name ?? 'División' : 'Club');
 
   const slug = (clubSlug || clubId.slice(0, 6)).toUpperCase().replace(/[^A-Z0-9]/g, '');
 
@@ -72,31 +89,92 @@ export function PhotoObjectivesPanel({ clubId, clubSlug, title }: { clubId: stri
   }
   const placeholder = kind === 'image' ? 'foto carnet' : 'certificado de nacimiento';
 
+  function groupKey(o: PhotoObjective) { return o.scope + '|' + (o.divisionId || 'club'); }
+  function renderGroup(kindFilter: 'image' | 'document') {
+    const items = (q.data ?? []).filter((o: PhotoObjective) => o.kind === kindFilter);
+    if (items.length === 0) return <div className="text-sm text-muted">Sin objetivos.</div>;
+    const groups = new Map<string, PhotoObjective[]>();
+    for (const o of items) {
+      const k = groupKey(o);
+      if (!groups.has(k)) groups.set(k, []);
+      groups.get(k)!.push(o);
+    }
+    return (
+      <div className="space-y-3">
+        {[...groups.entries()].map(([gk, objs]) => {
+          const first = objs[0];
+          const isAthlete = first.scope === 'athlete';
+          const expandedKey = gk + kindFilter;
+          const isExp = !!expanded[expandedKey];
+          const aggCurrent = objs.reduce((a, o) => a + (o.current ?? 0), 0);
+          const aggTarget = objs.reduce((a, o) => a + (o.target ?? o.targetCount), 0);
+          const completedAthletes = objs[0]?.completedAthletes ?? 0;
+          const totalAthletes = objs[0]?.totalAthletes ?? 0;
+          return (
+            <div key={gk} className="border border-border rounded p-3 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <Badge className="bg-slate-200 text-slate-700">{first.scope === 'club' ? 'Club' : first.scope === 'division' ? 'División' : 'Jugador'}</Badge>
+                  <Badge className="bg-primary/10 text-primary">{divName(first.divisionId)}</Badge>
+                  <span className="text-xs text-muted">{objs.length} objetivo(s)</span>
+                </div>
+                <button className="text-primary text-xs" onClick={() => setExpanded((p) => ({ ...p, [expandedKey]: !isExp }))}>
+                  {isExp ? 'Ocultar' : 'Expandir'}
+                </button>
+              </div>
+              {isAthlete ? (
+                <div className="flex items-center gap-3">
+                  <CircleProgress current={completedAthletes} total={totalAthletes || 1} />
+                  <div className="text-sm">
+                    <div className="font-medium">{completedAthletes}/{totalAthletes} jugadores</div>
+                    <div className="text-xs text-muted">completos</div>
+                  </div>
+                </div>
+              ) : (
+                <div className="space-y-1">
+                  <div className="text-xs text-muted">{aggCurrent}/{aggTarget}</div>
+                  <ProgressBar current={aggCurrent} target={aggTarget || 1} />
+                </div>
+              )}
+              {isExp && (
+                <div className="space-y-2 pt-2">
+                  {objs.map((o) => (
+                    <div key={o.id} className="flex items-center justify-between gap-2 text-sm">
+                      <div className="min-w-0">
+                        <div className="truncate">{o.name}</div>
+                        <div className="text-xs text-muted">{o.code} · {o.current ?? 0}/{o.target ?? o.targetCount}</div>
+                      </div>
+                      <div className="flex gap-1 shrink-0">
+                        <button className="text-primary" onClick={() => openEdit(o)}><Pencil className="h-4 w-4" /></button>
+                        <button className="text-danger" onClick={() => remove.mutate(o.id)}><Trash2 className="h-4 w-4" /></button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    );
+  }
+
   return (
     <Card>
-      <CardContent className="p-4 space-y-3">
+      <CardContent className="p-4 space-y-4">
         <div className="flex items-center justify-between">
           <h3 className="font-semibold">{title || 'Objetivos de imágenes/documentación'}</h3>
           <Button size="sm" onClick={openCreate}><Plus className="h-4 w-4" /> Nuevo objetivo</Button>
         </div>
         {q.isLoading && <div className="text-muted text-sm">Cargando...</div>}
         {q.data?.length === 0 && <div className="text-sm text-muted">Sin objetivos definidos.</div>}
-        <div className="space-y-3">
-          {q.data?.map((o) => (
-            <div key={o.id} className="space-y-1">
-              <div className="flex items-center justify-between gap-2">
-                <div className="min-w-0">
-                  <div className="font-medium truncate">{o.name} <Badge className="ml-1 text-[10px]">{o.kind === 'image' ? 'Imagen' : 'Documento'}</Badge> <Badge className="ml-1 text-[10px]">{o.scope}</Badge></div>
-                  <div className="text-xs text-muted">{o.code} · {o.scope === 'athlete' && o.totalAthletes != null ? (o.completedAthletes + '/' + o.totalAthletes + ' jugadores') : ((o.current ?? 0) + '/' + (o.target ?? o.targetCount))}</div>
-                </div>
-                <div className="flex gap-1 shrink-0">
-                  <button className="text-primary" onClick={() => openEdit(o)}><Pencil className="h-4 w-4" /></button>
-                  <button className="text-danger" onClick={() => remove.mutate(o.id)}><Trash2 className="h-4 w-4" /></button>
-                </div>
-              </div>
-              <ProgressBar current={o.scope === 'athlete' ? (o.completedAthletes ?? 0) : (o.current ?? 0)} target={o.scope === 'athlete' ? (o.totalAthletes ?? 1) : (o.target ?? o.targetCount)} />
-            </div>
-          ))}
+        <div>
+          <h4 className="font-medium text-sm mb-2">Imágenes</h4>
+          {renderGroup('image')}
+        </div>
+        <div>
+          <h4 className="font-medium text-sm mb-2">Documentación</h4>
+          {renderGroup('document')}
         </div>
       </CardContent>
 

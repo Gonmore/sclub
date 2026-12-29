@@ -41,7 +41,7 @@ export const photoObjectivesRoutes: FastifyPluginAsync = async (app) => {
     return out;
   });
 
-  app.post('/:clubId/photo-objectives', { preHandler: [authenticate, clubContext, requirePermission('club.manage')] }, async (req, reply) => {
+  app.post('/:clubId/photo-objectives', { preHandler: [authenticate, clubContext] }, async (req, reply) => {
     const ctx = req.ctx!;
     const body = z.object({
       divisionId: z.string().uuid().optional().nullable(),
@@ -54,6 +54,8 @@ export const photoObjectivesRoutes: FastifyPluginAsync = async (app) => {
       targetCount: z.number().int().min(1).max(100).default(1),
       sortOrder: z.number().int().optional(),
     }).parse(req.body);
+    const perm = body.kind === 'image' ? 'image.manage' : 'document.manage';
+    if (!ctx.isTenantAdmin && !ctx.isClubAdmin && !ctx.perms.get('*')?.has(perm) && ![...ctx.perms.values()].some((x) => x.has(perm))) { throw new AppError('FORBIDDEN', 403, 'Missing permission: ' + perm); }
     const club = await db.query.clubs.findFirst({ where: eq(clubs.id, ctx.clubId) });
     if (!club) throw new AppError('NOT_FOUND', 404, 'Club not found');
     const scope = body.scope;
