@@ -112,6 +112,7 @@ export async function buildApp() {
     await api.register(sportsHistoryRoutes, { prefix: '/clubs' });
     await api.register(medicalRoutes, { prefix: '/clubs' });
     await api.register(healthProgressRoutes, { prefix: '/clubs' });
+    await api.register(photoObjectivesRoutes, { prefix: '/clubs' });
   }, { prefix: '/api/v1' });
 
   return app;
