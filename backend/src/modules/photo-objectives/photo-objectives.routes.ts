@@ -26,7 +26,9 @@ export const photoObjectivesRoutes: FastifyPluginAsync = async (app) => {
           const links = await db.select().from(photoObjectiveFiles).where(eq(photoObjectiveFiles.objectiveId, o.id));
           const byAth = new Map();
           for (const l of links) if (l.athleteId) byAth.set(l.athleteId, (byAth.get(l.athleteId) || 0) + 1);
-          const aths = await db.select({ id: athletes.id }).from(athletes).innerJoin(rosterEntries, eq(rosterEntries.athleteId, athletes.id)).where(and(eq(rosterEntries.clubId, ctx.clubId), isNull(rosterEntries.leftOn)));
+          const divConds = [eq(rosterEntries.clubId, ctx.clubId), isNull(rosterEntries.leftOn)];
+          if (o.divisionId) divConds.push(eq(rosterEntries.divisionId, o.divisionId));
+          const aths = await db.select({ id: athletes.id }).from(athletes).innerJoin(rosterEntries, eq(rosterEntries.athleteId, athletes.id)).where(and(...divConds));
           const total = new Set(aths.map((a) => a.id)).size;
           const done = [...byAth.entries()].filter((e) => e[1] >= o.targetCount).length;
           out.push(Object.assign({}, o, { current: done, target: o.targetCount, totalAthletes: total, completedAthletes: done }));
