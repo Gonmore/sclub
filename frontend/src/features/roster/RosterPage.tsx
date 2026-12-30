@@ -561,6 +561,7 @@ function AthleteObjectives({ clubId, athlete, divisionId }: { clubId: string; at
       await photoObjectivesApi.linkFile(clubId, o.id, fileId, athlete.id);
       qc.invalidateQueries({ queryKey: ['photo-obj-ath', clubId, athlete.id] });
       qc.invalidateQueries({ queryKey: ['obj-files', clubId, o.id] });
+      qc.invalidateQueries({ queryKey: ['obj-files-all', clubId] });
     } catch (e: any) {
       alert(e?.message || 'Error');
     } finally { setUploading(null); }

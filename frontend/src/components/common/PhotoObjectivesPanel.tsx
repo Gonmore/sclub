@@ -49,7 +49,7 @@ export function PhotoObjectivesPanel({ clubId, clubSlug, title }: { clubId: stri
   const q = useQuery({ queryKey: ['photo-obj', clubId], queryFn: () => photoObjectivesApi.list(clubId) });
   const divsQ = useQuery({ queryKey: ['divs', clubId], queryFn: () => clubsApi.divisions(clubId) });
   const divName = (id: string | null) => (id ? (divsQ.data ?? []).find((d: any) => d.id === id)?.name ?? 'División' : 'Club');
-  const filesByObj = useQuery({ queryKey: ['obj-files-all', clubId], queryFn: async () => { const res: any = {}; for (const o of (q.data ?? [])) { try { res[o.id] = await photoObjectivesApi.files(clubId, o.id); } catch { res[o.id] = []; } } return res; } });
+  const filesByObj = useQuery({ queryKey: ['obj-files-all', clubId, (q.data ?? []).map((o: any) => o.id).join(',')], queryFn: async () => { const res: any = {}; for (const o of (q.data ?? [])) { try { res[o.id] = await photoObjectivesApi.files(clubId, o.id); } catch { res[o.id] = []; } } return res; } });
 
   const slug = (clubSlug || clubId.slice(0, 6)).toUpperCase().replace(/[^A-Z0-9]/g, '');
 
