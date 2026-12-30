@@ -19,17 +19,17 @@ function ProgressBar({ current, target }: { current: number; target: number }) {
   );
 }
 
-function CircleProgress({ current, total }: { current: number; total: number }) {
+function CircleProgress({ current, total, size = 56 }: { current: number; total: number; size?: number }) {
   const pct = total > 0 ? Math.min(100, (current / total) * 100) : 0;
-  const r = 22;
+  const r = size === 56 ? 22 : 12;
   const c = 2 * Math.PI * r;
   const dash = (pct / 100) * c;
   return (
-    <svg width="56" height="56" viewBox="0 0 56 56">
-      <circle cx="28" cy="28" r={r} fill="none" stroke="#e2e8f0" strokeWidth="6" />
-      <circle cx="28" cy="28" r={r} fill="none" stroke="#059669" strokeWidth="6"
-        strokeDasharray={dash + ' ' + c} strokeLinecap="round" transform="rotate(-90 28 28)" />
-      <text x="28" y="32" textAnchor="middle" fontSize="11" fontWeight="700" fill="#0f172a">{Math.round(pct)}%</text>
+    <svg width={size} height={size} viewBox={"0 0 " + size + " " + size}>
+      <circle cx={size/2} cy={size/2} r={r} fill="none" stroke="#e2e8f0" strokeWidth={size===56?6:4} />
+      <circle cx={size/2} cy={size/2} r={r} fill="none" stroke="#059669" strokeWidth={size===56?6:4}
+        strokeDasharray={dash + ' ' + c} strokeLinecap="round" transform={"rotate(-90 " + (size/2) + " " + (size/2) + ")"} />
+      <text x={size/2} y={size/2+4} textAnchor="middle" fontSize={size===56?11:8} fontWeight="700" fill="#0f172a">{Math.round(pct)}%</text>
     </svg>
   );
 }
@@ -49,6 +49,7 @@ export function PhotoObjectivesPanel({ clubId, clubSlug, title }: { clubId: stri
   const q = useQuery({ queryKey: ['photo-obj', clubId], queryFn: () => photoObjectivesApi.list(clubId) });
   const divsQ = useQuery({ queryKey: ['divs', clubId], queryFn: () => clubsApi.divisions(clubId) });
   const divName = (id: string | null) => (id ? (divsQ.data ?? []).find((d: any) => d.id === id)?.name ?? 'División' : 'Club');
+  const filesByObj = useQuery({ queryKey: ['obj-files-all', clubId], queryFn: async () => { const res: any = {}; for (const o of (q.data ?? [])) { try { res[o.id] = await photoObjectivesApi.files(clubId, o.id); } catch { res[o.id] = []; } } return res; } });
 
   const slug = (clubSlug || clubId.slice(0, 6)).toUpperCase().replace(/[^A-Z0-9]/g, '');
 
@@ -108,8 +109,17 @@ export function PhotoObjectivesPanel({ clubId, clubSlug, title }: { clubId: stri
           const isExp = !!expanded[expandedKey];
           const aggCurrent = objs.reduce((a, o) => a + (o.current ?? 0), 0);
           const aggTarget = objs.reduce((a, o) => a + (o.target ?? o.targetCount), 0);
-          const completedAthletes = objs[0]?.completedAthletes ?? 0;
           const totalAthletes = objs[0]?.totalAthletes ?? 0;
+          let completedAthletes = 0;
+          if (isAthlete) {
+            const perObjAthletes = objs.map((o: any) => new Set((filesByObj.data?.[o.id] ?? []).map((f: any) => f.athleteId).filter(Boolean)));
+            if (perObjAthletes.length > 0) {
+              const first = perObjAthletes[0];
+              completedAthletes = [...first].filter((a) => perObjAthletes.every((s) => s.has(a))).length;
+            }
+          } else {
+            completedAthletes = objs[0]?.completedAthletes ?? 0;
+          }
           return (
             <div key={gk} className="border border-border rounded p-3 space-y-2">
               <div className="flex items-center justify-between gap-2">
@@ -138,18 +148,25 @@ export function PhotoObjectivesPanel({ clubId, clubSlug, title }: { clubId: stri
               )}
               {isExp && (
                 <div className="space-y-2 pt-2">
-                  {objs.map((o) => (
+                  {objs.map((o) => {
+                    const up = filesByObj.data?.[o.id]?.length ?? 0;
+                    const tot = isAthlete ? (totalAthletes || 1) : (o.target ?? o.targetCount ?? 1);
+                    return (
                     <div key={o.id} className="flex items-center justify-between gap-2 text-sm">
-                      <div className="min-w-0">
-                        <div className="truncate">{o.name}</div>
-                        <div className="text-xs text-muted">{o.code} · {o.current ?? 0}/{o.target ?? o.targetCount}</div>
+                      <div className="flex items-center gap-2 min-w-0">
+                        <CircleProgress current={up} total={tot} size={32} />
+                        <div className="min-w-0">
+                          <div className="truncate">{o.name}</div>
+                          <div className="text-xs text-muted">{o.code} · {up}/{tot} {up >= tot ? '✓' : ''}</div>
+                        </div>
                       </div>
                       <div className="flex gap-1 shrink-0">
                         <button className="text-primary" onClick={() => openEdit(o)}><Pencil className="h-4 w-4" /></button>
                         <button className="text-danger" onClick={() => remove.mutate(o.id)}><Trash2 className="h-4 w-4" /></button>
                       </div>
                     </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </div>
