@@ -112,6 +112,20 @@ export const photoObjectivesRoutes: FastifyPluginAsync = async (app) => {
     return reply.status(204).send();
   });
 
+  app.get('/:clubId/photo-objectives/:id/files', { preHandler: [authenticate, clubContext] }, async (req) => {
+    const ctx = req.ctx!;
+    const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
+    const obj = await db.query.photoObjectives.findFirst({ where: and(eq(photoObjectives.id, id), eq(photoObjectives.clubId, ctx.clubId)) });
+    if (!obj) throw new AppError('NOT_FOUND', 404, 'Objective not found');
+    const links = await db.select().from(photoObjectiveFiles).where(eq(photoObjectiveFiles.objectiveId, id));
+    const out = [];
+    for (const l of links) {
+      const f = await db.query.files.findFirst({ where: eq(files.id, l.fileId) });
+      if (f) out.push({ linkId: l.id, fileId: f.id, originalName: f.originalName, mimeType: f.mimeType, status: f.status, athleteId: l.athleteId, createdAt: l.createdAt });
+    }
+    return out;
+  });
+
   app.post('/:clubId/photo-objectives/:id/files', { preHandler: [authenticate, clubContext] }, async (req, reply) => {
     const ctx = req.ctx!;
     const { id } = z.object({ id: z.string().uuid() }).parse(req.params);

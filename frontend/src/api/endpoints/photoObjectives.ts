@@ -32,4 +32,5 @@ export const photoObjectivesApi = {
   remove: (clubId: string, id: string) => apiFetch<void>(`/api/v1/clubs/${clubId}/photo-objectives/${id}`, { method: 'DELETE' }),
   linkFile: (clubId: string, id: string, fileId: string, athleteId?: string) => apiFetch<any>(`/api/v1/clubs/${clubId}/photo-objectives/${id}/files`, { method: 'POST', body: JSON.stringify({ fileId, athleteId }) }),
   unlinkFile: (clubId: string, id: string, fileId: string) => apiFetch<void>(`/api/v1/clubs/${clubId}/photo-objectives/${id}/files/${fileId}`, { method: 'DELETE' }),
+  files: (clubId: string, id: string) => apiFetch<any[]>(`/api/v1/clubs/${clubId}/photo-objectives/${id}/files`),
 };

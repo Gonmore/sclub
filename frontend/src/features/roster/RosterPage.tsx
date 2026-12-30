@@ -12,6 +12,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { athletesApi } from '@/api/endpoints/athletes';
 import { photoObjectivesApi } from '@/api/endpoints/photoObjectives';
 import { uploadFile } from '@/api/endpoints/files';
+import { filesApi } from '@/api/endpoints/files';
 import { useCtxStore } from '@/stores/context.store';
 import { useMeContext } from '@/hooks/usePermissions';
 import { useAuthStore } from '@/stores/auth.store';
@@ -234,7 +235,7 @@ export function RosterPage() {
                   </button>
                 </div>
               </div>
-              {canRosterWrite && <div className="mt-2"><Button size="sm" variant="outline" onClick={() => setObjAthlete(a)}>Objetivos/Docs</Button></div>}
+              {canRosterWrite && <div className="mt-2 flex items-center gap-2"><AthleteObjCircle clubId={clubId!} athleteId={a.id} divisionId={divisionId} onClick={() => setObjAthlete(a)} /></div>}
               </CardContent></Card>
               );
             })}
@@ -490,6 +491,62 @@ export function RosterPage() {
   );
 }
 
+function AthleteObjCircle({ clubId, athleteId, divisionId, onClick }: { clubId: string; athleteId: string; divisionId: string | null; onClick: () => void }) {
+  const q = useQuery({ queryKey: ['photo-obj-ath', clubId, athleteId], queryFn: () => photoObjectivesApi.list(clubId, { scope: 'athlete', athleteId, divisionId: divisionId || undefined }) });
+  const objs = q.data ?? [];
+  const total = objs.length;
+  const done = objs.filter((o: any) => (o.current ?? 0) >= (o.target ?? o.targetCount ?? 1)).length;
+  const pct = total > 0 ? (done / total) * 100 : 0;
+  const r = 14;
+  const c = 2 * Math.PI * r;
+  const dash = (pct / 100) * c;
+  return (
+    <button onClick={onClick} className="flex items-center gap-2">
+      <svg width="36" height="36" viewBox="0 0 36 36">
+        <circle cx="18" cy="18" r={r} fill="none" stroke="#e2e8f0" strokeWidth="4" />
+        <circle cx="18" cy="18" r={r} fill="none" stroke="#059669" strokeWidth="4" strokeDasharray={dash + ' ' + c} strokeLinecap="round" transform="rotate(-90 18 18)" />
+        <text x="18" y="22" textAnchor="middle" fontSize="9" fontWeight="700" fill="#0f172a">{done}/{total}</text>
+      </svg>
+      <span className="text-xs text-primary">Objetivos/Docs</span>
+    </button>
+  );
+}
+
+function AthleteObjectiveRow({ o, clubId, athleteId, uploading, onUpload }: { o: any; clubId: string; athleteId: string; uploading: string | null; onUpload: (o: any, f: File) => void }) {
+  const filesQ = useQuery({ queryKey: ['obj-files', clubId, o.id], queryFn: () => photoObjectivesApi.files(clubId, o.id) });
+  const qc = useQueryClient();
+  async function viewFile(fileId: string) {
+    const r = await filesApi.url(fileId);
+    window.open(r.url, '_blank');
+  }
+  async function removeFile(fileId: string) {
+    await photoObjectivesApi.unlinkFile(clubId, o.id, fileId);
+    qc.invalidateQueries({ queryKey: ['obj-files', clubId, o.id] });
+    qc.invalidateQueries({ queryKey: ['photo-obj-ath', clubId, athleteId] });
+  }
+  return (
+    <div className="space-y-1 border border-border rounded p-2">
+      <div className="flex items-center justify-between gap-2">
+        <div className="font-medium">{o.name} <span className="text-xs text-muted">({o.kind})</span></div>
+        <div className="text-xs text-muted">{o.current ?? 0}/{o.target ?? o.targetCount}</div>
+      </div>
+      <div className="h-2 w-full rounded bg-muted overflow-hidden"><div className="h-full bg-primary" style={{ width: ((o.current||0)/(o.target||o.targetCount||1)*100) + '%' }} /></div>
+      <div className="space-y-1">
+        {(filesQ.data ?? []).map((f: any) => (
+          <div key={f.fileId} className="flex items-center justify-between gap-2 text-xs">
+            <span className="truncate">{f.originalName}</span>
+            <div className="flex gap-2">
+              <button className="text-primary" onClick={() => viewFile(f.fileId)}>Ver</button>
+              <button className="text-danger" onClick={() => removeFile(f.fileId)}>Eliminar</button>
+            </div>
+          </div>
+        ))}
+      </div>
+      <input type="file" className="text-xs" disabled={uploading === o.id} onChange={(e) => { const f = e.target.files?.[0]; if (f) onUpload(o, f); }} />
+    </div>
+  );
+}
+
 function AthleteObjectives({ clubId, athlete, divisionId }: { clubId: string; athlete: any; divisionId: string | null }) {
   const qc = useQueryClient();
   const objs = useQuery({ queryKey: ['photo-obj-ath', clubId, athlete.id], queryFn: () => photoObjectivesApi.list(clubId, { scope: 'athlete', athleteId: athlete.id, divisionId: divisionId || undefined }) });
@@ -510,14 +567,7 @@ function AthleteObjectives({ clubId, athlete, divisionId }: { clubId: string; at
       {objs.isLoading && <div className="text-muted text-sm">Cargando...</div>}
       {objs.data?.length === 0 && <div className="text-sm text-muted">Sin objetivos de jugador.</div>}
       {objs.data?.map((o: any) => (
-        <div key={o.id} className="space-y-1 border border-border rounded p-2">
-          <div className="flex items-center justify-between gap-2">
-            <div className="font-medium">{o.name} <span className="text-xs text-muted">({o.kind})</span></div>
-            <div className="text-xs text-muted">{o.current ?? 0}/{o.target ?? o.targetCount}</div>
-          </div>
-          <div className="h-2 w-full rounded bg-muted overflow-hidden"><div className="h-full bg-primary" style={{ width: ((o.current||0)/(o.target||o.targetCount||1)*100) + '%' }} /></div>
-          <input type="file" className="text-xs" disabled={uploading === o.id} onChange={(e) => { const f = e.target.files?.[0]; if (f) handleUpload(o, f); }} />
-        </div>
+        <AthleteObjectiveRow key={o.id} o={o} clubId={clubId} athleteId={athlete.id} uploading={uploading} onUpload={handleUpload} />
       ))}
     </div>
   );
