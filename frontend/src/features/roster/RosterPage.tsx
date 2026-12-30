@@ -528,9 +528,9 @@ function AthleteObjectiveRow({ o, clubId, athleteId, uploading, onUpload }: { o:
     <div className="space-y-1 border border-border rounded p-2">
       <div className="flex items-center justify-between gap-2">
         <div className="font-medium">{o.name} <span className="text-xs text-muted">({o.kind})</span></div>
-        <div className="text-xs text-muted">{o.current ?? 0}/{o.target ?? o.targetCount}</div>
+        <div className="text-xs text-muted">{(filesQ.data?.length ?? 0)}/{o.target ?? o.targetCount}</div>
       </div>
-      <div className="h-2 w-full rounded bg-muted overflow-hidden"><div className="h-full bg-primary" style={{ width: ((o.current||0)/(o.target||o.targetCount||1)*100) + '%' }} /></div>
+      <div className="h-2 w-full rounded bg-muted overflow-hidden"><div className="h-full" style={{ width: Math.min(100, ((filesQ.data?.length ?? 0)/(o.target||o.targetCount||1)*100)) + '%', background: (filesQ.data?.length ?? 0) >= (o.target ?? o.targetCount ?? 1) ? '#16a34a' : '#059669' }} /></div>
       <div className="space-y-1">
         {(filesQ.data ?? []).map((f: any) => (
           <div key={f.fileId} className="flex items-center justify-between gap-2 text-xs">
@@ -555,9 +555,12 @@ function AthleteObjectives({ clubId, athlete, divisionId }: { clubId: string; at
     setUploading(o.id);
     try {
       const purpose = o.kind === 'document' ? 'athlete_document' : 'athlete_photo_extra';
+      const prev = await photoObjectivesApi.files(clubId, o.id).catch(() => []);
+      for (const f of (prev || [])) { try { await photoObjectivesApi.unlinkFile(clubId, o.id, f.fileId); } catch {} }
       const fileId = await uploadFile(file, { purpose, clubId });
       await photoObjectivesApi.linkFile(clubId, o.id, fileId, athlete.id);
       qc.invalidateQueries({ queryKey: ['photo-obj-ath', clubId, athlete.id] });
+      qc.invalidateQueries({ queryKey: ['obj-files', clubId, o.id] });
     } catch (e: any) {
       alert(e?.message || 'Error');
     } finally { setUploading(null); }
